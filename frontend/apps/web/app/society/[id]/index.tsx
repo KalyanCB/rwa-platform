@@ -7,6 +7,7 @@ import type { SocietyResponse } from '@rwa/api';
 import { api } from '../../../src/api';
 import { Breadcrumb } from '../../../src/Breadcrumb';
 import { Card, ErrorText } from '../../../src/components';
+import { WaterTankTile } from '../../../src/WaterTankTile';
 import { useAuthStore } from '../../../src/store';
 import { colors, spacing } from '../../../src/theme';
 
@@ -44,8 +45,7 @@ export default function TenantViewScreen() {
   const adminItems: MenuItem[] = [
     { key: 'clusters', title: 'Manage Clusters', desc: 'Towers, clubhouse, podium — sub-clusters & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
     { key: 'amc', title: 'Manage AMC', desc: 'Contracts covering assets · warranty · PPM', href: `/society/${id}/contracts`, perm: 'amc:view' },
-    { key: 'water', title: 'Water', desc: 'Tanks · capacity · calibration · fill sources', href: `/society/${id}/water`, perm: 'water:view' },
-    { key: 'water-dashboard', title: 'Water Dashboard', desc: 'Tank stock & levels + daily consumption balance', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
+    { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
     { key: 'assets', title: 'Manage Assets', desc: 'Every asset across the society — tree by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
     { key: 'readings', title: 'Readings', desc: 'Templates · take reading · logs (tanks, meters, panels)', href: `/society/${id}/readings`, perm: 'readings:view' },
     { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
@@ -57,11 +57,8 @@ export default function TenantViewScreen() {
 
   // ── Focused workspace (management / staff) — task-first, gated by permission ──
   const memberItems: MenuItem[] = [
-    { key: 'water-dashboard', title: 'Water Dashboard', desc: 'Tank stock & levels + daily consumption balance', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
-    { key: 'inlets', title: 'Record Water Inlets', desc: 'Log Manjeera · Borewell · Tanker readings with photos; see today’s totals', href: `/society/${id}/water/inlets`, perm: 'water:view' },
-    { key: 'water-readings', title: 'Water Readings', desc: 'Daily & hourly water readings — take a round and review logs', href: `/society/${id}/readings?group=${encodeURIComponent('Water Readings')}`, perm: 'readings:view' },
+    { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
     { key: 'readings', title: 'All Readings & Reports', desc: 'Every reading template (meters, panels, pumps) and the logs', href: `/society/${id}/readings`, perm: 'readings:view' },
-    { key: 'water', title: 'Water Overview', desc: 'Tanks, levels, calibration & sources', href: `/society/${id}/water`, perm: 'water:view' },
     { key: 'assets', title: 'Assets', desc: 'Equipment directory, by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
     { key: 'amc', title: 'AMC Contracts', desc: 'Contracts, warranty & PPM schedules', href: `/society/${id}/contracts`, perm: 'amc:view' },
     { key: 'clusters', title: 'Clusters', desc: 'Towers, clubhouse, podium & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
@@ -103,6 +100,9 @@ export default function TenantViewScreen() {
 
       <View style={styles.grid}>
         {items.map((it) => (
+          it.key === 'water' && id ? (
+            <WaterTankTile key={it.key} id={id} />
+          ) : (
           <Pressable
             key={it.key}
             disabled={it.soon}
@@ -118,6 +118,7 @@ export default function TenantViewScreen() {
               {!it.soon && <Text style={styles.go}>Open →</Text>}
             </Card>
           </Pressable>
+          )
         ))}
       </View>
     </ScrollView>

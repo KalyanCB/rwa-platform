@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api } from './api';
+import { useAuthStore } from './store';
 import { colors, spacing } from './theme';
 
 export type WaterTab = 'dashboard' | 'inlets' | 'tanks' | 'template';
@@ -23,6 +24,11 @@ const shortLabel = (name: string): string =>
  */
 export function WaterTabs({ id, active, activeTid }: { id: string; active: WaterTab; activeTid?: string }) {
   const router = useRouter();
+  const me = useAuthStore((s) => s.me);
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const can = (perm: string) => privileged || (me?.permissions ?? []).includes(perm);
+  const canWater = can('water:view');
+  const canReadings = can('readings:view');
   const [tpls, setTpls] = useState<Tpl[]>(cache[id] ?? []);
 
   useEffect(() => {
@@ -51,11 +57,11 @@ export function WaterTabs({ id, active, activeTid }: { id: string; active: Water
   return (
     <View style={styles.bar}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {tab('dashboard', 'Dashboard', active === 'dashboard', `/society/${id}/water/dashboard`)}
-        {tpls.map((t) =>
+        {canWater && tab('dashboard', 'Dashboard', active === 'dashboard', `/society/${id}/water/dashboard`)}
+        {canReadings && tpls.map((t) =>
           tab(t.tid, t.label, active === 'template' && activeTid === t.tid, `/society/${id}/readings/capture/${t.tid}`))}
-        {tab('inlets', 'Inlets', active === 'inlets', `/society/${id}/water/inlets`)}
-        {tab('tanks', 'Tanks', active === 'tanks', `/society/${id}/water`)}
+        {canWater && tab('inlets', 'Inlets', active === 'inlets', `/society/${id}/water/inlets`)}
+        {canWater && tab('tanks', 'Tanks', active === 'tanks', `/society/${id}/water`)}
       </ScrollView>
     </View>
   );
