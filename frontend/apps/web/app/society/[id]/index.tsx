@@ -57,7 +57,8 @@ export default function TenantViewScreen() {
   // ── Focused workspace (management / staff) — task-first, gated by permission ──
   const memberItems: MenuItem[] = [
     { key: 'inlets', title: 'Record Water Inlets', desc: 'Log Manjeera · Borewell · Tanker readings with photos; see today’s totals', href: `/society/${id}/water/inlets`, perm: 'water:view' },
-    { key: 'readings', title: 'Readings & Reports', desc: 'Take meter / tank readings and review the logs', href: `/society/${id}/readings`, perm: 'readings:view' },
+    { key: 'water-readings', title: 'Water Readings', desc: 'Daily & hourly water readings — take a round and review logs', href: `/society/${id}/readings?group=${encodeURIComponent('Water Readings')}`, perm: 'readings:view' },
+    { key: 'readings', title: 'All Readings & Reports', desc: 'Every reading template (meters, panels, pumps) and the logs', href: `/society/${id}/readings`, perm: 'readings:view' },
     { key: 'water', title: 'Water Overview', desc: 'Tanks, levels, calibration & sources', href: `/society/${id}/water`, perm: 'water:view' },
     { key: 'assets', title: 'Assets', desc: 'Equipment directory, by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
     { key: 'amc', title: 'AMC Contracts', desc: 'Contracts, warranty & PPM schedules', href: `/society/${id}/contracts`, perm: 'amc:view' },

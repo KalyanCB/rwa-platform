@@ -12,9 +12,12 @@ import { colors, radius, spacing } from '../../../../src/theme';
 
 const dt = (s: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : '—');
 
+// Preferred ordering of known groups; any other groups follow, then ungrouped.
+const GROUP_ORDER = ['Water Readings'];
+
 export default function ReadingsScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, group: groupParam } = useLocalSearchParams<{ id: string; group?: string }>();
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [templates, setTemplates] = useState<ReadingTemplateOut[]>([]);
   const [logs, setLogs] = useState<ReadingLogOut[]>([]);
@@ -39,14 +42,50 @@ export default function ReadingsScreen() {
     return () => { active = false; };
   }, [id]);
 
+  const groupOf = (t: ReadingTemplateOut): string | null =>
+    (t.attrs?.group as string | undefined)?.trim() || null;
+
+  // Inlet templates (Manjeera/Borewell + Tanker) are captured on the Water → Inlets
+  // screen, so they are kept out of the Readings list to avoid duplication.
+  const listed = templates.filter((t) => t.attrs?.kind !== 'inlet');
+
+  const sections: { label: string; items: ReadingTemplateOut[] }[] = [];
+  if (groupParam) {
+    const items = listed.filter((t) => groupOf(t) === groupParam);
+    if (items.length) sections.push({ label: groupParam, items });
+  } else {
+    const used = new Set<string>();
+    for (const g of GROUP_ORDER) {
+      const items = listed.filter((t) => groupOf(t) === g);
+      if (items.length) { sections.push({ label: g, items }); used.add(g); }
+    }
+    for (const g of [...new Set(listed.map(groupOf))]) {
+      if (g && !used.has(g)) { sections.push({ label: g, items: listed.filter((t) => groupOf(t) === g) }); used.add(g); }
+    }
+    const ungrouped = listed.filter((t) => !groupOf(t));
+    if (ungrouped.length) sections.push({ label: 'Other readings', items: ungrouped });
+  }
+
+  // Keep inlet logs off the Readings screen (they live under Water → Inlets); when a
+  // group is open, scope the recent logs to that group's templates.
+  const inletNames = new Set(templates.filter((t) => t.attrs?.kind === 'inlet').map((t) => t.name));
+  const shownNames = new Set(sections.flatMap((s) => s.items.map((t) => t.name)));
+  const shownLogs = logs.filter((l) => {
+    if (l.template_name && inletNames.has(l.template_name)) return false;
+    if (groupParam) return !!l.template_name && shownNames.has(l.template_name);
+    return true;
+  });
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` }, { label: 'Readings / Reports' }]} />
+      <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` }, { label: groupParam || 'Readings / Reports' }]} />
 
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Readings / Reports</Text>
-          <Text style={styles.subtitle}>Build a template, take a round, review the logs</Text>
+          <Text style={styles.title}>{groupParam || 'Readings / Reports'}</Text>
+          <Text style={styles.subtitle}>
+            {groupParam ? 'Take a reading round and review the logs' : 'Build a template, take a round, review the logs'}
+          </Text>
         </View>
         <Button title="+ New template" onPress={() => setAdding(true)} />
       </View>
@@ -56,40 +95,53 @@ export default function ReadingsScreen() {
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : (
         <>
-          <Text style={styles.sectionTitle}>Templates</Text>
-          <View style={styles.table}>
-            <View style={[styles.tr, styles.thead]}>
-              <Text style={[styles.th, styles.colName]}>TEMPLATE</Text>
-              <Text style={[styles.th, styles.colCadence]}>CADENCE</Text>
-              <Text style={[styles.th, styles.colPoints]}>POINTS</Text>
-              <Text style={[styles.th, styles.colStatus]}>STATUS</Text>
-              <Text style={[styles.th, styles.colAction]} />
-            </View>
-            {templates.map((t) => (
-              <View key={t.id} style={styles.tr}>
-                <Pressable style={styles.colName} onPress={() => router.push(`/society/${id}/readings/template/${t.id}`)}>
-                  <Text style={styles.tName}>{t.name}</Text>
-                </Pressable>
-                <View style={styles.colCadence}>
-                  {t.cadence ? <View style={styles.badge}><Text style={styles.badgeText}>{t.cadence}</Text></View> : <Text style={styles.tdMuted}>—</Text>}
+          {sections.map((sec) => (
+            <View key={sec.label}>
+              <Text style={styles.sectionTitle}>{sec.label}</Text>
+              <View style={styles.table}>
+                <View style={[styles.tr, styles.thead]}>
+                  <Text style={[styles.th, styles.colName]}>TEMPLATE</Text>
+                  <Text style={[styles.th, styles.colCadence]}>CADENCE</Text>
+                  <Text style={[styles.th, styles.colPoints]}>POINTS</Text>
+                  <Text style={[styles.th, styles.colStatus]}>STATUS</Text>
+                  <Text style={[styles.th, styles.colAction]} />
                 </View>
-                <Text style={[styles.td, styles.colPoints]}>{t.item_count}</Text>
-                <View style={styles.colStatus}>
-                  <View style={[styles.statusPill, t.active ? styles.pillActive : styles.pillInactive]}>
-                    <Text style={[styles.pillText, t.active ? styles.pillTextActive : styles.pillTextInactive]}>{t.active ? 'Active' : 'Inactive'}</Text>
+                {sec.items.map((t) => (
+                  <View key={t.id} style={styles.tr}>
+                    <Pressable style={styles.colName} onPress={() => router.push(`/society/${id}/readings/template/${t.id}`)}>
+                      <Text style={styles.tName}>{t.name}</Text>
+                    </Pressable>
+                    <View style={styles.colCadence}>
+                      {t.cadence ? <View style={styles.badge}><Text style={styles.badgeText}>{t.cadence}</Text></View> : <Text style={styles.tdMuted}>—</Text>}
+                    </View>
+                    <Text style={[styles.td, styles.colPoints]}>{t.item_count}</Text>
+                    <View style={styles.colStatus}>
+                      <View style={[styles.statusPill, t.active ? styles.pillActive : styles.pillInactive]}>
+                        <Text style={[styles.pillText, t.active ? styles.pillTextActive : styles.pillTextInactive]}>{t.active ? 'Active' : 'Inactive'}</Text>
+                      </View>
+                    </View>
+                    <Pressable style={styles.colAction} onPress={() => router.push(`/society/${id}/readings/capture/${t.id}`)}>
+                      <Text style={styles.takeText}>Take reading →</Text>
+                    </Pressable>
                   </View>
-                </View>
-                <Pressable style={styles.colAction} onPress={() => router.push(`/society/${id}/readings/capture/${t.id}`)}>
-                  <Text style={styles.takeText}>Take reading →</Text>
-                </Pressable>
+                ))}
               </View>
-            ))}
-            {templates.length === 0 && <Text style={[styles.subtitle, { padding: spacing(1.5) }]}>No templates yet — create one above.</Text>}
-          </View>
+            </View>
+          ))}
+          {sections.length === 0 && (
+            <Text style={[styles.subtitle, { marginTop: spacing(2) }]}>
+              {groupParam ? `No templates in “${groupParam}”.` : 'No templates yet — create one above.'}
+            </Text>
+          )}
+          {groupParam && (
+            <Pressable onPress={() => router.push(`/society/${id}/readings`)}>
+              <Text style={[styles.takeText, { marginTop: spacing(2) }]}>← All readings</Text>
+            </Pressable>
+          )}
 
           <Text style={styles.sectionTitle}>Recent logs</Text>
           <View style={styles.logList}>
-            {logs.map((lg) => (
+            {shownLogs.map((lg) => (
               <Pressable key={lg.id} onPress={() => router.push(`/society/${id}/readings/log/${lg.id}`)} style={({ pressed }) => [styles.logRow, pressed && styles.pressed]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.logName}>{lg.template_name ?? 'Reading'}</Text>
@@ -98,7 +150,7 @@ export default function ReadingsScreen() {
                 <View style={styles.statusBadge}><Text style={styles.statusText}>{lg.status}</Text></View>
               </Pressable>
             ))}
-            {logs.length === 0 && <Text style={styles.subtitle}>No readings logged yet.</Text>}
+            {shownLogs.length === 0 && <Text style={styles.subtitle}>No readings logged yet.</Text>}
           </View>
         </>
       )}
