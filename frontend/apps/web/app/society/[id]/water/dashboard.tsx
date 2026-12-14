@@ -214,7 +214,7 @@ export default function WaterDashboardScreen() {
     if (!id) return () => {};
     let active = true;
     setLoading(true);
-    Promise.all([api.admin.getSociety(id), api.admin.getWaterDashboard(id, 30)])
+    Promise.all([api.admin.getSociety(id), api.admin.getWaterDashboard(id, 15)])
       .then(([soc, d]) => { if (active) { setSociety(soc); setData(d); } })
       .catch((e: unknown) => active && setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => active && setLoading(false));
