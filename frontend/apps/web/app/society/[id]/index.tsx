@@ -7,13 +7,23 @@ import type { SocietyResponse } from '@rwa/api';
 import { api } from '../../../src/api';
 import { Breadcrumb } from '../../../src/Breadcrumb';
 import { Card, ErrorText } from '../../../src/components';
-import { colors, radius, spacing } from '../../../src/theme';
+import { useAuthStore } from '../../../src/store';
+import { colors, spacing } from '../../../src/theme';
 
-type MenuItem = { key: string; title: string; desc: string; href?: string; soon?: boolean };
+type MenuItem = {
+  key: string;
+  title: string;
+  desc: string;
+  href?: string;
+  soon?: boolean;
+  perm?: string;            // permission required (members); omitted = privileged-only
+  privilegedOnly?: boolean; // committee / platform-admin only
+};
 
 export default function TenantViewScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useAuthStore((s) => s.me);
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,26 +34,69 @@ export default function TenantViewScreen() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'));
   }, [id]);
 
-  const items: MenuItem[] = [
-    { key: 'clusters', title: 'Manage Clusters', desc: 'Towers, clubhouse, podium — sub-clusters & assets', href: `/society/${id}/clusters` },
-    { key: 'amc', title: 'Manage AMC', desc: 'Contracts covering assets · warranty · PPM', href: `/society/${id}/contracts` },
-    { key: 'water', title: 'Water', desc: 'Tanks · capacity · calibration · fill sources', href: `/society/${id}/water` },
-    { key: 'assets', title: 'Manage Assets', desc: 'Every asset across the society — tree by cluster', href: `/society/${id}/assets` },
-    { key: 'readings', title: 'Readings', desc: 'Templates · take reading · logs (tanks, meters, panels)', href: `/society/${id}/readings` },
-    { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members` },
-    { key: 'access', title: 'Role Access', desc: 'RBAC — what each role can do, per resource', href: `/society/${id}/access` },
-    { key: 'approvals', title: 'Approvals', desc: 'Maker-checker — cluster changes awaiting a 2nd committee approval', href: `/society/${id}/approvals` },
+  // Platform admin & committee run the full tenant console; other members (management/
+  // staff like FM/AFM/MEP) get a focused workspace limited to what their role does.
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const perms = me?.permissions ?? [];
+  const can = (perm?: string) => privileged || (perm != null && perms.includes(perm));
+
+  // ── Full tenant console (platform admin / committee) ──────────────────────
+  const adminItems: MenuItem[] = [
+    { key: 'clusters', title: 'Manage Clusters', desc: 'Towers, clubhouse, podium — sub-clusters & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
+    { key: 'amc', title: 'Manage AMC', desc: 'Contracts covering assets · warranty · PPM', href: `/society/${id}/contracts`, perm: 'amc:view' },
+    { key: 'water', title: 'Water', desc: 'Tanks · capacity · calibration · fill sources', href: `/society/${id}/water`, perm: 'water:view' },
+    { key: 'assets', title: 'Manage Assets', desc: 'Every asset across the society — tree by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
+    { key: 'readings', title: 'Readings', desc: 'Templates · take reading · logs (tanks, meters, panels)', href: `/society/${id}/readings`, perm: 'readings:view' },
+    { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
+    { key: 'access', title: 'Role Access', desc: 'RBAC — what each role can do, per resource', href: `/society/${id}/access`, privilegedOnly: true },
+    { key: 'approvals', title: 'Approvals', desc: 'Maker-checker — cluster changes awaiting a 2nd committee approval', href: `/society/${id}/approvals`, privilegedOnly: true },
     { key: 'leases', title: 'Leases', desc: 'Leasable spaces & lessees', soon: true },
     { key: 'compliance', title: 'Compliance', desc: 'Licenses, statutory calendar', soon: true },
   ];
 
+  // ── Focused workspace (management / staff) — task-first, gated by permission ──
+  const memberItems: MenuItem[] = [
+    { key: 'inlets', title: 'Record Water Inlets', desc: 'Log Manjeera · Borewell · Tanker readings with photos; see today’s totals', href: `/society/${id}/water/inlets`, perm: 'water:view' },
+    { key: 'readings', title: 'Readings & Reports', desc: 'Take meter / tank readings and review the logs', href: `/society/${id}/readings`, perm: 'readings:view' },
+    { key: 'water', title: 'Water Overview', desc: 'Tanks, levels, calibration & sources', href: `/society/${id}/water`, perm: 'water:view' },
+    { key: 'assets', title: 'Assets', desc: 'Equipment directory, by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
+    { key: 'amc', title: 'AMC Contracts', desc: 'Contracts, warranty & PPM schedules', href: `/society/${id}/contracts`, perm: 'amc:view' },
+    { key: 'clusters', title: 'Clusters', desc: 'Towers, clubhouse, podium & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
+    { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
+  ];
+
+  const items = (privileged ? adminItems : memberItems).filter((it) => {
+    if (it.soon) return privileged; // "coming soon" tiles only clutter the focused view
+    if (it.privilegedOnly) return privileged;
+    return can(it.perm);
+  });
+
+  const tier = me?.tier;
+  const roleLabel = me?.role || (tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : null);
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: society?.name ?? '…' }]} />
+      {privileged ? (
+        <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: society?.name ?? '…' }]} />
+      ) : (
+        <Breadcrumb items={[{ label: society?.name ?? '…' }]} />
+      )}
 
       <Text style={styles.title}>{society?.name ?? '…'}</Text>
-      <Text style={styles.subtitle}>{society?.city ?? '—'} · manage this tenant</Text>
+      <Text style={styles.subtitle}>
+        {privileged
+          ? `${society?.city ?? '—'} · manage this tenant`
+          : `${roleLabel ? `${roleLabel} · ` : ''}your workspace`}
+      </Text>
       <ErrorText>{error}</ErrorText>
+
+      {!privileged && items.length === 0 && !error && (
+        <Card style={{ marginTop: spacing(2) }}>
+          <Text style={styles.cardDesc}>
+            No tasks assigned to your role yet. Ask a committee member to grant access on the Role Access screen.
+          </Text>
+        </Card>
+      )}
 
       <View style={styles.grid}>
         {items.map((it) => (
