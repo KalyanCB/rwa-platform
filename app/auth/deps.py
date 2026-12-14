@@ -71,6 +71,19 @@ def require_access_manage(principal: Principal = Depends(get_principal)) -> Prin
 _METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}
 
 
+def _readings_action(path: str, method: str) -> str:
+    """Readings use view|submit|manage (not CRUD). Capturing a round (submitting a log),
+    pushing a standalone reading/correction, or uploading evidence = `submit`; everything
+    else that mutates (templates, items) = `manage`; reads = `view`."""
+    if method == "GET":
+        return "view"
+    if method == "POST" and (
+        path.endswith(("/logs", "/readings", "/suppliers")) or "/reading-uploads" in path
+    ):
+        return "submit"
+    return "manage"
+
+
 def _resource_from_path(path: str) -> str | None:
     """Map a console path to its RBAC resource (checked in priority order)."""
     if "/asset" in path:  # /assets, /asset-types, /locations/{}/assets
@@ -124,7 +137,10 @@ def require_console(request: Request, principal: Principal = Depends(get_princip
         return principal
     # Management / Staff: enforce the RBAC matrix.
     resource = _resource_from_path(request.url.path)
-    action = _METHOD_ACTION.get(request.method, "view")
+    if resource == "readings":
+        action = _readings_action(request.url.path, request.method)
+    else:
+        action = _METHOD_ACTION.get(request.method, "view")
     if resource is None:
         if request.method == "GET":  # e.g. their own society detail
             return principal

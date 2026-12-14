@@ -49,6 +49,8 @@ import type {
   ReadingLogSubmit,
   ReadingOut,
   ReadingCreate,
+  InletTodayOut,
+  UploadResult,
   ClusterCreate,
   ClusterSummary,
   ClusterUpdate,
@@ -163,6 +165,11 @@ export interface RwaApi {
     getReadingLog: (societyId: string, logId: string) => Promise<ReadingLogDetail>;
     listReadings: (societyId: string, params?: { assetId?: string; locationId?: string; metric?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
     createReading: (societyId: string, body: ReadingCreate) => Promise<ReadingOut>;
+    // water inlets (metered: manjeera | borewell | tanker)
+    inletsToday: (societyId: string, date?: string) => Promise<InletTodayOut>;
+    addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
+    uploadReadingPhoto: (societyId: string, file: Blob) => Promise<UploadResult>;
+    fetchReadingPhoto: (societyId: string, key: string) => Promise<Blob>;
   };
 }
 
@@ -306,6 +313,17 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         return client.get<ReadingOut[]>(`${s(societyId)}/readings${qs ? `?${qs}` : ''}`);
       },
       createReading: (societyId, body) => client.post<ReadingOut>(`${s(societyId)}/readings`, body),
+      inletsToday: (societyId, date) =>
+        client.get<InletTodayOut>(`${s(societyId)}/reading-inlets/today${date ? `?date=${date}` : ''}`),
+      addReadingSupplier: (societyId, templateId, name) =>
+        client.post<ReadingTemplateOut>(`${s(societyId)}/reading-templates/${templateId}/suppliers`, { name }),
+      uploadReadingPhoto: (societyId, file) => {
+        const fd = new FormData();
+        fd.append('file', file, 'photo.jpg');
+        return client.upload<UploadResult>(`${s(societyId)}/reading-uploads`, fd);
+      },
+      fetchReadingPhoto: (societyId, key) =>
+        client.getBlob(`${s(societyId)}/reading-uploads/${key}`),
     },
   };
 }

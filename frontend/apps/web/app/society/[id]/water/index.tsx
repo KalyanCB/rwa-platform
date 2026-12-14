@@ -65,7 +65,10 @@ export default function WaterScreen() {
           <Text style={styles.title}>Water · Tanks</Text>
           <Text style={styles.subtitle}>{tanks.length} tanks · {totalCap.toLocaleString()} KL capacity · stock from readings (coming)</Text>
         </View>
-        {dwtSub && <Button title="+ Add tank" onPress={() => setAdding(true)} />}
+        <View style={{ flexDirection: 'row', gap: spacing(1) }}>
+          <Button title="Inlets" onPress={() => router.push(`/society/${id}/water/inlets`)} nativeID="water-inlets" />
+          {dwtSub && <Button title="+ Add tank" onPress={() => setAdding(true)} />}
+        </View>
       </View>
       <ErrorText>{error}</ErrorText>
 

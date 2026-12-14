@@ -24,3 +24,6 @@ build/
 node_modules/
 frontend/**/dist/
 .expo/
+
+# evidence photo uploads (local dev)
+.uploads/

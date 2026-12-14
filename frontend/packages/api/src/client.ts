@@ -34,6 +34,35 @@ export class ApiClient {
     return this.request<T>('DELETE', path, undefined, options);
   }
 
+  /** Multipart upload — the browser sets the Content-Type (boundary) itself. */
+  async upload<T>(path: string, formData: FormData, options?: RequestOptions): Promise<T> {
+    const token = this.config.getAccessToken?.();
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+    const response = await fetch(this.buildUrl(path, options?.params), {
+      method: 'POST', headers, body: formData, signal: options?.signal,
+    });
+    if (response.status === 401) this.config.onUnauthorized?.();
+    if (!response.ok) {
+      let errorBody: unknown = null;
+      try { errorBody = await response.json(); } catch { errorBody = null; }
+      throw normalizeError(response.status, errorBody);
+    }
+    return (await response.json()) as T;
+  }
+
+  /** Authenticated binary fetch — for rendering protected images via an object URL. */
+  async getBlob(path: string, options?: RequestOptions): Promise<Blob> {
+    const token = this.config.getAccessToken?.();
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    const response = await fetch(this.buildUrl(path, options?.params), { headers, signal: options?.signal });
+    if (response.status === 401) this.config.onUnauthorized?.();
+    if (!response.ok) throw normalizeError(response.status, null);
+    return response.blob();
+  }
+
   private buildUrl(path: string, params?: RequestOptions['params']): string {
     const base = this.config.baseUrl.replace(/\/$/, '');
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;

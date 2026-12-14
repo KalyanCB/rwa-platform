@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     # Comma-separated web origins allowed by CORS (the Expo web dev server, etc.).
     cors_allowed_origins: str = "http://localhost:8081,http://localhost:19006,http://localhost:3000"
 
+    # ── Evidence / file uploads ──
+    # Directory where uploaded evidence photos are stored (per-society subfolders).
+    # In prod this is a mounted volume (e.g. /data/uploads); dev falls back to a local dir.
+    uploads_dir: str = "./.uploads"
+    upload_max_bytes: int = 15 * 1024 * 1024  # 15 MB per file (phone photos)
+    upload_image_max_px: int = 1600           # longest edge after downscale
+
 
 def parse_cors_origins(value: str) -> list[str]:
     return [o.strip() for o in value.split(",") if o.strip()]

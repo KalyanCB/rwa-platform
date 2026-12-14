@@ -1,6 +1,10 @@
 """Dynamic readings — templates + items, submit-a-log (creates readings in one call),
 and reading queries. A subject is exactly one of asset/location; corrections supersede."""
+import uuid as _uuid
+from datetime import date as date_cls
+from datetime import datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -10,10 +14,14 @@ from app.db.session import tenant_session
 from app.models import (
     Asset, Location, Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem,
 )
+from app.services import storage
 from app.schemas.readings import (
-    ItemOut, ItemsCreate, ItemUpdate, LogDetail, LogOut, LogSubmit,
-    ReadingCreate, ReadingOut, TemplateCreate, TemplateDetail, TemplateOut, TemplateUpdate,
+    InletTodayItem, InletTodayOut, InletTodayTemplate, ItemOut, ItemsCreate, ItemUpdate,
+    LogDetail, LogOut, LogSubmit, ReadingCreate, ReadingOut, SupplierIn,
+    TemplateCreate, TemplateDetail, TemplateOut, TemplateUpdate,
 )
+
+_IST = ZoneInfo("Asia/Kolkata")
 
 router = APIRouter(dependencies=[Depends(require_console)])
 
@@ -53,13 +61,14 @@ def _item_out(db, it: ReadingTemplateItem, amap, lmap) -> ItemOut:
         subject_label=(amap.get(it.asset_id) if it.asset_id else lmap.get(it.location_id)) or "—",
         metric=it.metric, unit=it.unit, label=it.label, required=it.required,
         min_value=it.min_value, max_value=it.max_value, display_order=it.display_order,
-        last_value=last_v, last_taken_at=last_t,
+        last_value=last_v, last_taken_at=last_t, attrs=it.attrs or {},
     )
 
 
 def _template_out(db, t: ReadingTemplate) -> TemplateOut:
     n = db.scalar(select(func.count()).select_from(ReadingTemplateItem).where(ReadingTemplateItem.template_id == t.id)) or 0
-    return TemplateOut(id=t.id, name=t.name, description=t.description, cadence=t.cadence, active=t.active, item_count=n)
+    return TemplateOut(id=t.id, name=t.name, description=t.description, cadence=t.cadence,
+                       active=t.active, item_count=n, attrs=t.attrs or {})
 
 
 # ── Templates ─────────────────────────────────────────────────────────────────
@@ -163,11 +172,34 @@ def delete_item(society_id: UUID, item_id: UUID) -> None:
 
 # ── Submit a log (creates the readings) ───────────────────────────────────────
 def _reading_out(r: Reading, label: str) -> ReadingOut:
+    attrs = r.attrs or {}
     return ReadingOut(
         id=r.id, log_id=r.log_id, template_item_id=r.template_item_id, asset_id=r.asset_id, location_id=r.location_id,
         subject_label=label, metric=r.metric, unit=r.unit, value=r.value, taken_at=r.taken_at,
         source=r.source, reader=r.reader, superseded_by=r.superseded_by, notes=r.notes,
+        photos=attrs.get("photos", []), attrs=attrs,
     )
+
+
+def _inlet_entry_attrs(db, it: ReadingTemplateItem, e, photos: list[str], r_attrs: dict) -> dict:
+    """Inlet capture rules + carry-forward. Evidence: 1-3 photos. Tanker: supplier + TDS + pH.
+    `start` carries from the last reading for this meter; `volume = end - start`."""
+    if not (1 <= len(photos) <= 3):
+        raise HTTPException(status_code=422, detail=f"inlet reading needs 1-3 evidence photos (got {len(photos)})")
+    for k in photos:
+        if not storage.is_valid_key(k):
+            raise HTTPException(status_code=422, detail=f"invalid photo key: {k}")
+    source_type = (it.attrs or {}).get("source_type")
+    if source_type == "tanker":
+        if not r_attrs.get("supplier"):
+            raise HTTPException(status_code=422, detail="tanker delivery requires a supplier")
+        if r_attrs.get("tds") is None or r_attrs.get("ph") is None:
+            raise HTTPException(status_code=422, detail="tanker delivery requires TDS and pH")
+    start, _ = _last_value(db, it.asset_id, it.location_id, it.metric)
+    r_attrs["source_type"] = source_type
+    r_attrs["start"] = float(start) if start is not None else None
+    r_attrs["volume"] = float(e.value - start) if (e.value is not None and start is not None) else None
+    return r_attrs
 
 
 @router.post("/societies/{society_id}/reading-templates/{template_id}/logs", response_model=LogDetail, status_code=201)
@@ -185,15 +217,23 @@ def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDe
         items = {i.id: i for i in db.execute(
             select(ReadingTemplateItem).where(ReadingTemplateItem.template_id == template_id)
         ).scalars()}
+        is_inlet = (t.attrs or {}).get("kind") == "inlet"
         made = []
         for e in payload.entries:
             it = items.get(e.template_item_id)
             if it is None:
                 raise HTTPException(status_code=422, detail=f"item {e.template_item_id} not in template")
+            r_attrs = dict(e.attrs or {})
+            photos = list(e.photos or [])
+            if is_inlet:
+                r_attrs = _inlet_entry_attrs(db, it, e, photos, r_attrs)
+            if photos:
+                r_attrs["photos"] = photos
             r = Reading(
                 society_id=society_id, log_id=log.id, template_item_id=it.id,
                 asset_id=it.asset_id, location_id=it.location_id, metric=it.metric, unit=it.unit,
-                value=e.value, taken_at=payload.taken_at, source="manual", reader=payload.reader, notes=e.notes,
+                value=e.value, taken_at=payload.taken_at, source="manual", reader=payload.reader,
+                notes=e.notes, attrs=r_attrs,
             )
             db.add(r)
             made.append(r)
@@ -231,6 +271,77 @@ def get_log(society_id: UUID, log_id: UUID) -> LogDetail:
         readings = [_reading_out(r, (amap.get(r.asset_id) if r.asset_id else lmap.get(r.location_id)) or "—") for r in rs]
         return LogDetail(id=lg.id, template_id=lg.template_id, template_name=tname, taken_at=lg.taken_at,
                          reader=lg.reader, status=lg.status, reading_count=len(rs), readings=readings)
+
+
+# ── Inlets — today dashboard + supplier add-new ───────────────────────────────
+@router.get("/societies/{society_id}/reading-inlets/today", response_model=InletTodayOut)
+def inlets_today(society_id: UUID, date: str | None = None) -> InletTodayOut:
+    """Per-inlet status for a day (IST): daily sources captured-vs-pending, tanker
+    deliveries list, and today's volume per source. `date` = YYYY-MM-DD (default today)."""
+    day = date_cls.fromisoformat(date) if date else datetime.now(_IST).date()
+    start = datetime(day.year, day.month, day.day, tzinfo=_IST)
+    end = start + timedelta(days=1)
+    with tenant_session(society_id) as db:
+        templates = db.execute(
+            select(ReadingTemplate)
+            .where(ReadingTemplate.attrs["kind"].astext == "inlet", ReadingTemplate.active.is_(True))
+            .order_by(ReadingTemplate.display_order, ReadingTemplate.name)
+        ).scalars().all()
+        by_source: dict[str, float] = {}
+        inlets = []
+        for t in templates:
+            items = db.execute(
+                select(ReadingTemplateItem).where(ReadingTemplateItem.template_id == t.id)
+                .order_by(ReadingTemplateItem.display_order)
+            ).scalars().all()
+            amap, lmap = _subject_maps(db, [i.asset_id for i in items if i.asset_id],
+                                       [i.location_id for i in items if i.location_id])
+            out_items = []
+            for it in items:
+                last_v, last_t = _last_value(db, it.asset_id, it.location_id, it.metric)
+                todays = db.execute(
+                    select(Reading).where(
+                        Reading.template_item_id == it.id, Reading.superseded_by.is_(None),
+                        Reading.taken_at >= start, Reading.taken_at < end,
+                    ).order_by(Reading.taken_at)
+                ).scalars().all()
+                src = (it.attrs or {}).get("source_type")
+                vol = sum((r.attrs or {}).get("volume") or 0 for r in todays)
+                if src and todays:
+                    by_source[src] = by_source.get(src, 0.0) + float(vol)
+                label = (amap.get(it.asset_id) if it.asset_id else lmap.get(it.location_id)) or "—"
+                out_items.append(InletTodayItem(
+                    item_id=it.id, label=it.label, subject_label=label, source_type=src, unit=it.unit,
+                    last_value=last_v, last_taken_at=last_t, captured_today=bool(todays),
+                    today_count=len(todays), today_volume=float(vol) if todays else None,
+                    today_readings=[_reading_out(r, label) for r in todays],
+                ))
+            inlets.append(InletTodayTemplate(
+                template_id=t.id, template_name=t.name, cadence=t.cadence,
+                suppliers=(t.attrs or {}).get("suppliers", []), items=out_items,
+            ))
+        return InletTodayOut(date=day.isoformat(), inlets=inlets, today_volume_by_source=by_source)
+
+
+@router.post("/societies/{society_id}/reading-templates/{template_id}/suppliers", response_model=TemplateOut, status_code=201)
+def add_supplier(society_id: UUID, template_id: UUID, payload: SupplierIn) -> TemplateOut:
+    """Append a tanker supplier to an inlet template's list (predefined + add-new)."""
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="supplier name required")
+    with tenant_session(society_id) as db:
+        t = db.get(ReadingTemplate, template_id)
+        if t is None:
+            raise HTTPException(status_code=404, detail="template not found")
+        attrs = dict(t.attrs or {})
+        suppliers = list(attrs.get("suppliers", []))
+        if any((s.get("name") or "").lower() == name.lower() for s in suppliers):
+            raise HTTPException(status_code=409, detail="supplier already exists")
+        suppliers.append({"id": _uuid.uuid4().hex, "name": name, "active": True})
+        attrs["suppliers"] = suppliers
+        t.attrs = attrs
+        db.flush()
+        return _template_out(db, t)
 
 
 # ── Readings — query + standalone create (correction / sensor) ────────────────

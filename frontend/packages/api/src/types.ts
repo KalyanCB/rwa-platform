@@ -345,8 +345,9 @@ export interface ReadingTemplateOut {
   cadence: string | null;
   active: boolean;
   item_count: number;
+  attrs?: Record<string, any>;
 }
-export interface ReadingTemplateCreate { name: string; description?: string | null; cadence?: string | null; active?: boolean; }
+export interface ReadingTemplateCreate { name: string; description?: string | null; cadence?: string | null; active?: boolean; attrs?: Record<string, any>; }
 export type ReadingTemplateUpdate = Partial<ReadingTemplateCreate>;
 
 export interface ReadingItemOut {
@@ -363,6 +364,7 @@ export interface ReadingItemOut {
   display_order: number;
   last_value: string | null;
   last_taken_at: string | null;
+  attrs?: Record<string, any>;
 }
 export interface ReadingItemCreate {
   asset_id?: string | null;
@@ -373,6 +375,7 @@ export interface ReadingItemCreate {
   required?: boolean;
   min_value?: string | number | null;
   max_value?: string | number | null;
+  attrs?: Record<string, any>;
 }
 export interface ReadingItemUpdate {
   metric?: string; unit?: string; label?: string | null; required?: boolean;
@@ -380,7 +383,13 @@ export interface ReadingItemUpdate {
 }
 export interface ReadingTemplateDetail extends ReadingTemplateOut { items: ReadingItemOut[]; }
 
-export interface ReadingEntry { template_item_id: string; value?: string | number | null; notes?: string | null; }
+export interface ReadingEntry {
+  template_item_id: string;
+  value?: string | number | null;
+  notes?: string | null;
+  photos?: string[];
+  attrs?: Record<string, any>;
+}
 export interface ReadingLogSubmit { taken_at: string; reader?: string | null; status?: string; notes?: string | null; entries: ReadingEntry[]; }
 
 export interface ReadingOut {
@@ -398,6 +407,8 @@ export interface ReadingOut {
   reader: string | null;
   superseded_by: string | null;
   notes: string | null;
+  photos?: string[];
+  attrs?: Record<string, any>;
 }
 export interface ReadingLogOut {
   id: string;
@@ -409,6 +420,35 @@ export interface ReadingLogOut {
   reading_count: number;
 }
 export interface ReadingLogDetail extends ReadingLogOut { readings: ReadingOut[]; }
+
+// ── Water inlets (metered: manjeera | borewell | tanker) ──────────────────────
+export interface InletSupplier { id: string; name: string; active?: boolean; }
+export interface InletTodayItem {
+  item_id: string;
+  label: string | null;
+  subject_label: string;
+  source_type: string | null;      // manjeera | borewell | tanker
+  unit: string;
+  last_value: string | null;       // the carried start for the next capture
+  last_taken_at: string | null;
+  captured_today: boolean;
+  today_count: number;
+  today_volume: number | null;
+  today_readings: ReadingOut[];
+}
+export interface InletTodayTemplate {
+  template_id: string;
+  template_name: string;
+  cadence: string | null;
+  suppliers: InletSupplier[];
+  items: InletTodayItem[];
+}
+export interface InletTodayOut {
+  date: string;
+  inlets: InletTodayTemplate[];
+  today_volume_by_source: Record<string, number>;
+}
+export interface UploadResult { key: string; }
 
 export interface ReadingCreate {
   asset_id?: string | null;

@@ -11,6 +11,7 @@ class TemplateCreate(BaseModel):
     description: str | None = None
     cadence: str | None = None
     active: bool = True
+    attrs: dict = {}            # e.g. {"kind":"inlet","suppliers":[...]}
 
 
 class TemplateUpdate(BaseModel):
@@ -18,6 +19,7 @@ class TemplateUpdate(BaseModel):
     description: str | None = None
     cadence: str | None = None
     active: bool | None = None
+    attrs: dict | None = None
 
 
 class TemplateOut(BaseModel):
@@ -27,6 +29,7 @@ class TemplateOut(BaseModel):
     cadence: str | None
     active: bool
     item_count: int
+    attrs: dict = {}
 
 
 # ── Items ─────────────────────────────────────────────────────────────────────
@@ -39,6 +42,7 @@ class ItemCreate(BaseModel):
     required: bool = True
     min_value: Decimal | None = None
     max_value: Decimal | None = None
+    attrs: dict = {}            # e.g. {"source_type":"tanker"}
 
 
 class ItemsCreate(BaseModel):
@@ -67,8 +71,9 @@ class ItemOut(BaseModel):
     min_value: Decimal | None
     max_value: Decimal | None
     display_order: int
-    last_value: Decimal | None       # latest reading for this subject+metric (prefill)
+    last_value: Decimal | None       # latest reading for this subject+metric (prefill = inlet start)
     last_taken_at: datetime | None
+    attrs: dict = {}                 # e.g. {"source_type":"tanker"}
 
 
 class TemplateDetail(TemplateOut):
@@ -78,8 +83,10 @@ class TemplateDetail(TemplateOut):
 # ── Logs (submit a round) ─────────────────────────────────────────────────────
 class EntryIn(BaseModel):
     template_item_id: UUID
-    value: Decimal | None = None
+    value: Decimal | None = None     # inlet: the END meter reading
     notes: str | None = None
+    photos: list[str] = []           # evidence photo keys (from POST /reading-uploads)
+    attrs: dict = {}                 # inlet tanker: {"supplier":…, "tds":…, "ph":…, "tanker_no":…}
 
 
 class LogSubmit(BaseModel):
@@ -105,6 +112,8 @@ class ReadingOut(BaseModel):
     reader: str | None
     superseded_by: UUID | None
     notes: str | None
+    photos: list[str] = []           # evidence photo keys
+    attrs: dict = {}                 # inlet: start, volume, source_type, supplier, tds, ph, …
 
 
 class LogOut(BaseModel):
@@ -119,6 +128,39 @@ class LogOut(BaseModel):
 
 class LogDetail(LogOut):
     readings: list[ReadingOut]
+
+
+# ── Inlets — today dashboard ──────────────────────────────────────────────────
+class InletTodayItem(BaseModel):
+    item_id: UUID
+    label: str | None
+    subject_label: str
+    source_type: str | None
+    unit: str
+    last_value: Decimal | None       # the carried start for the next capture
+    last_taken_at: datetime | None
+    captured_today: bool
+    today_count: int                 # tanker: number of deliveries today
+    today_volume: float | None       # sum of volume captured today
+    today_readings: list[ReadingOut]
+
+
+class InletTodayTemplate(BaseModel):
+    template_id: UUID
+    template_name: str
+    cadence: str | None
+    suppliers: list[dict] = []
+    items: list[InletTodayItem]
+
+
+class InletTodayOut(BaseModel):
+    date: str
+    inlets: list[InletTodayTemplate]
+    today_volume_by_source: dict = {}
+
+
+class SupplierIn(BaseModel):
+    name: str
 
 
 # ── Standalone reading (correction / sensor push) ─────────────────────────────

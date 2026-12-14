@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rwa-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "frontend/apps/web", "run", "dev:local"],
+      "port": 8081
+    }
+  ]
+}
