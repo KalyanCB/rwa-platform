@@ -301,24 +301,35 @@ export default function WaterDashboardScreen() {
             <TotalCard label="All storage" cur={stock.grand_total_kl} cap={stock.grand_capacity_kl} color={colors.positive} />
           </View>
 
-          {/* Live running consumption for the current (open) water-day */}
-          {today && (
-            <Card style={styles.liveCard}>
-              <View style={styles.liveHead}>
-                <Text style={styles.liveLabel}>Today so far · consumption</Text>
-                <View style={styles.liveBadge}><Text style={styles.liveBadgeTx}>LIVE</Text></View>
-              </View>
-              <Text style={styles.heroBig}>{kl(today.consumption_kl, 1)}</Text>
-              <Text style={styles.heroEq}>
-                opening {kl(today.opening_kl, 0)} + received {kl(today.inflow_total, 0)} − current {kl(today.current_kl, 0)}
-              </Text>
-              <Text style={styles.liveSub}>
-                since {fmtTs(today.t0)}
-                {today.as_of ? ` · current reading ${fmtTs(today.as_of)}` : ''}
-                {!today.current_complete ? '  ·  provisional — not every tank re-read today' : ''}
-              </Text>
-            </Card>
-          )}
+          {/* Live running consumption for the current (open) water-day — Main tanks only */}
+          {today && (() => {
+            const provisional = !today.opening_fresh || !today.current_complete;
+            return (
+              <Card style={[styles.liveCard, provisional && styles.liveCardProv]}>
+                <View style={styles.liveHead}>
+                  <Text style={styles.liveLabel}>Today so far · consumption · Main tanks</Text>
+                  <View style={[styles.liveBadge, provisional && styles.liveBadgeProv]}>
+                    <Text style={styles.liveBadgeTx}>{provisional ? 'PROVISIONAL' : 'LIVE'}</Text>
+                  </View>
+                </View>
+                <Text style={[styles.heroBig, provisional && { color: colors.textSecondary }]}>{kl(today.consumption_kl, 1)}</Text>
+                <Text style={styles.heroEq}>
+                  opening {kl(today.opening_kl, 0)} + received {kl(today.inflow_total, 0)} − current {kl(today.current_kl, 0)}
+                </Text>
+                <Text style={styles.liveSub}>
+                  day open {fmtTs(today.t0)}{today.as_of ? ` · current reading ${fmtTs(today.as_of)}` : ''}
+                </Text>
+                {!today.opening_fresh && (
+                  <Text style={styles.liveWarn}>
+                    ⚠ Opening carried from {fmtTs(today.opening_as_of) ?? 'an earlier reading'} — log today's 6:30 round for a true day's figure.
+                  </Text>
+                )}
+                {today.opening_fresh && !today.current_complete && (
+                  <Text style={styles.liveWarn}>⚠ Not every Main tank re-read yet today — figure will firm up as readings come in.</Text>
+                )}
+              </Card>
+            );
+          })()}
 
           {/* Current stock — all main tanks (incl. Emergency) in one row; Fire separate */}
           <Text style={styles.section}>Current Water in Stock</Text>
@@ -505,11 +516,14 @@ const styles = StyleSheet.create({
   heroEq: { fontSize: 13, color: colors.textSecondary },
   heroHint: { fontSize: 13, color: colors.textMuted, marginTop: spacing(1) },
   liveCard: { padding: spacing(3), marginTop: spacing(2), borderColor: colors.positive, borderWidth: 1 },
+  liveCardProv: { borderColor: colors.warning },
   liveHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   liveLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: '700' },
   liveBadge: { backgroundColor: colors.positive, borderRadius: 4, paddingHorizontal: spacing(1), paddingVertical: 1 },
+  liveBadgeProv: { backgroundColor: colors.warning },
   liveBadgeTx: { fontSize: 10, fontWeight: '800', color: '#fff', letterSpacing: 0.5 },
   liveSub: { fontSize: 12, color: colors.textMuted, marginTop: spacing(1) },
+  liveWarn: { fontSize: 12, color: colors.warning, marginTop: spacing(1) },
 
   tr: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, minHeight: 40 },
   th: { borderTopWidth: 0, backgroundColor: colors.panelElevated },

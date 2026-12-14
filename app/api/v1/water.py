@@ -167,31 +167,40 @@ def _stock_summary(db) -> StockSummary:
 
 
 def _today_live(db) -> TodayLive:
-    """Running consumption for the current, still-open water-day: opening carried from the last
-    close + water received since 06:30 − the current reading. Mirrors _compute_day but with the
-    closing boundary set to 'now' and 'current' = the latest reading (not a fixed window end)."""
+    """Running consumption for the current, still-open water-day over the MAIN tanks only
+    (fire excluded): opening carried from the last close + water received since 06:30 − the
+    current reading. Mirrors _compute_day but with the closing boundary set to 'now' and
+    'current' = the latest reading (not a fixed window end). `opening_fresh` tells the UI
+    whether the opening is a real day-open reading or an old value carried across a gap."""
     open_day = _last_completed_day() + timedelta(days=1)   # the day whose 06:30 window is still open
     t0, t1 = _window(open_day)
     now = min(datetime.now(timezone.utc), t1)
-    scope = _scope_rows(db)
+    scope = [r for r in _scope_rows(db) if r["service"] in MAIN_SERVICES]  # Main tanks only
     ids = [r["id"] for r in scope]
     opening = _levels_at(db, ids, t0)        # carry-forward from the last close
     current = _levels_at(db, ids, None)      # latest overall = current reading
-    inflow = _inflows(db, t0, now)           # received so far today
+    inflow = _inflows(db, t0, now)           # received so far today (feeds the main tanks)
     open_kl = sum((v["value"] for v in opening.values()), D0)
     cur_kl = sum((v["value"] for v in current.values()), D0)
     in_manj, in_bore, in_tank = inflow.get("manjeera", D0), inflow.get("borewell", D0), inflow.get("tanker", D0)
     in_total = in_manj + in_bore + in_tank
     opening_complete = len(opening) == len(ids) and len(ids) > 0
-    # "current" is complete only if every scope tank was re-read within the open window
+    # opening is "fresh" only if every tank's opening reading is within FRESH_HOURS before the
+    # day-open (else it's carried across a gap — the figure spans more than today).
+    fresh_t0 = t0 - timedelta(hours=FRESH_HOURS)
+    opening_fresh = opening_complete and all(v["taken_at"] >= fresh_t0 for v in opening.values())
+    # "current" is complete only if every tank was re-read within the open window
     current_complete = len(ids) > 0 and all(
         (lv := current.get(i)) is not None and lv["taken_at"] > t0 for i in ids
     )
+    opening_as_of = max((v["taken_at"] for v in opening.values()), default=None)
     as_of = max((v["taken_at"] for v in current.values()), default=None)
     consumption = (open_kl + in_total - cur_kl) if (opening or current or in_total) else None
     return TodayLive(
         day=open_day.isoformat(), t0=t0.isoformat(),
-        opening_kl=open_kl if opening else None, inflow_total=in_total,
+        opening_kl=open_kl if opening else None,
+        opening_as_of=opening_as_of.isoformat() if opening_as_of else None,
+        opening_fresh=opening_fresh, inflow_total=in_total,
         inflow_manjeera=in_manj, inflow_borewell=in_bore, inflow_tanker=in_tank,
         current_kl=cur_kl if current else None, consumption_kl=consumption,
         opening_complete=opening_complete, current_complete=current_complete,

@@ -363,6 +363,8 @@ export interface TodayLive {
   day: string;
   t0: string;
   opening_kl: string | null;
+  opening_as_of: string | null;
+  opening_fresh: boolean;
   inflow_total: string;
   inflow_manjeera: string;
   inflow_borewell: string;

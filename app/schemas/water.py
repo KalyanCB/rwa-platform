@@ -110,19 +110,22 @@ class RollupPoint(BaseModel):
 
 
 class TodayLive(BaseModel):
-    """Running consumption for the current (not-yet-closed) water-day: from the last close
-    (opening carried forward) + water received so far − the current reading."""
+    """Running consumption for the current (not-yet-closed) water-day, over the MAIN tanks
+    (municipal + raw + treated + emergency; fire excluded): opening carried from the last
+    close + water received so far − the current reading."""
     day: str                         # the open water-day D (D 06:30 → D+1 06:30 IST)
     t0: str                          # window start = D 06:30 IST (yesterday's close boundary)
-    opening_kl: Decimal | None       # stock carried from the last close
+    opening_kl: Decimal | None       # Main stock carried from the last close
+    opening_as_of: str | None        # timestamp of the opening reading (shows if it's stale)
+    opening_fresh: bool              # opening reading is near the day-open (within FRESH_HOURS)
     inflow_total: Decimal            # water received since t0, so far
     inflow_manjeera: Decimal = Decimal(0)
     inflow_borewell: Decimal = Decimal(0)
     inflow_tanker: Decimal = Decimal(0)
-    current_kl: Decimal | None       # latest stock reading (current)
+    current_kl: Decimal | None       # latest Main stock reading (current)
     consumption_kl: Decimal | None   # opening + inflow − current (running day's consumption)
-    opening_complete: bool           # every scope tank had an opening boundary reading
-    current_complete: bool           # every scope tank was re-read within the open window
+    opening_complete: bool           # every Main tank had an opening boundary reading
+    current_complete: bool           # every Main tank was re-read within the open window
     as_of: str | None                # latest current-reading timestamp
 
 
