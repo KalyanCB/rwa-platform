@@ -20,6 +20,18 @@ function toIso(local: string): string {
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 const num = (s: string | null) => (s == null ? null : Number(s).toLocaleString());
+// plain value for the input: drops trailing zeros ("60.000" -> "60"), keeps real decimals
+const plain = (s: string | null) => (s == null || s === '' ? '' : String(Number(s)));
+// water level (KL) inputs: digits only, max 4 integer digits + 1 optional decimal — no 6-digit fat-fingers
+const capKL = (t: string): string => {
+  let s = t.replace(/[^\d.]/g, '');
+  const dot = s.indexOf('.');
+  if (dot !== -1) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, '');
+  const [intp = '', dec] = s.split('.');
+  const i4 = intp.slice(0, 4);
+  return dec !== undefined ? `${i4}.${dec.slice(0, 1)}` : i4;
+};
+const isLevel = (metric: string, unit: string) => unit.toUpperCase() === 'KL' || metric === 'level';
 
 export default function CaptureScreen() {
   const router = useRouter();
@@ -37,7 +49,7 @@ export default function CaptureScreen() {
     Promise.all([api.admin.getSociety(id), api.admin.getReadingTemplate(id, tid)])
       .then(([soc, t]) => {
         setSociety(soc); setTpl(t);
-        setVals(Object.fromEntries(t.items.map((i) => [i.id, i.last_value ?? ''])));  // prefill last value
+        setVals(Object.fromEntries(t.items.map((i) => [i.id, plain(i.last_value)])));  // prefill last value (no trailing zeros)
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'));
   }, [id, tid]);
@@ -96,7 +108,9 @@ export default function CaptureScreen() {
                   </View>
                   <Text style={styles.cLast}>{num(i.last_value) ?? '—'}</Text>
                   <View style={styles.cInput}>
-                    <Field label="" value={vals[i.id] ?? ''} onChangeText={(t) => setVals((v) => ({ ...v, [i.id]: t }))} keyboardType="numeric" />
+                    <Field label="" value={vals[i.id] ?? ''} keyboardType="numeric"
+                      maxLength={isLevel(i.metric, i.unit) ? 6 : undefined}
+                      onChangeText={(t) => setVals((v) => ({ ...v, [i.id]: isLevel(i.metric, i.unit) ? capKL(t) : t }))} />
                     {bad && <Text style={styles.rangeWarn}>out of range {num(i.min_value) ?? ''}–{num(i.max_value) ?? ''}</Text>}
                   </View>
                   <Text style={styles.cUnit}>{i.unit}</Text>

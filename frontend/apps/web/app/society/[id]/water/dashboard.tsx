@@ -31,8 +31,11 @@ function BarChart({ data, avg, color, height = 128, dp = 0, axis = 'each' }: {
   data: { label: string; value: number | null }[]; avg?: number | null;
   color: string; height?: number; dp?: number; axis?: 'each' | 'ends';
 }) {
+  const [hover, setHover] = useState<number | null>(null);
   const vals = data.map((d) => d.value ?? 0);
-  const max = Math.max(1, ...vals, avg ?? 0) * 1.1;
+  const max = Math.max(1, ...vals, avg ?? 0) * 1.18;
+  const showAll = data.length <= 14;   // sparse charts always label; dense ones show on hover
+  const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: dp });
   return (
     <View>
       <View style={[styles.chartArea, { height }]}>
@@ -41,16 +44,25 @@ function BarChart({ data, avg, color, height = 128, dp = 0, axis = 'each' }: {
             <Text style={styles.avgLabel}>avg {avg.toLocaleString(undefined, { maximumFractionDigits: dp })}</Text>
           </View>
         )}
-        {data.map((d, i) => (
-          <View key={i} style={styles.barCol}>
-            <View style={{
-              width: axis === 'each' ? '68%' : '80%',
-              height: d.value == null ? 0 : Math.max(2, (d.value / max) * height),
-              backgroundColor: d.value == null ? colors.border : color,
-              borderTopLeftRadius: 3, borderTopRightRadius: 3,
-            }} />
-          </View>
-        ))}
+        {data.map((d, i) => {
+          const bh = d.value == null ? 0 : Math.max(2, (d.value / max) * height);
+          const on = hover === i;
+          return (
+            <Pressable key={i} style={styles.barCol}
+              onHoverIn={() => setHover(i)} onHoverOut={() => setHover((h) => (h === i ? null : h))}>
+              {(showAll || on) && d.value != null && (
+                <View style={[styles.barValWrap, { bottom: bh + 2, zIndex: on ? 6 : 3 }]} pointerEvents="none">
+                  <Text style={[styles.barVal, on && styles.barValOn]} numberOfLines={1}>{fmt(d.value)}</Text>
+                </View>
+              )}
+              <View style={{
+                width: axis === 'each' ? '68%' : '80%', height: bh,
+                backgroundColor: d.value == null ? colors.border : color, opacity: on ? 0.82 : 1,
+                borderTopLeftRadius: 3, borderTopRightRadius: 3,
+              }} />
+            </Pressable>
+          );
+        })}
       </View>
       {axis === 'each' ? (
         <View style={styles.chartAxis}>
@@ -76,25 +88,47 @@ const RECV_SRC: { key: 'manjeera' | 'borewell' | 'tanker'; label: string; color:
 function StackedBarChart({ data, height = 140 }: {
   data: { label: string; manjeera: number; borewell: number; tanker: number }[]; height?: number;
 }) {
+  const [hover, setHover] = useState<number | null>(null);
   const totals = data.map((d) => d.manjeera + d.borewell + d.tanker);
-  const max = Math.max(1, ...totals) * 1.12;
+  const max = Math.max(1, ...totals) * 1.2;
+  const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
   return (
     <View>
       <View style={[styles.chartArea, { height }]}>
-        {data.map((d, i) => (
-          <View key={i} style={styles.barCol}>
-            <View style={{ width: '62%', height: ((totals[i] ?? 0) / max) * height, justifyContent: 'flex-end' }}>
-              {RECV_SRC.map((s, si) => {
-                const v = d[s.key];
-                if (!v || v <= 0) return null;
-                return <View key={s.key} style={{
-                  height: (v / max) * height, backgroundColor: s.color,
-                  borderTopLeftRadius: si === 0 ? 3 : 0, borderTopRightRadius: si === 0 ? 3 : 0,
-                }} />;
-              })}
-            </View>
-          </View>
-        ))}
+        {data.map((d, i) => {
+          const total = totals[i] ?? 0;
+          const bh = (total / max) * height;
+          const on = hover === i;
+          return (
+            <Pressable key={i} style={styles.barCol}
+              onHoverIn={() => setHover(i)} onHoverOut={() => setHover((h) => (h === i ? null : h))}>
+              {total > 0 && (
+                <View style={[styles.barValWrap, { bottom: bh + 2, zIndex: on ? 6 : 3 }]} pointerEvents="none">
+                  <Text style={[styles.barVal, on && styles.barValOn]} numberOfLines={1}>{fmt(total)}</Text>
+                </View>
+              )}
+              {on && (
+                <View style={[styles.tipBox, { bottom: bh + 18 }]} pointerEvents="none">
+                  {[...RECV_SRC].reverse().filter((s) => d[s.key] > 0).map((s) => (
+                    <Text key={s.key} style={styles.tipLine}>
+                      <Text style={{ color: s.color }}>■ </Text>{s.label} {fmt(d[s.key])}
+                    </Text>
+                  ))}
+                </View>
+              )}
+              <View style={{ width: '62%', height: bh, justifyContent: 'flex-end', opacity: on ? 0.82 : 1 }}>
+                {RECV_SRC.map((s, si) => {
+                  const v = d[s.key];
+                  if (!v || v <= 0) return null;
+                  return <View key={s.key} style={{
+                    height: (v / max) * height, backgroundColor: s.color,
+                    borderTopLeftRadius: si === 0 ? 3 : 0, borderTopRightRadius: si === 0 ? 3 : 0,
+                  }} />;
+                })}
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
       <View style={styles.chartAxis}>
         {data.map((d, i) => (<Text key={i} style={styles.axisLabel} numberOfLines={1}>{d.label}</Text>))}
@@ -387,7 +421,12 @@ const styles = StyleSheet.create({
   chartTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
   chartSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   chartArea: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, position: 'relative' },
-  barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' },
+  barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%', position: 'relative' },
+  barValWrap: { position: 'absolute', left: -14, right: -14, alignItems: 'center' },
+  barVal: { fontSize: 9, fontWeight: '700', color: colors.textSecondary },
+  barValOn: { fontSize: 11, color: colors.textPrimary },
+  tipBox: { position: 'absolute', left: -40, right: -40, alignItems: 'center', backgroundColor: colors.panelElevated, borderColor: colors.border, borderWidth: 1, borderRadius: radius.sm, paddingVertical: 3, paddingHorizontal: 6, zIndex: 10 },
+  tipLine: { fontSize: 10, color: colors.textSecondary, fontWeight: '600' },
   avgLine: { position: 'absolute', left: 0, right: 0, height: 0, borderTopWidth: 1, borderTopColor: colors.warning, borderStyle: 'dashed', zIndex: 2 },
   avgLabel: { position: 'absolute', right: 0, top: -14, fontSize: 10, fontWeight: '700', color: colors.warning },
   chartAxis: { flexDirection: 'row', gap: 3, marginTop: spacing(1) },
