@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api } from './api';
 import { colors, spacing } from './theme';
@@ -43,30 +43,34 @@ export function WaterTabs({ id, active, activeTid }: { id: string; active: Water
   const go = (path: string, on: boolean) => { if (!on) router.replace(path as never); };
 
   const tab = (key: string, label: string, on: boolean, path: string) => (
-    <Pressable key={key} onPress={() => go(path, on)} style={[styles.tab, on && styles.tabOn]}>
+    <Pressable key={key} onPress={() => go(path, on)} style={[styles.tab, on && styles.tabOn]} hitSlop={4}>
       <Text style={[styles.tabTx, on && styles.tabTxOn]} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} style={styles.scroll}>
-      {tab('dashboard', 'Dashboard', active === 'dashboard', `/society/${id}/water/dashboard`)}
-      {tpls.map((t) =>
-        tab(t.tid, t.label, active === 'template' && activeTid === t.tid, `/society/${id}/readings/capture/${t.tid}`))}
-      {tab('inlets', 'Inlets', active === 'inlets', `/society/${id}/water/inlets`)}
-      {tab('tanks', 'Tanks', active === 'tanks', `/society/${id}/water`)}
-    </ScrollView>
+    <View style={styles.bar}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+        {tab('dashboard', 'Dashboard', active === 'dashboard', `/society/${id}/water/dashboard`)}
+        {tpls.map((t) =>
+          tab(t.tid, t.label, active === 'template' && activeTid === t.tid, `/society/${id}/readings/capture/${t.tid}`))}
+        {tab('inlets', 'Inlets', active === 'inlets', `/society/${id}/water/inlets`)}
+        {tab('tanks', 'Tanks', active === 'tanks', `/society/${id}/water`)}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { marginBottom: spacing(2) },
-  row: { flexDirection: 'row', gap: spacing(1) },
+  // a hairline baseline under the whole strip; each active tab draws an accent
+  // underline that sits on it — the standard top-tab pattern.
+  bar: { borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: spacing(2.5) },
+  row: { flexDirection: 'row', gap: spacing(3), paddingHorizontal: spacing(0.5) },
   tab: {
-    paddingVertical: spacing(1), paddingHorizontal: spacing(2), borderRadius: 999,
-    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.inputBg,
+    paddingVertical: spacing(1.25),
+    borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1,
   },
-  tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tabTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
-  tabTxOn: { color: '#ffffff', fontWeight: '800' },
+  tabOn: { borderBottomColor: colors.accent },
+  tabTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
+  tabTxOn: { color: colors.accent, fontWeight: '800' },
 });
