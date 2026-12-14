@@ -33,10 +33,12 @@ import type {
   ScheduleOut,
   ServiceEventCreate,
   ServiceEventOut,
+  ConsumptionDayOut,
   TankCreate,
   TankDetail,
   TankOut,
   TankUpdate,
+  WaterDashboardOut,
   ReadingTemplateOut,
   ReadingTemplateDetail,
   ReadingTemplateCreate,
@@ -168,6 +170,9 @@ export interface RwaApi {
     getReadingLog: (societyId: string, logId: string) => Promise<ReadingLogDetail>;
     listReadings: (societyId: string, params?: { assetId?: string; locationId?: string; metric?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
     createReading: (societyId: string, body: ReadingCreate) => Promise<ReadingOut>;
+    // water dashboard — live stock + persisted daily consumption
+    getWaterDashboard: (societyId: string, days?: number) => Promise<WaterDashboardOut>;
+    recomputeConsumption: (societyId: string, date?: string) => Promise<ConsumptionDayOut[]>;
     // water inlets (metered: manjeera | borewell | tanker)
     inletsToday: (societyId: string, date?: string) => Promise<InletTodayOut>;
     addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
@@ -297,6 +302,10 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<TankOut>(`${s(societyId)}/sub-clusters/${subClusterId}/tanks`, body),
       updateTank: (societyId, locationId, body) =>
         client.patch<TankOut>(`${s(societyId)}/tanks/${locationId}`, body),
+      getWaterDashboard: (societyId, days) =>
+        client.get<WaterDashboardOut>(`${s(societyId)}/water/dashboard${days ? `?days=${days}` : ''}`),
+      recomputeConsumption: (societyId, date) =>
+        client.post<ConsumptionDayOut[]>(`${s(societyId)}/water/consumption/recompute${date ? `?date=${date}` : ''}`, {}),
       listReadingTemplates: (societyId) => client.get<ReadingTemplateOut[]>(`${s(societyId)}/reading-templates`),
       createReadingTemplate: (societyId, body) => client.post<ReadingTemplateOut>(`${s(societyId)}/reading-templates`, body),
       getReadingTemplate: (societyId, templateId) => client.get<ReadingTemplateDetail>(`${s(societyId)}/reading-templates/${templateId}`),

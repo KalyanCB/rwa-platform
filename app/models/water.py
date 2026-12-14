@@ -1,10 +1,11 @@
 """Water topology — tanks. A tank is a location(type=tank) + a tank_detail (1:1),
 mirroring unit = location + unit_detail. Stock is NOT stored here — it's derived from
 the readings event stream (built later); this table holds the static/config side."""
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -30,3 +31,27 @@ class TankDetail(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
     min_reserve_kl: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)  # fire/emergency floor
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class WaterConsumptionDaily(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """A frozen daily water balance. One row per (society, water-day D): the day runs
+    D 06:30 -> D+1 06:30 IST. consumption = opening + inflow - closing over the
+    in-scope tanks (municipal+raw+treated+fire+emergency). Recomputable/upsertable."""
+
+    __tablename__ = "water_consumption_daily"
+    __table_args__ = (UniqueConstraint("society_id", "day", name="uq_water_consumption_society_day"),)
+
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    t0: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    t1: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    opening_kl: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
+    closing_kl: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
+    inflow_manjeera: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    inflow_borewell: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    inflow_tanker: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    inflow_total: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    consumption_kl: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
+    opening_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    closing_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    detail: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

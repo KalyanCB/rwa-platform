@@ -5,7 +5,7 @@ from app.models.assets import Asset, AssetAttribute, AssetType
 from app.models.leases import Lease
 from app.models.maintenance import AmcContract, AmcCoverage, ServiceEvent, ServiceSchedule
 from app.models.readings import Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem
-from app.models.water import TankDetail
+from app.models.water import TankDetail, WaterConsumptionDaily
 from app.models.locations import Location, LocationType, UnitDetail
 from app.models.platform import PlatformAdmin
 from app.models.spatial import (
@@ -42,6 +42,7 @@ __all__ = [
     "ServiceSchedule",
     "ServiceEvent",
     "TankDetail",
+    "WaterConsumptionDaily",
     "ReadingTemplate",
     "ReadingTemplateItem",
     "ReadingLog",

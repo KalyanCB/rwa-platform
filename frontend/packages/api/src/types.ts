@@ -296,6 +296,60 @@ export interface TankDetail extends TankOut {
   asset_count: number;
 }
 
+// ── Water dashboard ──
+export interface TankStockOut {
+  id: string;
+  name: string | null;
+  service: string;
+  capacity_kl: string | null;
+  current_kl: string | null;
+  level_pct: number | null;
+  as_of: string | null;
+}
+export interface ServiceStock {
+  service: string;
+  current_kl: string;
+  capacity_kl: string;
+  tanks: TankStockOut[];
+}
+export interface StockSummary {
+  as_of: string | null;
+  services: ServiceStock[];
+  main_total_kl: string;
+  main_capacity_kl: string;
+  fire_total_kl: string;
+  fire_capacity_kl: string;
+  grand_total_kl: string;
+  grand_capacity_kl: string;
+}
+export interface ConsumptionDayOut {
+  day: string;
+  t0: string;
+  t1: string;
+  opening_kl: string | null;
+  closing_kl: string | null;
+  inflow_manjeera: string;
+  inflow_borewell: string;
+  inflow_tanker: string;
+  inflow_total: string;
+  consumption_kl: string | null;
+  opening_complete: boolean;
+  closing_complete: boolean;
+  complete: boolean;
+  computed_at: string | null;
+  detail: {
+    scope?: string[];
+    by_service_opening?: Record<string, number>;
+    by_service_closing?: Record<string, number>;
+    missing_opening?: string[];
+    missing_closing?: string[];
+  };
+}
+export interface WaterDashboardOut {
+  stock: StockSummary;
+  consumption: ConsumptionDayOut[];
+}
+
 export interface TankCreate {
   code: string;
   name?: string | null;

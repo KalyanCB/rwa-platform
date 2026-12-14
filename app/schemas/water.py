@@ -45,3 +45,55 @@ class TankUpdate(BaseModel):
     fill_sources: list[str] | None = None
     min_reserve_kl: Decimal | None = None
     notes: str | None = None
+
+
+# ── Water dashboard: live stock + persisted daily consumption ──
+class TankStockOut(BaseModel):
+    id: UUID
+    name: str | None
+    service: str
+    capacity_kl: Decimal | None
+    current_kl: Decimal | None
+    level_pct: float | None          # current/capacity, 0..100, None if no capacity/reading
+    as_of: str | None                # ISO ts of the latest level reading
+
+
+class ServiceStock(BaseModel):
+    service: str
+    current_kl: Decimal
+    capacity_kl: Decimal
+    tanks: list[TankStockOut]
+
+
+class StockSummary(BaseModel):
+    as_of: str | None
+    services: list[ServiceStock]
+    main_total_kl: Decimal          # municipal + raw + treated
+    main_capacity_kl: Decimal
+    fire_total_kl: Decimal
+    fire_capacity_kl: Decimal
+    grand_total_kl: Decimal         # all in-scope services
+    grand_capacity_kl: Decimal
+
+
+class ConsumptionDayOut(BaseModel):
+    day: str                        # YYYY-MM-DD (opening day)
+    t0: str
+    t1: str
+    opening_kl: Decimal | None
+    closing_kl: Decimal | None
+    inflow_manjeera: Decimal
+    inflow_borewell: Decimal
+    inflow_tanker: Decimal
+    inflow_total: Decimal
+    consumption_kl: Decimal | None
+    opening_complete: bool
+    closing_complete: bool
+    complete: bool                  # both ends complete → trustworthy
+    computed_at: str | None
+    detail: dict = {}
+
+
+class WaterDashboardOut(BaseModel):
+    stock: StockSummary
+    consumption: list[ConsumptionDayOut]   # most-recent first
