@@ -54,6 +54,8 @@ export type {
   ServiceStock,
   StockSummary,
   ConsumptionDayOut,
+  RollupPoint,
+  CloseDayOut,
   WaterDashboardOut,
   ReadingTemplateOut,
   ReadingTemplateDetail,

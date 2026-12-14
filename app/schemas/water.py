@@ -94,6 +94,28 @@ class ConsumptionDayOut(BaseModel):
     detail: dict = {}
 
 
+class RollupPoint(BaseModel):
+    period_start: str       # YYYY-MM-DD (Monday for week, 1st for month)
+    label: str              # short axis label, e.g. "8 Dec" or "Dec"
+    avg_daily_kl: Decimal | None
+    total_kl: Decimal
+    recv_manjeera: Decimal = Decimal(0)
+    recv_borewell: Decimal = Decimal(0)
+    recv_tanker: Decimal = Decimal(0)
+    recv_total: Decimal = Decimal(0)
+    days_counted: int       # complete days contributing
+    days_in_period: int
+
+
 class WaterDashboardOut(BaseModel):
     stock: StockSummary
-    consumption: list[ConsumptionDayOut]   # most-recent first
+    consumption: list[ConsumptionDayOut]   # most-recent first (daily table + daily chart)
+    avg_daily_kl: Decimal | None           # mean over the complete days in the window
+    weekly: list[RollupPoint]              # oldest-first (for the trend chart)
+    monthly: list[RollupPoint]             # oldest-first, last 12 months
+
+
+class CloseDayOut(BaseModel):
+    closed: ConsumptionDayOut
+    week: RollupPoint | None
+    month: RollupPoint | None

@@ -345,9 +345,29 @@ export interface ConsumptionDayOut {
     missing_closing?: string[];
   };
 }
+export interface RollupPoint {
+  period_start: string;
+  label: string;
+  avg_daily_kl: string | null;
+  total_kl: string;
+  recv_manjeera: string;
+  recv_borewell: string;
+  recv_tanker: string;
+  recv_total: string;
+  days_counted: number;
+  days_in_period: number;
+}
 export interface WaterDashboardOut {
   stock: StockSummary;
   consumption: ConsumptionDayOut[];
+  avg_daily_kl: string | null;
+  weekly: RollupPoint[];
+  monthly: RollupPoint[];
+}
+export interface CloseDayOut {
+  closed: ConsumptionDayOut;
+  week: RollupPoint | null;
+  month: RollupPoint | null;
 }
 
 export interface TankCreate {

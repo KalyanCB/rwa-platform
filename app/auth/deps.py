@@ -68,6 +68,39 @@ def require_access_manage(principal: Principal = Depends(get_principal)) -> Prin
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="access:manage required")
 
 
+def _scope_society(principal: Principal, request: Request) -> None:
+    sid = request.path_params.get("society_id")
+    if sid is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="members operate within a society")
+    if principal.society_id and str(sid) != str(principal.society_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="outside your society")
+
+
+def require_water_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Read the water dashboard — App Admin, Committee, or anyone with water:view."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or "water:view" in _member_permissions(principal):
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="water:view required")
+
+
+# Facility hierarchy for the close/finalize action: Admin » MC (committee) » AFM » MEP.
+# "AFM and above" = AFM, FM, committee, platform_admin (not MEP / other staff).
+CLOSE_DAY_ROLES = {"AFM", "FM"}
+
+
+def require_close_day(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Close/finalize a water-day — AFM and above only (AFM, FM, Committee, App Admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in CLOSE_DAY_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM and above required")
+
+
 _METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}
 
 

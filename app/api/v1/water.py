@@ -9,11 +9,21 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select, text
 
-from app.auth.deps import require_console
+from app.auth.deps import require_close_day, require_console, require_water_view
 from app.db.session import tenant_session
-from app.models import Asset, Location, LocationType, SubCluster, TankDetail, WaterConsumptionDaily
+from app.models import (
+    Asset,
+    Location,
+    LocationType,
+    SubCluster,
+    TankDetail,
+    WaterConsumptionDaily,
+    WaterConsumptionRollup,
+)
 from app.schemas.water import (
+    CloseDayOut,
     ConsumptionDayOut,
+    RollupPoint,
     ServiceStock,
     StockSummary,
     TankCreate,
@@ -25,6 +35,8 @@ from app.schemas.water import (
 )
 
 router = APIRouter(dependencies=[Depends(require_console)])
+# Water reports/dashboard — own auth per route (view = water:view; close = AFM and above).
+report_router = APIRouter(tags=["water"])
 
 # ── Water balance config ──
 IST = ZoneInfo("Asia/Kolkata")
@@ -213,6 +225,113 @@ def _row_out(r: WaterConsumptionDaily) -> ConsumptionDayOut:
         computed_at=r.computed_at.isoformat() if r.computed_at else None, detail=r.detail or {},
     )
 
+
+# ── Weekly / monthly rollups (avg daily consumption), calibrated from the daily rows ──
+def _week_start(d: date_) -> date_:
+    return d - timedelta(days=d.weekday())           # Monday
+
+
+def _month_start(d: date_) -> date_:
+    return d.replace(day=1)
+
+
+def _period_end(grain: str, start: date_) -> date_:
+    if grain == "week":
+        return start + timedelta(days=7)
+    y, m = start.year, start.month
+    return date_(y + 1, 1, 1) if m == 12 else date_(y, m + 1, 1)
+
+
+def _rollup_label(grain: str, start: date_) -> str:
+    if grain == "week":
+        return start.strftime("%-d %b")
+    return start.strftime("%b")
+
+
+def _recompute_rollup(db, society_id: UUID, grain: str, start: date_) -> WaterConsumptionRollup:
+    """Average daily consumption over the COMPLETE daily rows in the period, stored."""
+    end = _period_end(grain, start)
+    agg = db.execute(
+        text(
+            """
+            SELECT COUNT(*) FILTER (WHERE opening_complete AND closing_complete) AS n_complete,
+                   COALESCE(SUM(consumption_kl) FILTER (WHERE opening_complete AND closing_complete), 0) AS total,
+                   COALESCE(SUM(inflow_manjeera), 0) AS manj,
+                   COALESCE(SUM(inflow_borewell), 0) AS bore,
+                   COALESCE(SUM(inflow_tanker), 0) AS tank
+            FROM water_consumption_daily
+            WHERE society_id = :sid AND day >= :a AND day < :b
+            """
+        ),
+        {"sid": str(society_id), "a": start, "b": end},
+    ).mappings().one()
+    n = int(agg["n_complete"] or 0)
+    total = Decimal(str(agg["total"] or 0))
+    avg = (total / n) if n else None
+
+    row = db.scalar(
+        select(WaterConsumptionRollup).where(
+            WaterConsumptionRollup.society_id == society_id,
+            WaterConsumptionRollup.grain == grain,
+            WaterConsumptionRollup.period_start == start,
+        )
+    )
+    if row is None:
+        row = WaterConsumptionRollup(society_id=society_id, grain=grain, period_start=start)
+        db.add(row)
+    row.avg_daily_kl = avg
+    row.total_kl = total
+    row.recv_manjeera = Decimal(str(agg["manj"] or 0))
+    row.recv_borewell = Decimal(str(agg["bore"] or 0))
+    row.recv_tanker = Decimal(str(agg["tank"] or 0))
+    row.days_counted = n
+    row.days_in_period = (min(end, date_.today() + timedelta(days=1)) - start).days
+    row.computed_at = datetime.now(timezone.utc)
+    db.flush()
+    return row
+
+
+def _month_add(d: date_, delta: int) -> date_:
+    m = d.month - 1 + delta
+    return date_(d.year + m // 12, m % 12 + 1, 1)
+
+
+def _recompute_rollups_horizon(db, society_id: UUID, weeks: int = 12, months: int = 12) -> None:
+    """Refresh the week & month rollups the charts display (from the stored daily rows)."""
+    last = _last_completed_day()
+    ws0, ms0 = _week_start(last), _month_start(last)
+    for i in range(weeks):
+        _recompute_rollup(db, society_id, "week", ws0 - timedelta(weeks=i))
+    for i in range(months):
+        _recompute_rollup(db, society_id, "month", _month_add(ms0, -i))
+
+
+def _rollup_point(r: WaterConsumptionRollup):
+    from app.schemas.water import RollupPoint
+    return RollupPoint(
+        period_start=r.period_start.isoformat(), label=_rollup_label(r.grain, r.period_start),
+        avg_daily_kl=r.avg_daily_kl, total_kl=r.total_kl,
+        recv_manjeera=r.recv_manjeera, recv_borewell=r.recv_borewell, recv_tanker=r.recv_tanker,
+        recv_total=(r.recv_manjeera + r.recv_borewell + r.recv_tanker),
+        days_counted=r.days_counted, days_in_period=r.days_in_period,
+    )
+
+
+def _rollups(db, society_id: UUID, grain: str, limit: int) -> list:
+    rows = db.scalars(
+        select(WaterConsumptionRollup)
+        .where(WaterConsumptionRollup.society_id == society_id, WaterConsumptionRollup.grain == grain)
+        .order_by(WaterConsumptionRollup.period_start.desc())
+        .limit(limit)
+    ).all()
+    return [_rollup_point(r) for r in reversed(rows)]   # oldest-first for charts
+
+
+def _avg_complete(rows: list[WaterConsumptionDaily]) -> Decimal | None:
+    done = [r.consumption_kl for r in rows if r.opening_complete and r.closing_complete and r.consumption_kl is not None]
+    return (sum(done, D0) / len(done)) if done else None
+
+
 SERVICES = {"raw", "treated", "municipal", "emergency", "flushing", "fire", "drinking", "stp", "dewatering"}
 CALIBRATION = {"none", "linear", "chart"}
 FILL_SOURCES = {"board", "borewell", "tanker", "wtp", "e1pump", "transfer"}
@@ -312,43 +431,83 @@ def update_tank(society_id: UUID, location_id: UUID, payload: TankUpdate) -> Tan
         return _tank_out(loc, td)
 
 
-@router.get("/societies/{society_id}/water/dashboard", response_model=WaterDashboardOut)
-def water_dashboard(society_id: UUID, days: int = Query(14, ge=1, le=90)) -> WaterDashboardOut:
-    """Live current stock + the persisted daily consumption for the last `days` completed
-    water-days. Completed days that aren't saved yet (or were saved while incomplete) are
-    computed and frozen on the way out, so viewing the dashboard keeps the table current."""
+def _ensure_days(db, society_id: UUID, days: int) -> list[WaterConsumptionDaily]:
+    """Return the last `days` water-days (most-recent first), computing/refreshing any that
+    aren't saved or are still incomplete; then calibrate the weekly/monthly rollups."""
+    last = _last_completed_day()
+    wanted = [last - timedelta(days=i) for i in range(days)]
+    existing = {
+        r.day: r
+        for r in db.scalars(
+            select(WaterConsumptionDaily).where(
+                WaterConsumptionDaily.society_id == society_id,
+                WaterConsumptionDaily.day >= wanted[-1],
+                WaterConsumptionDaily.day <= wanted[0],
+            )
+        )
+    }
+    rows = []
+    for d in wanted:
+        r = existing.get(d)
+        if r is None or not (r.opening_complete and r.closing_complete):
+            r = _compute_day(db, society_id, d)
+        rows.append(r)
+    _recompute_rollups_horizon(db, society_id, weeks=12, months=12)
+    return rows
+
+
+@report_router.get(
+    "/societies/{society_id}/water/dashboard",
+    response_model=WaterDashboardOut,
+    dependencies=[Depends(require_water_view)],
+)
+def water_dashboard(society_id: UUID, days: int = Query(30, ge=1, le=120)) -> WaterDashboardOut:
+    """Live current stock + persisted daily consumption (last `days`, for the table and the
+    daily chart) + weekly and 12-month average-daily rollups for the trend charts."""
     with tenant_session(society_id) as db:
         stock = _stock_summary(db)
-        last = _last_completed_day()
-        wanted = [last - timedelta(days=i) for i in range(days)]
-        existing = {
-            r.day: r
-            for r in db.scalars(
-                select(WaterConsumptionDaily).where(
-                    WaterConsumptionDaily.society_id == society_id,
-                    WaterConsumptionDaily.day >= wanted[-1],
-                    WaterConsumptionDaily.day <= wanted[0],
-                )
-            )
-        }
-        rows = []
-        for d in wanted:
-            r = existing.get(d)
-            if r is None or not (r.opening_complete and r.closing_complete):
-                r = _compute_day(db, society_id, d)   # save/refresh until the day is complete
-            rows.append(r)
-        return WaterDashboardOut(stock=stock, consumption=[_row_out(r) for r in rows])
+        rows = _ensure_days(db, society_id, days)
+        return WaterDashboardOut(
+            stock=stock,
+            consumption=[_row_out(r) for r in rows],
+            avg_daily_kl=_avg_complete(rows),
+            weekly=_rollups(db, society_id, "week", 12),
+            monthly=_rollups(db, society_id, "month", 12),
+        )
 
 
-@router.post("/societies/{society_id}/water/consumption/recompute", response_model=list[ConsumptionDayOut])
+@report_router.post(
+    "/societies/{society_id}/water/consumption/close",
+    response_model=CloseDayOut,
+    dependencies=[Depends(require_close_day)],
+)
+def close_day(society_id: UUID, date: date_ | None = None) -> CloseDayOut:
+    """Close/finalize a water-day (default: yesterday, the last completed day) — compute the
+    daily balance from the up-to-06:30 readings, then calibrate & store its weekly and
+    monthly rollups. AFM and above only."""
+    day = date or _last_completed_day()
+    with tenant_session(society_id) as db:
+        row = _compute_day(db, society_id, day)
+        wk = _recompute_rollup(db, society_id, "week", _week_start(day))
+        mo = _recompute_rollup(db, society_id, "month", _month_start(day))
+        return CloseDayOut(closed=_row_out(row), week=_rollup_point(wk), month=_rollup_point(mo))
+
+
+@report_router.post(
+    "/societies/{society_id}/water/consumption/recompute",
+    response_model=list[ConsumptionDayOut],
+    dependencies=[Depends(require_close_day)],
+)
 def recompute_consumption(
-    society_id: UUID, date: date_ | None = None, days: int = Query(14, ge=1, le=90)
+    society_id: UUID, date: date_ | None = None, days: int = Query(30, ge=1, le=120)
 ) -> list[ConsumptionDayOut]:
-    """Force a recompute from the readings. `date` recomputes one water-day; otherwise the
-    last `days` completed water-days are recomputed and saved."""
+    """Force a recompute from the readings (and recalibrate rollups). `date` recomputes one
+    water-day; otherwise the last `days` completed water-days."""
     with tenant_session(society_id) as db:
         if date is not None:
-            return [_row_out(_compute_day(db, society_id, date))]
-        last = _last_completed_day()
-        out = [_compute_day(db, society_id, last - timedelta(days=i)) for i in range(days)]
-        return [_row_out(r) for r in out]
+            r = _compute_day(db, society_id, date)
+            _recompute_rollup(db, society_id, "week", _week_start(date))
+            _recompute_rollup(db, society_id, "month", _month_start(date))
+            return [_row_out(r)]
+        rows = _ensure_days(db, society_id, days)
+        return [_row_out(r) for r in rows]

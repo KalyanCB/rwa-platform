@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -55,3 +55,22 @@ class WaterConsumptionDaily(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietySc
     closing_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
     detail: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class WaterConsumptionRollup(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """Weekly/monthly average-daily-consumption, calibrated from the daily rows when a
+    day is closed. One row per (society, grain, period_start)."""
+
+    __tablename__ = "water_consumption_rollup"
+    __table_args__ = (UniqueConstraint("society_id", "grain", "period_start", name="uq_water_rollup_society_grain_start"),)
+
+    grain: Mapped[str] = mapped_column(String(8), nullable=False)       # week | month
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)    # Monday or 1st
+    avg_daily_kl: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
+    total_kl: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    recv_manjeera: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    recv_borewell: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    recv_tanker: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    days_counted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    days_in_period: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)

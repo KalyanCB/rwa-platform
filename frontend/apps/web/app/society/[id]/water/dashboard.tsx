@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { ConsumptionDayOut, SocietyResponse, StockSummary, WaterDashboardOut } from '@rwa/api';
 
@@ -24,6 +24,102 @@ const kl = (x: string | number | null | undefined, dp = 0) => {
 };
 const dayLabel = (iso: string) =>
   new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+// Lightweight bar chart (no svg dep): bars + optional dashed average line.
+// axis 'each' = a label per bar (sparse datasets); 'ends' = first & last only (dense).
+function BarChart({ data, avg, color, height = 128, dp = 0, axis = 'each' }: {
+  data: { label: string; value: number | null }[]; avg?: number | null;
+  color: string; height?: number; dp?: number; axis?: 'each' | 'ends';
+}) {
+  const vals = data.map((d) => d.value ?? 0);
+  const max = Math.max(1, ...vals, avg ?? 0) * 1.1;
+  return (
+    <View>
+      <View style={[styles.chartArea, { height }]}>
+        {avg != null && max > 0 && (
+          <View style={[styles.avgLine, { bottom: (avg / max) * height }]} pointerEvents="none">
+            <Text style={styles.avgLabel}>avg {avg.toLocaleString(undefined, { maximumFractionDigits: dp })}</Text>
+          </View>
+        )}
+        {data.map((d, i) => (
+          <View key={i} style={styles.barCol}>
+            <View style={{
+              width: axis === 'each' ? '68%' : '80%',
+              height: d.value == null ? 0 : Math.max(2, (d.value / max) * height),
+              backgroundColor: d.value == null ? colors.border : color,
+              borderTopLeftRadius: 3, borderTopRightRadius: 3,
+            }} />
+          </View>
+        ))}
+      </View>
+      {axis === 'each' ? (
+        <View style={styles.chartAxis}>
+          {data.map((d, i) => (<Text key={i} style={styles.axisLabel} numberOfLines={1}>{d.label}</Text>))}
+        </View>
+      ) : (
+        <View style={styles.chartEnds}>
+          <Text style={styles.axisEnd}>{data[0]?.label ?? ''}</Text>
+          <Text style={styles.axisEnd}>{data[data.length - 1]?.label ?? ''}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// Received water by source, stacked. Order top→bottom: Tanker, Borewell, Manjeera.
+const RECV_SRC: { key: 'manjeera' | 'borewell' | 'tanker'; label: string; color: string }[] = [
+  { key: 'tanker', label: 'Tanker', color: colors.warning },
+  { key: 'borewell', label: 'Borewell', color: colors.positive },
+  { key: 'manjeera', label: 'Manjeera', color: colors.accent },
+];
+
+function StackedBarChart({ data, height = 140 }: {
+  data: { label: string; manjeera: number; borewell: number; tanker: number }[]; height?: number;
+}) {
+  const totals = data.map((d) => d.manjeera + d.borewell + d.tanker);
+  const max = Math.max(1, ...totals) * 1.12;
+  return (
+    <View>
+      <View style={[styles.chartArea, { height }]}>
+        {data.map((d, i) => (
+          <View key={i} style={styles.barCol}>
+            <View style={{ width: '62%', height: ((totals[i] ?? 0) / max) * height, justifyContent: 'flex-end' }}>
+              {RECV_SRC.map((s, si) => {
+                const v = d[s.key];
+                if (!v || v <= 0) return null;
+                return <View key={s.key} style={{
+                  height: (v / max) * height, backgroundColor: s.color,
+                  borderTopLeftRadius: si === 0 ? 3 : 0, borderTopRightRadius: si === 0 ? 3 : 0,
+                }} />;
+              })}
+            </View>
+          </View>
+        ))}
+      </View>
+      <View style={styles.chartAxis}>
+        {data.map((d, i) => (<Text key={i} style={styles.axisLabel} numberOfLines={1}>{d.label}</Text>))}
+      </View>
+      <View style={styles.legendRow}>
+        {[...RECV_SRC].reverse().map((s) => (
+          <View key={s.key} style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: s.color }]} />
+            <Text style={styles.legendText}>{s.label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function ChartCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+  return (
+    <Card style={styles.chartCard}>
+      <Text style={styles.chartTitle}>{title}</Text>
+      {subtitle ? <Text style={styles.chartSub}>{subtitle}</Text> : null}
+      <View style={{ marginTop: spacing(2) }}>{children}</View>
+    </Card>
+  );
+}
 
 // A simple tank: an outlined body with a fill rising from the bottom to level_pct.
 function TankGauge({ name, currentKl, capacityKl, pct, color = colors.accent }: {
@@ -71,12 +167,20 @@ export default function WaterDashboardScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [showTable, setShowTable] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const { width } = useWindowDimensions();
+  const isPhone = width < 640;
+  // AFM and above (AFM, FM, Committee, App Admin) may close/finalize a day.
+  const canClose = me?.kind === 'platform_admin' || me?.tier === 'committee'
+    || me?.role === 'AFM' || me?.role === 'FM';
 
   const load = useCallback(() => {
     if (!id) return () => {};
     let active = true;
     setLoading(true);
-    Promise.all([api.admin.getSociety(id), api.admin.getWaterDashboard(id, 14)])
+    Promise.all([api.admin.getSociety(id), api.admin.getWaterDashboard(id, 30)])
       .then(([soc, d]) => { if (active) { setSociety(soc); setData(d); } })
       .catch((e: unknown) => active && setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => active && setLoading(false));
@@ -85,17 +189,39 @@ export default function WaterDashboardScreen() {
 
   useFocusEffect(load);
 
-  const recompute = async () => {
+  const closeYesterday = async () => {
     if (!id) return;
-    setBusy(true); setError(null);
-    try { await api.admin.recomputeConsumption(id); load(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Recompute failed'); }
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const r = await api.admin.closeWaterDay(id);
+      setNotice(
+        r.closed.complete
+          ? `Closed ${dayLabel(r.closed.day)} — ${kl(r.closed.consumption_kl, 0)} used. Weekly & monthly updated.`
+          : `${dayLabel(r.closed.day)} saved as partial — a 6:30 reading was missing at one end.`,
+      );
+      load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Close failed'); }
     finally { setBusy(false); }
   };
 
   const stock: StockSummary | undefined = data?.stock;
   const rows = data?.consumption ?? [];
   const latestComplete: ConsumptionDayOut | undefined = rows.find((r) => r.complete);
+  const avgDaily = num(data?.avg_daily_kl);
+  // charts: daily (chronological), weekly, monthly
+  const dailyChart = [...rows].reverse().map((r) => ({
+    label: dayLabel(r.day),
+    value: r.complete ? num(r.consumption_kl) : null,
+  }));
+  // weekly: label by week-start day number (keeps 12 labels legible on phones); monthly: month name
+  const weeklyChart = (data?.weekly ?? []).map((p) => ({ label: (p.label.split(' ')[0] ?? p.label), value: num(p.avg_daily_kl) }));
+  const monthlyChart = (data?.monthly ?? []).map((p) => ({ label: p.label, value: num(p.avg_daily_kl) }));
+  // received water, stacked by source — weekly (last 4) and monthly (12)
+  const recvRow = (p: { label: string; recv_manjeera: string; recv_borewell: string; recv_tanker: string }) => ({
+    label: p.label, manjeera: num(p.recv_manjeera) ?? 0, borewell: num(p.recv_borewell) ?? 0, tanker: num(p.recv_tanker) ?? 0,
+  });
+  const weeklyRecv = (data?.weekly ?? []).slice(-4).map(recvRow);
+  const monthlyRecv = (data?.monthly ?? []).map(recvRow);
 
   // Main tanks (municipal + raw + treated + emergency) shown together in one row; Fire separate.
   const svc = (s: string) => stock?.services.find((x) => x.service === s);
@@ -111,21 +237,22 @@ export default function WaterDashboardScreen() {
     .filter(Boolean).join('   ·   ');
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView contentContainerStyle={[styles.container, isPhone && { padding: spacing(2) }]}>
       <Breadcrumb items={[
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
         { label: 'Water', href: `/society/${id}/water` }, { label: 'Dashboard' },
       ]} />
-      <View style={styles.titleRow}>
+      <View style={[styles.titleRow, isPhone && { flexDirection: 'column', alignItems: 'stretch', gap: spacing(1.5) }]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Water Dashboard</Text>
           <Text style={styles.subtitle}>
             Current stock{stock?.as_of ? ` · as of ${new Date(stock.as_of).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
           </Text>
         </View>
-        {privileged && <Button title={busy ? 'Recomputing…' : 'Recompute'} onPress={recompute} disabled={busy} variant="ghost" />}
+        {canClose && <Button title={busy ? 'Closing…' : 'Close Yesterday'} onPress={closeYesterday} disabled={busy} variant="ghost" />}
       </View>
       <ErrorText>{error}</ErrorText>
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
       {loading || !stock ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
@@ -185,7 +312,30 @@ export default function WaterDashboardScreen() {
             </Card>
           )}
 
-          {/* table */}
+          {/* charts */}
+          <ChartCard title="Daily consumption" subtitle={`Last ${dailyChart.length} days · avg ${kl(avgDaily, 0)}/day`}>
+            <BarChart data={dailyChart} avg={avgDaily} color={colors.accent} height={isPhone ? 110 : 140} axis="ends" />
+          </ChartCard>
+          <ChartCard title="Weekly — average daily consumption" subtitle="Each bar = that week's average daily use">
+            <BarChart data={weeklyChart} color={colors.positive} height={isPhone ? 110 : 140} />
+          </ChartCard>
+          <ChartCard title="Last 12 months — average daily consumption" subtitle="Each bar = that month's average daily use">
+            <BarChart data={monthlyChart} color={colors.amenity} height={isPhone ? 110 : 140} />
+          </ChartCard>
+
+          <Text style={styles.section}>Water Received</Text>
+          <ChartCard title="Weekly total received — last 4 weeks" subtitle="Manjeera + Borewell + Tanker, by week">
+            <StackedBarChart data={weeklyRecv} height={isPhone ? 130 : 160} />
+          </ChartCard>
+          <ChartCard title="Monthly total received — last 12 months" subtitle="Manjeera + Borewell + Tanker, by month">
+            <StackedBarChart data={monthlyRecv} height={isPhone ? 130 : 160} />
+          </ChartCard>
+
+          {/* collapsible daily table */}
+          <Pressable onPress={() => setShowTable((v) => !v)} style={styles.collapseBtn}>
+            <Text style={styles.collapseText}>{showTable ? '▾ Hide daily table' : `▸ Show daily table (${rows.length} days)`}</Text>
+          </Pressable>
+          {showTable && (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
             <View style={[styles.tr, styles.th]}>
               <Text style={[styles.cell, styles.cDay, styles.thText]}>DAY</Text>
@@ -212,6 +362,7 @@ export default function WaterDashboardScreen() {
               </View>
             ))}
           </Card>
+          )}
           <Text style={styles.note}>
             Consumption = opening stock + water received (Manjeera + Borewell + Tanker) − closing stock, across
             Municipal + Raw + Treated + Fire + Emergency, over 6:30 AM → next 6:30 AM. "partial" = a 6:30 reading was
@@ -229,6 +380,26 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: '800', color: colors.textPrimary },
   subtitle: { fontSize: 14, color: colors.textSecondary, marginTop: 2 },
   section: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginTop: spacing(4), marginBottom: spacing(2) },
+  notice: { fontSize: 13, color: colors.positive, backgroundColor: '#12301f', paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), borderRadius: radius.sm, marginTop: spacing(1) },
+
+  // charts
+  chartCard: { padding: spacing(2.5), marginBottom: spacing(2) },
+  chartTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  chartSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  chartArea: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, position: 'relative' },
+  barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' },
+  avgLine: { position: 'absolute', left: 0, right: 0, height: 0, borderTopWidth: 1, borderTopColor: colors.warning, borderStyle: 'dashed', zIndex: 2 },
+  avgLabel: { position: 'absolute', right: 0, top: -14, fontSize: 10, fontWeight: '700', color: colors.warning },
+  chartAxis: { flexDirection: 'row', gap: 3, marginTop: spacing(1) },
+  axisLabel: { flex: 1, textAlign: 'center', fontSize: 9, color: colors.textMuted },
+  chartEnds: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing(1) },
+  axisEnd: { fontSize: 11, color: colors.textMuted },
+  legendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(2), marginTop: spacing(2) },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.75) },
+  legendDot: { width: 10, height: 10, borderRadius: 2 },
+  legendText: { fontSize: 12, color: colors.textSecondary },
+  collapseBtn: { paddingVertical: spacing(1.5), marginTop: spacing(1) },
+  collapseText: { fontSize: 14, fontWeight: '600', color: colors.accent },
 
   totalsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(2), marginTop: spacing(3) },
   totalCard: { flex: 1, minWidth: 200, padding: spacing(2.5) },
