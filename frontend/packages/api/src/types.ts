@@ -317,8 +317,10 @@ export interface StockSummary {
   services: ServiceStock[];
   main_total_kl: string;
   main_capacity_kl: string;
+  main_as_of: string | null;
   fire_total_kl: string;
   fire_capacity_kl: string;
+  fire_as_of: string | null;
   grand_total_kl: string;
   grand_capacity_kl: string;
 }

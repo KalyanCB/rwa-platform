@@ -68,10 +68,12 @@ class ServiceStock(BaseModel):
 class StockSummary(BaseModel):
     as_of: str | None
     services: list[ServiceStock]
-    main_total_kl: Decimal          # municipal + raw + treated
+    main_total_kl: Decimal          # municipal + raw + treated + emergency
     main_capacity_kl: Decimal
+    main_as_of: str | None = None   # last reading timestamp among main-group tanks
     fire_total_kl: Decimal
     fire_capacity_kl: Decimal
+    fire_as_of: str | None = None
     grand_total_kl: Decimal         # all in-scope services
     grand_capacity_kl: Decimal
 

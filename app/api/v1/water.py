@@ -42,7 +42,7 @@ report_router = APIRouter(tags=["water"])
 IST = ZoneInfo("Asia/Kolkata")
 WATER_DAY_BOUNDARY = time(6, 30)          # the daily 06:30 reading round (IST)
 SCOPE_SERVICES = ("municipal", "raw", "treated", "fire", "emergency")
-MAIN_SERVICES = ("municipal", "raw", "treated")
+MAIN_SERVICES = ("municipal", "raw", "treated", "emergency")   # Emergency (E1) counts in the Main total
 FRESH_HOURS = 20                           # a boundary reading must be within this of the boundary
 D0 = Decimal("0")
 
@@ -149,10 +149,19 @@ def _stock_summary(db) -> StockSummary:
     fire_cap = sum((x.capacity_kl for x in services if x.service == "fire"), D0)
     grand_cur = sum((x.current_kl for x in services), D0)
     grand_cap = sum((x.capacity_kl for x in services), D0)
+
+    def _grp_as_of(svcs: set[str]) -> datetime | None:
+        tss = [latest[r["id"]]["taken_at"] for r in scope if r["service"] in svcs and r["id"] in latest]
+        return max(tss) if tss else None
+    main_as_of = _grp_as_of(set(MAIN_SERVICES))
+    fire_as_of = _grp_as_of({"fire"})
     return StockSummary(
         as_of=as_of_max.isoformat() if as_of_max else None, services=services,
-        main_total_kl=main_cur, main_capacity_kl=main_cap, fire_total_kl=fire_cur,
-        fire_capacity_kl=fire_cap, grand_total_kl=grand_cur, grand_capacity_kl=grand_cap,
+        main_total_kl=main_cur, main_capacity_kl=main_cap,
+        main_as_of=main_as_of.isoformat() if main_as_of else None,
+        fire_total_kl=fire_cur, fire_capacity_kl=fire_cap,
+        fire_as_of=fire_as_of.isoformat() if fire_as_of else None,
+        grand_total_kl=grand_cur, grand_capacity_kl=grand_cap,
     )
 
 

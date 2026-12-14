@@ -24,6 +24,8 @@ const kl = (x: string | number | null | undefined, dp = 0) => {
 };
 const dayLabel = (iso: string) =>
   new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const fmtTs = (iso?: string | null) =>
+  (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null);
 
 // Lightweight bar chart (no svg dep): bars + optional dashed average line.
 // axis 'each' = a label per bar (sparse datasets); 'ends' = first & last only (dense).
@@ -262,10 +264,9 @@ export default function WaterDashboardScreen() {
   const MAIN_ROW = ['municipal', 'raw', 'treated', 'emergency'];
   const mainTanks = stock ? MAIN_ROW.flatMap((s) => svc(s)?.tanks ?? []) : [];
   const fire = svc('fire');
-  const emgCur = num(svc('emergency')?.current_kl) ?? 0;
-  const emgCap = num(svc('emergency')?.capacity_kl) ?? 0;
-  const mainRowCur = (num(stock?.main_total_kl) ?? 0) + emgCur;
-  const mainRowCap = (num(stock?.main_capacity_kl) ?? 0) + emgCap;
+  // Emergency (E1) is now part of main_total_kl on the server — use it directly.
+  const mainRowCur = num(stock?.main_total_kl) ?? 0;
+  const mainRowCap = num(stock?.main_capacity_kl) ?? 0;
   const mainBreakdown = MAIN_ROW
     .map((s) => { const v = svc(s); return v ? `${SERVICE_LABEL[s]} ${Math.round(num(v.current_kl) ?? 0)}` : null; })
     .filter(Boolean).join('   ·   ');
@@ -306,6 +307,7 @@ export default function WaterDashboardScreen() {
               <Text style={[styles.serviceName, { color: colors.accent }]}>Main Tanks</Text>
               <Text style={styles.serviceTotal}>{kl(mainRowCur, 1)} <Text style={styles.serviceCap}>/ {kl(mainRowCap)}</Text></Text>
             </View>
+            {stock.main_as_of && <Text style={styles.serviceAsOf}>Total last read {fmtTs(stock.main_as_of)}</Text>}
             <Text style={styles.serviceBreakdown}>{mainBreakdown}</Text>
             <View style={styles.tankRow}>
               {mainTanks.map((t) => (
@@ -320,6 +322,7 @@ export default function WaterDashboardScreen() {
                 <Text style={[styles.serviceName, { color: SERVICE_COLOR.fire }]}>Fire Tanks</Text>
                 <Text style={styles.serviceTotal}>{kl(fire.current_kl, 1)} <Text style={styles.serviceCap}>/ {kl(fire.capacity_kl)}</Text></Text>
               </View>
+              {stock.fire_as_of && <Text style={styles.serviceAsOf}>Total last read {fmtTs(stock.fire_as_of)}</Text>}
               <View style={styles.tankRow}>
                 {fire.tanks.map((t) => (
                   <TankGauge key={t.id} name={t.name} currentKl={t.current_kl} capacityKl={t.capacity_kl}
@@ -461,6 +464,7 @@ const styles = StyleSheet.create({
   serviceTotal: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
   serviceCap: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
   serviceBreakdown: { fontSize: 12, color: colors.textSecondary, marginTop: -spacing(0.5), marginBottom: spacing(1.5) },
+  serviceAsOf: { fontSize: 11, color: colors.textMuted, marginTop: -spacing(0.5), marginBottom: spacing(1) },
   tankRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5) },
 
   tank: { width: 92, alignItems: 'center' },
