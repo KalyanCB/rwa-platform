@@ -1,0 +1,652 @@
+export interface AdminLoginRequest {
+  mobile: string;
+  pin: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+export interface AdminMe {
+  id: string;
+  mobile: string | null;
+  display_name: string;
+}
+
+export interface MemberLoginRequest {
+  mobile: string;
+  pin: string;
+  society_id?: string | null;
+}
+
+export interface Me {
+  kind: string;            // platform_admin | member
+  person_id: string | null;
+  membership_id: string | null;
+  society_id: string | null;
+  name: string;
+  mobile: string | null;
+  tier: string | null;     // committee | management | staff
+  role: string | null;
+  is_superuser: boolean;
+  requires_cluster_approval: boolean;
+  permissions: string[];
+}
+
+export interface AdminContact {
+  display_name: string;
+  phone?: string | null;
+  email?: string | null;
+}
+
+export interface SocietyRegisterRequest {
+  name: string;
+  city?: string | null;
+  timezone?: string;
+  day_boundary?: string;
+  admin: AdminContact;
+}
+
+export interface SocietyResponse {
+  id: string;
+  name: string;
+  city: string | null;
+  timezone: string;
+  day_boundary: string;
+  status: string;
+  created_at: string;
+}
+
+export interface SocietyRegisterResponse {
+  society: SocietyResponse;
+  admin_membership_id: string;
+}
+
+export interface ClusterSummary {
+  id: string;
+  code: string;
+  name: string;
+  kind: string;
+  level_min: number;
+  level_max: number;
+  unit_count: number;
+  living_count: number;
+  amenity_count: number;
+  amenity_space_count: number;
+}
+
+export interface AmenityBrief {
+  id: string;
+  code: string | null;
+  name: string | null;
+  area_sqft: number | null;
+  asset_count: number;
+  leasable: boolean;
+  lessee: string | null;
+}
+
+export interface UnitBrief {
+  id: string; // the unit's location id
+  code: string | null;
+  position_index: number | null;
+  facing: string | null;
+  area_sqft: number | null;
+  category: string;
+  unit_type: string | null;
+  name: string | null;
+  occupancy: string;
+}
+
+export interface FloorUnits {
+  sub_cluster_id: string;
+  level_index: number;
+  code: string;
+  name: string;
+  units: UnitBrief[];
+  amenities: AmenityBrief[];
+}
+
+export interface UnitUpdate {
+  area_sqft?: number | null;
+  facing?: string | null;
+  category?: string | null;
+  unit_type?: string | null;
+  name?: string | null;
+  occupancy?: string | null;
+}
+
+export interface LocationType {
+  id: string;
+  code: string;
+  label: string;
+  category: string;
+  display_order: number;
+}
+
+export interface SpaceOut {
+  id: string;
+  type_code: string;
+  type_label: string;
+  category: string;
+  name: string | null;
+  area_sqft: number | null;
+  asset_count: number;
+  leasable: boolean;
+  lessee: string | null;
+}
+
+export interface CommonArea {
+  id: string;
+  name: string | null;
+  area_sqft: number | null;
+  floor_unit_sqft: number;
+  pct_of_floor: number | null;
+  children: SpaceOut[];
+}
+
+export interface SpaceCreate {
+  type_id: string;
+  name?: string | null;
+}
+
+export interface LocationUpdate {
+  area_sqft?: number | null;
+  name?: string | null;
+  status?: string | null;
+}
+
+export interface ClusterCreate {
+  code: string;
+  name: string;
+  kind?: string;
+  level_min?: number;
+  level_max?: number;
+  basement_count?: number;
+}
+
+export interface BuildingRef {
+  id: string;
+  code: string | null;
+  name: string | null;
+  asset_count: number;
+}
+
+export interface LocationChild {
+  id: string;
+  type_code: string;
+  type_label: string;
+  category: string;
+  name: string | null;
+  area_sqft: number | null;
+  asset_count: number;
+  leasable: boolean;
+  lessee: string | null;
+}
+
+export interface UnitAttrs {
+  facing: string | null;
+  unit_type: string | null;
+  category: string;
+  occupancy: string;
+}
+
+export interface LocationDetail {
+  id: string;
+  type_code: string;
+  type_label: string;
+  category: string;
+  code: string | null;
+  name: string | null;
+  area_sqft: number | null;
+  status: string;
+  leasable: boolean;
+  lessee: string | null;
+  unit: UnitAttrs | null;
+  children: LocationChild[];
+  asset_count: number;
+}
+
+export interface ClusterUpdate {
+  code?: string;
+  name?: string;
+  kind?: string;
+  level_min?: number;
+  level_max?: number;
+  basement_count?: number;
+}
+
+export interface SubClusterOut {
+  id: string;
+  cluster_id: string;
+  code: string;
+  name: string;
+  level_index: number;
+  kind: string;
+}
+
+export interface SubClusterUpdate {
+  code?: string;
+  name?: string;
+  level_index?: number;
+  kind?: string;
+}
+
+export interface SubClusterCreate {
+  code: string;
+  name: string;
+  level_index?: number;
+  kind?: string;
+}
+
+export interface AmenityCreate {
+  name: string;
+  type_code?: string;
+}
+
+export interface AssetType {
+  id: string;
+  code: string;
+  label: string;
+  category: string;
+  mobility: string;
+  display_order: number;
+}
+
+export interface Asset {
+  id: string;
+  location_id: string;
+  type_id: string;
+  type_code: string;
+  type_label: string;
+  name: string | null;
+  identifier: string | null;
+  quantity: number;
+  mobility: string;
+  make: string | null;
+  provider: string | null;
+  status: string;
+  significance: string;
+  installed_on: string | null;
+  warranty_until: string | null;
+  warranty_provider: string | null;
+  cost: string | null;
+  attrs: Record<string, unknown>;
+}
+
+// ── Water: tanks ──────────────────────────────────────────────────────────────
+export interface TankOut {
+  id: string;
+  code: string | null;
+  name: string | null;
+  service: string;
+  capacity_kl: string | null;
+  level_unit: string;
+  calibration_type: string;
+  fill_sources: string[];
+  min_reserve_kl: string | null;
+}
+
+export interface TankDetail extends TankOut {
+  cluster_id: string | null;
+  sub_cluster_id: string | null;
+  full_level: string | null;
+  calibration_points: unknown[];
+  notes: string | null;
+  asset_count: number;
+}
+
+export interface TankCreate {
+  code: string;
+  name?: string | null;
+  service: string;
+  capacity_kl?: string | number | null;
+  level_unit?: string;
+  fill_sources?: string[];
+}
+
+export interface TankUpdate {
+  name?: string | null;
+  service?: string;
+  capacity_kl?: string | number | null;
+  level_unit?: string;
+  calibration_type?: string;
+  full_level?: string | number | null;
+  calibration_points?: unknown[];
+  fill_sources?: string[];
+  min_reserve_kl?: string | number | null;
+  notes?: string | null;
+}
+
+export interface AssetBrief {
+  id: string;
+  name: string | null;
+  identifier: string | null;
+  make: string | null;
+  type_code: string;
+  type_label: string;
+  status: string;
+  significance: string;
+  location_id: string;
+  location_code: string | null;
+  location_name: string | null;
+  location_parent_id: string | null;
+  sub_cluster_id: string | null;
+  sub_cluster_name: string | null;
+  cluster_id: string | null;
+  cluster_name: string | null;
+}
+
+// ── Readings: templates → logs → readings ────────────────────────────────────
+export interface ReadingTemplateOut {
+  id: string;
+  name: string;
+  description: string | null;
+  cadence: string | null;
+  active: boolean;
+  item_count: number;
+}
+export interface ReadingTemplateCreate { name: string; description?: string | null; cadence?: string | null; active?: boolean; }
+export type ReadingTemplateUpdate = Partial<ReadingTemplateCreate>;
+
+export interface ReadingItemOut {
+  id: string;
+  subject_kind: string;   // asset | location
+  subject_id: string;
+  subject_label: string;
+  metric: string;
+  unit: string;
+  label: string | null;
+  required: boolean;
+  min_value: string | null;
+  max_value: string | null;
+  display_order: number;
+  last_value: string | null;
+  last_taken_at: string | null;
+}
+export interface ReadingItemCreate {
+  asset_id?: string | null;
+  location_id?: string | null;
+  metric: string;
+  unit: string;
+  label?: string | null;
+  required?: boolean;
+  min_value?: string | number | null;
+  max_value?: string | number | null;
+}
+export interface ReadingItemUpdate {
+  metric?: string; unit?: string; label?: string | null; required?: boolean;
+  min_value?: string | number | null; max_value?: string | number | null; display_order?: number;
+}
+export interface ReadingTemplateDetail extends ReadingTemplateOut { items: ReadingItemOut[]; }
+
+export interface ReadingEntry { template_item_id: string; value?: string | number | null; notes?: string | null; }
+export interface ReadingLogSubmit { taken_at: string; reader?: string | null; status?: string; notes?: string | null; entries: ReadingEntry[]; }
+
+export interface ReadingOut {
+  id: string;
+  log_id: string | null;
+  template_item_id: string | null;
+  asset_id: string | null;
+  location_id: string | null;
+  subject_label: string;
+  metric: string;
+  unit: string;
+  value: string | null;
+  taken_at: string;
+  source: string;
+  reader: string | null;
+  superseded_by: string | null;
+  notes: string | null;
+}
+export interface ReadingLogOut {
+  id: string;
+  template_id: string | null;
+  template_name: string | null;
+  taken_at: string;
+  reader: string | null;
+  status: string;
+  reading_count: number;
+}
+export interface ReadingLogDetail extends ReadingLogOut { readings: ReadingOut[]; }
+
+export interface ReadingCreate {
+  asset_id?: string | null;
+  location_id?: string | null;
+  metric: string;
+  unit: string;
+  value?: string | number | null;
+  taken_at: string;
+  source?: string;
+  reader?: string | null;
+  supersedes?: string | null;
+  notes?: string | null;
+}
+
+// ── Asset extended attributes (configurable typed fields) ─────────────────────
+export interface AssetAttrOut {
+  id: string;
+  label: string;
+  value_type: string;   // number | text | bool | enum
+  unit: string | null;
+  options: string[];
+  value: string | null;
+  display_order: number;
+}
+export interface AssetAttrCreate {
+  label: string;
+  value_type?: string;
+  unit?: string | null;
+  options?: string[];
+  value?: string | null;
+  display_order?: number;
+}
+export type AssetAttrUpdate = Partial<AssetAttrCreate>;
+
+export interface AssetScope {
+  q?: string;
+  clusterId?: string;
+  subClusterId?: string;
+}
+
+export interface LocationOption {
+  id: string;
+  code: string | null;
+  name: string | null;
+  type_label: string;
+  asset_count: number;
+}
+
+// ── Members: society people directory (committee / management / staff) ────────
+export interface MemberOut {
+  id: string;
+  person_id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  category: string;   // committee | management | staff
+  role: string | null;
+  department: string | null;
+  agency: string;
+  status: string;     // active | inactive
+  has_pin: boolean;   // whether a login PIN has been set
+  active_from: string | null;
+  active_to: string | null;
+}
+export interface MemberCreate {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  category?: string;
+  role?: string | null;
+  department?: string | null;
+  agency?: string;
+  status?: string;
+  active_from?: string | null;
+}
+export type MemberUpdate = Partial<MemberCreate> & { active_to?: string | null };
+
+// ── Access: RBAC role/permission matrix ───────────────────────────────────────
+export interface ResourceCatalog { code: string; label: string; actions: string[]; }
+export interface RoleOut {
+  id: string; code: string; label: string; category: string;
+  is_superuser: boolean; permissions: string[];
+}
+export interface RolesResponse { catalog: ResourceCatalog[]; roles: RoleOut[]; }
+
+// ── Approvals: maker-checker change requests ──────────────────────────────────
+export interface ChangeRequestOut {
+  id: string;
+  resource: string;
+  action: string;
+  target_ref: string | null;
+  summary: string;
+  before_snapshot: Record<string, unknown> | null;
+  status: string;    // pending | applied | rejected | failed
+  actor_label: string | null;
+  approver_label: string | null;
+  result: Record<string, unknown> | null;
+  reason: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+export interface ChangeRequestCreate { action: string; payload: Record<string, unknown>; }
+
+export interface AssetCreate {
+  type_id: string;
+  name?: string | null;
+  identifier?: string | null;
+  quantity?: number;
+  make?: string | null;
+  provider?: string | null;
+  status?: string;
+  significance?: string;
+  cost?: string | number | null;
+}
+
+export interface AssetUpdate {
+  type_id?: string | null;
+  name?: string | null;
+  identifier?: string | null;
+  quantity?: number | null;
+  make?: string | null;
+  provider?: string | null;
+  status?: string | null;
+  significance?: string | null;
+  cost?: string | number | null;
+  installed_on?: string | null;
+  warranty_until?: string | null;
+  warranty_provider?: string | null;
+}
+
+// ── Maintenance: AMC contracts, coverage, PPM schedules, service log ──────────
+export interface ContractOut {
+  id: string;
+  vendor: string;
+  reference: string | null;
+  coverage: string;
+  ppm_frequency: string | null;
+  start_on: string | null;
+  end_on: string | null;
+  cost: string | null;
+  cost_period: string;
+  status: string;
+  notes: string | null;
+  asset_count: number;
+}
+
+export interface ContractBrief {
+  id: string;
+  vendor: string;
+  reference: string | null;
+  coverage: string;
+  status: string;
+  end_on: string | null;
+}
+
+export interface CoveredAsset {
+  id: string;
+  name: string | null;
+  identifier: string | null;
+  make: string | null;
+  status: string;
+  location_id: string;
+}
+
+export interface ContractDetail extends ContractOut {
+  assets: CoveredAsset[];
+}
+
+export interface ContractCreate {
+  vendor: string;
+  reference?: string | null;
+  coverage?: string;
+  ppm_frequency?: string | null;
+  start_on?: string | null;
+  end_on?: string | null;
+  cost?: string | null;
+  cost_period?: string;
+  status?: string;
+  notes?: string | null;
+}
+
+export type ContractUpdate = Partial<ContractCreate>;
+
+export interface ScheduleOut {
+  id: string;
+  asset_id: string;
+  source: string;
+  contract_id: string | null;
+  frequency: string;
+  interval_days: number | null;
+  active: boolean;
+  last_serviced_on: string | null;
+  next_due_on: string | null;
+}
+
+export interface ScheduleCreate {
+  source: string;
+  contract_id?: string | null;
+  frequency: string;
+  interval_days?: number | null;
+  active?: boolean;
+}
+
+export interface ServiceEventOut {
+  id: string;
+  asset_id: string;
+  contract_id: string | null;
+  event_type: string;
+  performed_by: string;
+  vendor: string | null;
+  technician: string | null;
+  reported_at: string | null;
+  responded_at: string | null;
+  restored_at: string | null;
+  downtime_min: number | null;
+  severity: string | null;
+  notes: string | null;
+  superseded_by: string | null;
+  created_at: string;
+}
+
+export interface ServiceEventCreate {
+  event_type: string;
+  performed_by?: string;
+  contract_id?: string | null;
+  vendor?: string | null;
+  technician?: string | null;
+  reported_at?: string | null;
+  responded_at?: string | null;
+  restored_at?: string | null;
+  downtime_min?: number | null;
+  severity?: string | null;
+  notes?: string | null;
+  supersedes?: string | null;
+}
+
+export interface AssetDetail extends Asset {
+  contracts: ContractBrief[];
+  schedules: ScheduleOut[];
+  recent_events: ServiceEventOut[];
+}

@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "RWA Console",
+    "slug": "rwa-console",
+    "version": "0.0.1",
+    "orientation": "default",
+    "scheme": "rwa",
+    "userInterfaceStyle": "dark",
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

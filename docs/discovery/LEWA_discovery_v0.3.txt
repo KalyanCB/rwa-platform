@@ -1,0 +1,715 @@
+
+Table of Contents
+TOC \o "1-2" \h \z \u
+LEWA Community Metrics Platform — Discovery Document
+Version: 0.3 (working draft) · Date: 3 July 2026 · Author: Kalyan Chakravarthy Battula Status: FM and AFM live interview sessions completed and folded into the body; SO session pending. Residual questions in §14.
+
+1. Purpose
+Lansum Etania currently tracks asset performance, resource consumption (water, electricity, diesel), and MEP/HK/Security/Garden operations through manual Excel registers and WhatsApp messages. This document consolidates the discovery of the estate’s physical systems, operating practices, and organizational structure, as the basis for a comprehensive metrics tracking platform covering:
+Resource consumption and cost (water, electricity, diesel, chemicals)
+Asset performance, preventive maintenance, and readiness
+Operational checklists across MEP, HK, Garden, and Security
+Financial reconciliation (utility bills, tanker invoices, agency manning invoices)
+Procurement, approvals, and payment workflow (repair orders, petty cash, work orders)
+Income-side tracking (leases, utility re-billing, deposits)
+Compliance evidence (STP/CFO, fire systems, lift licenses, pool hygiene)
+Management Committee dashboards and General Body reporting
+
+2. Guiding Principles
+Deterministic core, LLM at the edges. All numbers, thresholds, alerts, and reconciliations are computed deterministically. LLMs appear only for narrative summaries and natural-language queries over computed data.
+Readings are timestamped events, not daily values. Consumption is the delta between any two readings, normalized per 24h. Reading rounds run at dynamic intervals (~6 AM–11 PM); the operational day boundary is 6 AM (configurable).
+Immutable, append-only event log. Readings and submissions are never edited in place; corrections supersede. This yields the tamper-evident audit trail required for compliance (STP/CFO, fire readiness, incidents).
+Configuration over code. Shift patterns, reading schedules, fill priorities, thresholds, tolerance bands, metric types, zones, posts, and checklist templates are all data, not code.
+Verify, don’t assume. Every “it should be fine” becomes a logged check: fire tanks verified full, dewatering pumps test-run, EB changeover exercised, DG batteries trended.
+Offline-first capture. Staff rounds pass through basements, pump rooms, and the STP — the PWA must save locally and sync in background. Six rounds/day makes this non-negotiable.
+Mirror existing formats in Phase 1. Digitize the checklists staff already know; improve content in Phase 2 once the habit has moved.
+Reconcile every rupee. The recurring pattern: physical flow → operational record → invoice → verified payment. Applied to tankers, EB bills, diesel, and agency manning.
+
+3. Community Profile
+Structures: 7 residential towers (A–G) + Clubhouse. Towers A, B smaller (2 passenger lifts); C–G larger (3 passenger lifts).
+Governance: Management Committee — 10 elected members. 1 CRM reports to MC.
+Workforce: Fully outsourced across three agencies:
+Facilities agency: FM (technical/MEP head), AFM (soft services head), 3 MEP supervisors (1/shift), 5 electricians, 5 plumbers, 1 mason, 1 carpenter, 1 Fire Officer (daily general shift — discovered in FM session), 1 CH Executive (Clubhouse operations, bookable inspections, guest rooms & linen — discovered in AFM session), dedicated STP operators (3 shifts/day), 3–4 HK supervisors (minimum 3/day), 36 HK staff deployed (32 general + 2 morning + 2 evening; rolling pool 41 with weekly-off buffer). (Fire Officer & CH Executive employer/reporting: residual.)
+Security agency: 1 SO (general shift), 3 ASOs (2 day-12h, 1 night-12h), 33 guards (22 day / 11 night). All security shifts 12-hour.
+Garden agency: 1 supervisor, 6–7 gardeners.
+Adjacent systems: MyGate (attendance, visitors, amenity bookings, resident complaint tickets, prepaid electricity recharge), Planet Smart (tank level sensors — domestic tanks + STP final tank), Elmeasure prepaid AMR (all flat meters — association-owned sub-meters, flat-rate prepaid integrated with MyGate recharge; PCC/CSP/common meters NOT on it — electrician reads daily), BMS room (contents tbc), CCTV (~260 cameras — basements, lifts, podium; tower NVRs + main-gate hub), organic waste composter.
+
+4. Roles & Permissions Model
+Fourteen named roles collapse into 4 permission tiers × department attribute. A person record = (person, tier, department, employer).
+Tier
+ | Roles
+ | Permissions
+ |
+Governance
+ | MC (10)
+ | Dashboards, GB reports, audit log + approval actions (quotes, invoices, spends > ₹1,000)
+ |
+Management
+ | CRM, FM, AFM
+ | Full: configure templates/thresholds/schedules, approve, assign, issues lifecycle
+ |
+Supervisor
+ | MEP (×3 shifts), HK (3–4, min 3/day), Garden, SO/ASO, Fire Officer, CH Executive
+ | Review/approve own department’s submissions, assign, raise issues
+ |
+Field
+ | Electricians, plumbers, mason, carpenter, STP operators, HK staff, gardeners, guards
+ | Submit checklists/readings for own department; view own history
+ |
+employer ∈ {association, facilities_agency, security_agency, garden_agency} — drives manning-invoice reconciliation.
+Auth for Field tier: PIN / supervisor-issued identity (no password ceremony). Accountability comes from the log.
+Department scoping: an HK staffer sees only today’s HK checklists; focus drives adoption.
+
+5. Water Domain
+5.1 Sources & inlet metering
+HMWSSB board supply — dedicated inlet meter. Feeds all tanks per priority.
+Tankers — dedicated inlet meter; 2–3 suppliers. Feed R1, R2, M2 only.
+5.2 Tank inventory (15 tanks, 5 classes)
+Class
+ | Tanks
+ | Fill sources
+ | Sensors
+ | Notes
+ |
+Drinking
+ | M1
+ | Board only
+ | Planet Smart
+ | Feeds kitchen drinking line only
+ |
+Main supply
+ | T1, T2 (interlinked)
+ | Board only
+ | Planet Smart
+ | Treated as one logical storage node
+ |
+Reserve
+ | R1, R2, M2
+ | Board + tanker
+ | Planet Smart
+ | Route to main via WTP
+ |
+Reserve (emergency)
+ | E1
+ | Board only
+ | Planet Smart
+ | Min-level alert candidate
+ |
+Fire
+ | A–G + Clubhouse (8)
+ | Board (+ internal transfer if gap >10%)
+ | None — manual readings
+ | Target 100% at all times
+ |
+Board fill priority: Fire tanks → M1 → T1 → T2 → R1 → R2 → M2 → E1 (stored as ordered configuration).
+Fire tank tolerance rule: gap ≤10% = normal (next board supply tops up); gap >10% = actionable → internal transfer per situation. Open: transfer source — reserves via transfer pump, or T1·T2?
+Tank calibration (capacity + level→volume mapping) required for all 15 — open item for FM.
+
+Fresh-water tank topology: board feeds all tanks by priority; tankers feed R1/R2/M2 only; reserves route through the WTP into main supply
+5.3 Treatment & transfers
+WTP: treats reserve water before transfer into T1·T2. Manually operated by staff based on levels.
+Transfers are logged events: (source_tank, dest_tank, via WTP|direct, reason routine|shortage_balancing|fire_refill, operator, start/end).
+Shortage-day balancing: before expected supply, M1 water may be leveraged to maintain T1·T2 and avoid tanker orders — subject to an M1 drinking-line floor. Platform feature: deterministic shortage advisor (current levels + day-of-week demand curve + expected supply window → divert vs. order recommendation). KPI: tankers avoided (costed).
+5.4 STP (confirmed in FM session)
+SBR plant, 500 KLD rated, dedicated STP operator on all 3 shifts. Inlet + outlet meters → recovery ratio. Outlet serves flush + garden (single meter — split unmetered). Residual: actual daily throughput; operator’s top-problem list.
+Batch-shaped operation: ~2 batches/day per SBR tank (~4 decants/day). Per-batch log: SBR tank, start/end, settling time — an upward settling-time trend is the classic early warning of sludge-health problems; batches × decant volume cross-checks the outlet meter. Shift-wise recording maps onto 3-shift accountability.
+Process-tank class (shift-wise level readings, not the 6-round domestic cadence): bar screen, collection, SBR1, SBR2, decant, pre-UF, post-UF. Final tank level on Planet Smart. UF permanently decommissioned — asset status decommissioned; pre/post-UF levels logged honestly as pass-through. Check CFO wording vs the UF stage.
+Shift log parameters (current practice): inlet/outlet flows, batch records, pH, MLSS, water color, chlorine dosed, all tank levels.
+Chlorination: liquid hypo, manual dosing (no dosing pump) — daily dosed-quantity per shift; monthly purchase → purchased = dosed + stock reconciliation; dose-per-KL consistency metric (hand-dosing drifts); weekly hypo-handling safety items (PPE, storage).
+Blowers: 2 clusters × 2 (one per SBR presumed) — cluster redundancy model, min_required: 1; one down = degraded alert, cluster down = urgent (aeration loss kills biology in hours).
+Compliance posture: CFO valid ~4 years — the platform’s job is evidence continuity, not renewal firefighting. Monthly lab tests (BOD + standard suite) uploaded against a monthly compliance item; BOD/COD/TSS trends chart automatically; outlet-vs-CFO-limit thresholds as the quiet guardian. STP shift log remains the highest-stakes Phase-1 checklist.
+
+Water flow model: fresh sources to domestic use, STP treatment, and reuse to flush lines and garden
+5.5 Dewatering / rainwater (per tower)
+Each tower has dewatering tank(s) collecting rainwater; automated pumps flush to external drains above a level setpoint. Water currently discharged, not reused.
+Classic silent-failure asset → periodic functional test-run checklist (trip float, confirm pump/discharge/cut-out, pit silting, NRV). Seasonal escalation: daily checks in monsoon + pre-monsoon master checklist.
+Quantify discharged volume (run hours / trip counts) → future rainwater-reuse business case. Open: Clubhouse pit? Pits per basement level? Panel hour meters?
+5.6 Tanker delivery workflow
+Two-step stateful event: arrival (supplier, vehicle, start meter reading, incoming TDS) → completion (end reading; volume computed) → generated receipt (PDF/image to supplier via WhatsApp, archived on record). - TDS band check at entry (escalate to FM before dumping if out of band). TDS trend per supplier. - Verification triangle: challan vs. metered volume vs. R1/R2/M2 level rise during delivery window. - Order trigger field: shortage-advisor / scheduled / manual — keeps “tankers avoided” honest. - Supplier scorecard: volume, spend, delivered-vs-nominal, TDS consistency, response time.
+5.7 Billing & reconciliation
+Tankers: consolidated monthly invoice per supplier → line-by-line reconciliation against delivery records + receipts. FM approves with reconciliation attached.
+Board (HMWSSB): monthly start/end readings by board → their own bill. Platform predicts the bill mid-cycle from tariff + own readings, verifies board cycle readings against same-day bracketing readings, stores bills in provider-agnostic utility_bills (explicit cycle dates).
+5.8 Derived water KPIs
+Fresh water KL/day and per-flat; tanker dependency % and spend; recovery ratio; fresh-water offset from reuse; blended cost/KL; balance-closure alert (received − consumed vs Δstorage); tankers avoided; fire readiness (% days all 8 within tolerance, refill turnaround); discrepancies caught per month.
+
+6. Electricity Domain
+6.1 Distribution topology
+11 kV EB line → two 1250 kVA transformers → HT panel producing feeds EB1, EB2 (all in HT yard).
+Cross-connected LT distribution: EB1 and EB2 each can supply both PCC1 and PCC2 (LT yard) — N+1 style redundancy via changeover.
+PCC1 serves half the towers; PCC2 the other half.
+Per tower: riser → flats (individual flat meters) + 1 CSP panel → lifts + common areas.
+Facility sub-meters (gym, tennis court, badminton court, salon, …) exist, grouped under their tower CSPs — detailed wiring pending.
+
+Electrical single-line: 11 kV supply, two 1250 kVA transformers, HT panel EB1/EB2 cross-feeding PCC1/PCC2, tower risers and CSP panels
+6.2 Meter tree model
+Meters form a hierarchy: EB (HT) → PCC1/PCC2 → CSPs (8) → facility sub-meters; flats under risers (scope depends on billing boundary). Every meter has parent_meter. - Hierarchical reconciliation: parent = Σ children + residual at every level; residuals = unmetered load / losses, each a monitored quantity. - Facility cost attribution: true monthly operating cost per amenity. Leased units (e.g., salon) → re-billing entries (recoverable revenue).
+6.3 Readings practice (current)
+Daily kWh + kVAh from both EB1 and EB2, at varying intervals covering a 24h window → PF = kWh ÷ kVAh computed free per feed per window. PF drift alert = APFC early warning.
+Daily consumption per common-area meter → day-of-week baselines within 4–6 weeks → anomaly alerts (2× baseline lighting, consumption on idle days).
+Critical-metrics list pending FM. Metric types live in a metric_catalog — new metrics are rows, not schema changes.
+6.4 Feed state & redundancy
+Active feed per PCC is logged state; changeover events recorded (PCC, from/to, when, who, why). Required for per-transformer attribution and honest load-balance monitoring.
+Changeover verification on the MEP periodic checklist (same philosophy as dewatering test runs).
+Single-feed operation = recognized risk state → dashboard flag; alert if lone transformer nears 1250 kVA at peak.
+Transformer load balance %, oil/winding temps on MEP round (parameters pending FM).
+6.5 HT-consumer specifics
+Maximum demand (kVA/MD) vs contracted demand — penalty avoidance and renegotiation evidence. Contract demand value pending FM.
+Power factor penalties/incentives; APFC panel existence and readings pending FM.
+HT bill predict-and-verify, same utility_bills mechanism as HMWSSB.
+Billing boundary — RESOLVED (FM session): single-point HT; all flat meters are association-owned sub-meters on Elmeasure prepaid AMR — flat rate per unit, recharged through MyGate. The prepaid loop (metering → balance enforcement → recharge collection) runs itself → no flat re-billing module needed at LEWA.
+Capture split (confirmed): automated tier = flats via Elmeasure; manual tier = HT meter, PCC1/PCC2, 8 CSPs, facility sub-meters — the electrician’s existing daily reads become the PWA electrical round, unchanged.
+Flagship electricity feature — the prepaid-system audit: Σ flat units (Elmeasure export) + Σ common (our rounds) + losses = HT units purchased; and flat-rate revenue vs blended HT cost (energy + demand + PF) = the monthly margin/subsidy — a number most societies with this setup have never computed.
+Rate governance: the flat rate and its revisions are governed config (who/when/MC approval). Residuals: DG-supplied units — same flat rate (association absorbs the diesel premium, priced exactly by our DG cost-per-unit) or dual tariff in the Elmeasure config; Elmeasure export/report menu; who administers the Elmeasure↔MyGate integration.
+6.6 DG backup system
+4 × 500 kVA DGs → synchronization panel → both PCCs. Sync panel senses EB status from HT; on failure auto-starts DGs, synchronizes, then scales DG count to load (auto scale/descale).
+Capture: per-DG run events (trigger: EB-fail/test/manual, duration, load/kWh if available); daily readiness checks (fuel, battery voltage — trended, coolant, oil, leaks); periodic loaded test runs.
+Derived: complete EB outage log (from auto-starts); run-hour rotation balance across 4 DGs; cost per DG unit vs EB rate.
+Diesel = tanker pattern: level readings in rounds + fill events (supplier, qty, rate, invoice photo) + reconciliation purchased = burned (hours × load × rated curve) + Δlevel → pilferage detection.
+Confirmed (FM session): 4 × 500 kVA; battery-age logs exist; sync panel provides no metrics logging → DG run events are manual capture. Daily sync-panel state check (verify-don’t-assume, ~30 seconds): auto mode ON (a panel left in manual after maintenance = no auto-start at the next outage — alert on “no”), emergency push-button status, incoming supply present.
+Diesel (confirmed): 640 L day tank per DG (×4 = 2,560 L) + ~1,000 L barrel reserve, maintained at ~90% policy level; purchase triggered at ≈1,000 L gap; same-day call-vendor-and-cheque under a pre-approved recurring purchase category (see §9.2). Reconciliation: purchased = burned + Δ(day tanks + barrels); the 90% policy is itself a monitored threshold (day tanks daily, barrels weekly).
+Residuals: hour/kWh meters on DG panels (load-bearing for run-hours & burn); which DG starts first in practice (rotation); fire-pump-room DG fuel shared or separate; purchase frequency & last month’s running.
+
+DG backup: four 500 kVA gensets through the sync panel to both PCCs, with EB status sensing from the HT panel
+
+7. Asset Registry
+7.1 Pumps (~45+)
+Cluster / location
+ | Pumps
+ | Notes
+ |
+T1·T2 hydro-pneumatic cluster
+ | 4 (GrandForce)
+ | Redundancy: min_pumps_required; run-hour balancing
+ |
+M1 cluster
+ | 3 (GrandForce)
+ | Same
+ |
+WTP
+ | 1
+ | Transfer treatment
+ |
+Transfer pump
+ | 1
+ | Reserve→main; also fire refill? (open)
+ |
+STP pump set
+ | 4
+ |
+ |
+Fire pump rooms × 8 (Towers A–G + Clubhouse)
+ | Main + Jockey + DG pump each (~24)
+ | Daily pressure/leak/battery/diesel checks; weekly DG pump test; jockey cut-in frequency = hydrant leak early warning
+ |
+Dewatering pumps
+ | 1+/tower, automated
+ | Test-run verification regime
+ |
+Pool plant room (Clubhouse rooftop)
+ | count open
+ | Filtration etc.
+ |
+Fountain pumps (ground floor)
+ | count open
+ | Schedule + cleaning
+ |
+Asset model: individual pump records (make/model/location/install) with parent cluster. Failure history, service, run hours at pump level; redundancy severity at cluster level (1-of-4 down = degraded; breach of floor = urgent).
+Confirmed instrumentation (FM session): pump rooms are sub-metered — daily consumption readings (→ cost per KL pumped); clusters run on VFD panels monitored every 2–4 hours — the glance becomes a structured mini-reading (pressure, frequency/current, fault code, run hours where displayed); pressure-drop alarms configured on the Domestic, Kitchen (M1) and STP lines — each alarm event = logged incident (time, line, response, cause), and alarm frequency per line is the leak/failure trend nobody currently sees. Residuals: where alarms annunciate & who responds at night; do VFDs show cumulative hours/kWh; lead-pump alternation.
+Dewatering confirmed: 8 pits — one per tower + Clubhouse; auto-mode verified 2–4×/day; monsoon pre-cleaning practice exists (→ formalized pre-monsoon master checklist). The addition remains the periodic actual test-run — auto-mode ON does not prove the pump or float works.
+7.2 Electrical assets
+2 × 1250 kVA transformers, HT panel, 2 PCCs, changeover gear, 8 CSP panels, APFC (tbc), 4 × 500 kVA DGs + sync panel, meter tree.
+7.3 Lifts (28)
+Location
+ | Passenger
+ | Service
+ | Total
+ |
+Towers A, B
+ | 2 × Toshiba HS each
+ | 1 × Johnson each
+ | 6
+ |
+Towers C–G
+ | 3 × Toshiba HS each
+ | 1 × Johnson each
+ | 20
+ |
+Clubhouse
+ | 1 × Johnson
+ | 1 × Johnson
+ | 2
+ |
+Total
+ | 19 Toshiba + 1 Johnson
+ | 8 Johnson
+ | 28
+ |
+Two-vendor AMC scorecards (visits vs contract, response time, repeat failures).
+Incident log with entrapment as safety-class severity (response timeline: reported → on site → rescued → vendor).
+Statutory: 28 lift licenses on the compliance calendar (records location pending FM).
+Daily 30-second observational status sweep (HK/security round), extra eye on service lifts.
+Confirmed (FM session): comprehensive AMCs (parts included), monthly PPM visits, breakdown calls placed by the FM — and a daily breakdown log with start/end times already exists (the hardest habit is already in place). Phase 1 mirrors that format: entries linked to lift assets with reported → vendor informed → restored timestamps → downtime, MTBF and per-vendor response times fall out automatically; PPM visits logged with service-report photos → visits-vs-contract on the AMC scorecard. Residuals: where the 28 licenses live + expiry tracking; entrapment history & rescue SOP.
+7.4 Plants & amenities
+STP (inlet/outlet metered; equipment inventory beyond pumps pending FM; CFO compliance context).
+WTP (process/capacity pending FM).
+Swimming pool (Clubhouse rooftop): daily pH 7.2–7.6 / free chlorine 1–3 ppm log; filter pressure → backwash trigger; backwash events; chemical inventory (purchase/consumption reconciliation); daily level reading → rooftop leak detection (drop − evaporation − backwash − splash within band, else alert); top-up events as consumption category.
+Fountains (ground floor): pump schedule, algae/cleaning cadence, status sweep.
+Staff dining RO plant: weekly output-TDS check against configured band (creep = filter/membrane life alert — same TDS meter/skill as tanker checks); leak/flow check; filter & membrane changes as logged service events; consumables in inventory. Source line (M1 drinking vs domestic) tbc; stated capacity “100 KL/hour” is almost certainly 100 LPH — unit confirm residual.
+7.5 Fire distribution network
+Sprinklers: basements, corridors (location grid), and inside flats. Checks: per-floor/zone gauge pressures, valve positions, alarm panel status. In-flat heads are association-owned life-safety inside private space → annual/AMC inspection campaign with resident notice; scope & records pending FM.
+Fire curtains: basement/corridor positions (location grid) — motorized, never used, silent-failure class → periodic drop-test regime with logged results.
+Hydrant boxes (revised — FM session): ~4–6 per tower, throughout the estate (≈35–50 boxes), positions to be mapped from layout drawings. Per-box periodic check (hose present/sound, nozzle, glass, valve access, no leakage) via QR scan per box — provable coverage.
+Network context for jockey pump cut-in frequency: frequent cycling = leak somewhere in this grid; localized via zone isolation valves + box checks.
+Confirmed posture (FM session): fire pumps on permanent auto-standby — jockey holds line pressure; main/DG cut in on pressure drop. Fire curtains: basements only; towers are sprinklered. Fire alarm panel per tower (8 panels) — daily panel status (healthy, no fault LEDs, no zones isolated — the classic silent failure on distributed panels) joins the daily fire round. Fire NOC valid ~4 years. Separate fire AMC vendor, monthly AMC visit.
+New role — dedicated Fire Officer (daily general shift): owns the daily fire round and escorts/verifies the monthly AMC visit. Reporting line & employer: residual.
+Auto is not exercise: a diesel fire pump that never runs develops exactly the failures that stop it starting. Residuals: does the monthly AMC visit actually test-run main/DG fire pumps (if never → weekly Fire Officer test-run becomes an early platform recommendation); in-flat sprinkler inspection scope; extinguisher due-date tracking.
+7.6 Lighting & fixture schedules
+Counts, not identities. Lights are commodity assets — fixture schedule = (location | zone, fixture type, count, wattage) against the locations grid (structure × level: 19→G, B1, B2 per tower; Clubhouse G–7 + B1/B2) and the zone registry.
+Indoor — RESOLVED (FM session): ~70–80 tubes per tower basement (≈560–640 estate-wide — still ~22–25 kW running 24/7 ≈ ~2 lakh kWh/yr, so the LED-retrofit case stands, estate-wide rather than per-basement). Counts seeded from layout drawings, verified on the census walk. (Fixture catalog & “1W” wattage tbc.) Loop = defect report (HK round / night patrol / resident) → issue with location+type+count → replacement → lamp stock decrement. Replacement rate per type/location flags bad supplier batches and ballast/wiring faults.
+Basements: % functional lighting metric (safety + security); 24/7 load → LED/controls retrofit business case computable from counts × wattage × tariff.
+Outdoor (zone-keyed): pole / bollard / landscape fixtures per zone, each group with its control circuit (timer/photocell/manual + feeding panel). Daylight-burning flags on patrols/rounds; timer settings recorded (seasonal adjustment); night patrol = outage detector (% functional per zone); bollards get a physical-condition item (impact/water-ingress). Schedule pending FM.
+7.7 Amenities & leased spaces
+Class
+ | Spaces
+ | Platform treatment
+ |
+Leased (revenue)
+ | Restaurant (CH-G), Clinic (CH-2), Salon (CH-5), Co-working (CH-6), Supermarket + Creche (E-G), Stationery (D), Pharmacy (F), Yoga room (E-1, partial/hourly)
+ | Lease register + utility re-billing + renewal calendar
+ |
+Bookable
+ | Banquet halls (CH-G, CH-1), Multi-purpose hall (CH-2), Theater (CH-5), Guest rooms (CH-6), Yoga hourly slots
+ | MyGate booking → turnover checklists + damage evidence
+ |
+Sports & fitness
+ | Gym (CH-3), indoor games + chess/TT (CH-4), Pool (CH-7), Badminton ×2 (CH-B2), Tennis (podium), half basketball (G, D)
+ | Equipment registry + condition checks
+ |
+Community
+ | Lobby lounge (CH-G), Outdoor lounge (CH-2), Library (E), Temple (G), MC room (CH-6), CRM room (CH-B1)
+ | HK schedule + fixture/asset coverage
+ |
+Staff facilities
+ | Dining (F-B + G-block halls), worker washrooms (D-B ladies, F-B gents + baths), training hall (D-B), RO plant
+ | HK coverage at resident-area standard
+ |
+Special
+ | Last rites room (E-B1)
+ | Dignified readiness verification
+ |
+Lease register (8+ units): tenant, rent, escalation terms, renewal date (compliance calendar), security deposit, utility sub-meter mapping → generated re-billing. Restaurant = heaviest utility consumer (kitchen loads, grease/drainage terms matter). Creche = weekly child-safety inspection, same logic as the Play Area.
+Bookables (AFM session): bookings live in MyGate; the AFM + CH Executive already inspect before AND after every handover — Phase 1 evidences the existing practice: pre-handover condition record + post-handover comparison, both with photos, against the hall inventory list (seed: ~150 chairs, 12 tables, layout-verified). The delta between the two records is the deposit decision; disputes end at a photograph. Guest rooms: daily housekeeping keyed to occupancy (MyGate booking reference); hourly yoga-room usage log → invoice.
+Linen (CH Executive-owned, AFM session): a circulating inventory — states in room / in store / at laundry / condemned; batches to an external laundry vendor per usage. Key check: laundry loop closure (sent 40, received 38 → 2 to chase — where linen quietly disappears); condemnation logged (shrinkage vs legitimate wear distinguishable); the vendor’s per-usage invoice reconciles against send/receive batch logs.
+Gym: each machine an individual asset — periodic condition check (belts, cables, upholstery, emergency stops), AMC linkage. Court surfaces: monthly condition item.
+Washroom grid (AFM session): staff clean 2×/day; the supervisor check is the existing control point — Phase 1 digitizes the supervisor’s verification (QR scan at the door + condition rating per floor), leaving staff passes uncaptured for now: no new burden on the lowest tier, digitize the control that already exists.
+Last rites room: low-frequency readiness check — always clean, functional, immediately available.
+7.8 Fixed-asset register & census
+Every amenity/location holds movable and immovable electrical & mechanical assets — the registry extends to a full fixed-asset register on the movable/immovable axis (different failure modes → different disciplines).
+Immovable (ACs, exhaust/ventilation fans, geysers, fixed AV, water coolers, hall rigs, pantry fixtures) → maintenance problem: PM calendar + repair-order spend-per-asset history. AC filter/gas service = the volume item across Clubhouse floors.
+Movable (furniture, TT/carrom/billiards tables, projectors, speakers, banquet chairs/tables, library holdings, temple items, training-hall furniture) → custody problem: QR asset tags (same infrastructure as patrol/washroom points), transfer log between locations, quarterly/half-yearly physical verification per location. Bookable turnover checklists verify against the location’s inventory list.
+Serves statutory audit (continuously live societies asset register, photos + verification dates) and insurance (valued, location-mapped, claim-ready).
+Asset census: one-time structured PWA walk per location (location → asset → category electrical/mechanical/furniture → mobility → make/model/serial → condition → photo → tag applied) — also the team’s activation/training exercise. Seed from purchase records if available (FM/Accounts).
+7.9 IT, CCTV & communications
+Elmeasure server — RESOLVED (FM session): serves flat meters only — prepaid AMR, flat rate, recharge via MyGate (see §6.5). The common tree (HT/PCC/CSP/facility) stays on the electrician’s manual daily round. Integration need reduces to a periodic flat-consumption export feeding the prepaid-system audit. Residuals: export/report menu; who administers the Elmeasure↔MyGate integration.
+BMS room: confirm whether any live systems report there (fire repeater, pump status) or legacy naming only. Pending FM.
+CCTV — count confirmed: ~260 cameras (basements, lifts, podium; tower NVRs + main-gate hub). At that scale the daily 1-minute NVR status check genuinely matters — statistically a handful of channels are dead at any moment and today nobody knows which. Periodic playback spot-check; configured retention days per NVR; camera-down = aged issue. Residuals: NVR count & retention; gate/lobby coverage confirm.
+Communications room: central server room behind a 10 kVA online UPS (confirmed), shared multi-ISP equipment → ISP technician entry log (QR checkpoint at door). UPS joins the must-work family: logged runtime tests, battery age vs replacement cycle (battery age: residual).
+PCs (FM, AFM, CRM, Accounts, MC) + servers → census entries; desk PCs are natural dashboard hosts.
+
+8. Operations Model
+8.1 Shifts (per-department configuration)
+MEP: 3 × 8h (B = general; extra electrician + plumber, mason & carpenter on B).
+Security: 2 × 12h (22 day / 11 night). Relief conventions open (SO).
+HK/Garden: patterns per AFM/garden supervisor (open).
+8.2 Reading rounds
+Dynamic intervals (~6 AM, 10 AM, 2 PM, 6 PM, 8 PM, 11 PM — editable reading_schedules, per-round scope). Entry-time validation: cumulative meters never decrease; implausible level swings without logged transfer prompt confirmation; fire tank below full prompts “maintenance drain?”. Form UX: previous value shown, big keypad, tap-to-confirm-unchanged; target <2 min/round.
+8.3 Deployment boards (one mechanism, three departments)
+HK (AFM daily — confirmed in AFM session): shift pattern 32 general + 2 morning + 2 evening (early/late pair covering pre-wake lobbies and evening touch-ups); 41 on roll call with ~5-person buffer absorbing weekly offs; supervisors 3–4/day with minimum 3 as a manning threshold. Default template A:2, B:2, C:3, D:3, E:4, F:3, G:3, Clubhouse:3 (=23) + 2 deep-cleaning (one tower per day — ~8-day rotation confirmed, with skip-and-catch-up; “days since last deep clean” per tower = currency metric) + ~11 common-area/periodic (daily/weekly/monthly schedules — configurable, per the AFM). Supervisors share towers per AFM allotment.
+Garden: gardener → zones rotation (6–7 gardeners vs ~40 zones) → zone coverage freshness heat map.
+Security posts:
+Post
+ | Day (22 + 2 ASO)
+ | Night (11 + 1 ASO)
+ |
+Main gate
+ | 5 + ASO
+ | 4 + ASO
+ |
+Exit gate
+ | 2 + ASO
+ | 2
+ |
+Tower B1s (A–G)
+ | 1 each (7)
+ | —
+ |
+Clubhouse ground
+ | 1
+ | —
+ |
+Clubhouse B1
+ | —
+ | 1
+ |
+Podium
+ | 3
+ | —
+ |
+B1 rover / B2 rover
+ | —
+ | 1 + 1
+ |
+Patrol
+ | ~4
+ | ~2
+ |
+Patrol checkpoints (QR/NFC) at pump rooms, LT yard, STP, tower B1/B2, lobbies, pool deck → verified coverage + geo-anchored observations into issues module. Night basement coverage is rover-based → checkpoint log is what makes it verifiable, and protects guards evidentially.
+8.4 Zones (shared estate-wide spatial registry)
+Tower-adjacent: (tower × N/E/S/W) + planter boxes + lawns. Named common zones: Amphitheatre, E-Block backside lawn, F-Block pergola, Children’s Play Area, Central Park, Dog Park, Exit Road, Main Entrance. Attributes: irrigation source (STP/fresh), irrigation method (drip / sprinkler / manual hose) with manifold/filter points and design flow rates, planting type, frequency class. Hydrant box positions also map to these zones (see §7.5). Shared by Garden (rounds), HK (common-area activities), Security (checkpoints). Special items: Play Area weekly safety inspection; Dog Park hygiene cadence.
+8.5 Garden ↔ water coupling
+Irrigation log (zones, duration) + STP outlet readings → two-way check (low STP output felt by garden; garden demand > STP output ⇒ logged fresh-water top-up decision). Rain-day irrigation advisory from dewatering activity. Pre-monsoon tree trimming on compliance calendar. Drip zones: emitter/line checks per round — clogging risk is higher on treated STP water — plus manifold strainer cleaning on schedule. Designed flow rates make expected volume per irrigation run computable, sharpening the garden’s share of the STP-outlet balance from estimate toward measurement. Emitters/lines join the consumables inventory; mowing/foot-traffic damage is an issue category.
+8.6 Maintenance program
+Checklist templates: frequency (daily/weekly/monthly/annual) × asset scope × owner role; versioned (submissions reference the version filled).
+Daily templates attach to shift rounds; monthly/annual to a PM calendar (due queue, overdue flags, PM compliance % per department).
+Annuals split: in-house tasks vs vendor/AMC events (evidence capture: service report photo, technician, post-service readings) vs statutory (lift licenses, CFO renewal, fire NOC, electrical inspectorate) with long-lead alerts.
+Existing MEP checklist inventory (who maintains what, current formats) pending FM.
+8.7 MyGate boundary (expanded through sessions)
+MyGate owns every resident-facing surface: attendance (all staff except MC), visitor management, amenity bookings + charges, prepaid electricity recharge, and resident complaint tickets. The platform owns deployment, work evidence, and everything behind the ticket. Monthly attendance export (CSV acceptable) → manning reconciliation. Later connector candidates: helpdesk export/API; gate-log cross-check of tanker vehicles.
+8.8 Waste management & composter (AFM session)
+Daily cycle: door-to-door collection by HK staff → basement chute rooms by 4 PM → GHMC pickup next morning. Checklist items: collection-complete per tower by 4 PM; chute-room condition; morning “GHMC lifted: yes/no” (no → auto-issue — the overnight storage window means a missed pickup compounds by evening: smell, pests, complaints).
+Segregation happens at the chute room (not at the door). An organic waste composter (OWC) dries wet waste → compost — likely LEWA’s SWM Rules compliance instrument (bulk generators must process wet waste on-site), so it joins the STP in the operating-log-doubles-as-compliance-evidence family: registry asset with a light daily log (wet waste fed, additive used, running normally, compost output).
+Circular loop #2: compost → garden zones as a measured internal supply (fertilizer spend avoided) — alongside STP-water-to-garden. “KG composted + fertilizer avoided” is a genuine AGM slide. Residuals: composter make/capacity/operator; dry-reject stream handling; chute-room wash schedule.
+8.9 Issues & complaints — the two-record model (AFM session)
+Resident complaints arrive as MyGate tickets. When a ticket needs work, it becomes/links to a platform issue carrying what MyGate lacks: asset/location context, department assignment via deployment, fix evidence (photos, parts from stock), and the repair-order trail where money is involved. CRM/AFM closing the MyGate ticket back to the resident is the final step of our issue’s lifecycle. Phase 1: manual bridge (ticket number referenced on the issue); later: helpdesk connector.
+Platform-native value MyGate will never provide: complaint-to-asset correlation (“Tower D service lift generated 9 tickets this quarter”) — complaint noise becomes maintenance signal.
+Staff-spotted defects (a supervisor sees a broken tile, a gardener a leaking valve) don’t pass through MyGate — the issues module is their native channel. Residual: are these written anywhere today, or verbal only?
+
+9. Financial Governance Layer
+9.1 Reconciliation matrix
+Stream
+ | Claim
+ | Evidence
+ | Check
+ |
+Tanker invoices (monthly, per supplier)
+ | Trips × rate
+ | Delivery records + receipts + meter + level rise
+ | Line-by-line match; FM approves with reconciliation
+ |
+HMWSSB bill
+ | Board cycle readings
+ | Own bracketing readings + tariff
+ | Predict mid-cycle; verify cycle reads
+ |
+EB (HT) bill
+ | DISCOM MD/kWh/PF
+ | Daily kWh/kVAh readings
+ | Predict; MD vs contract; PF verification
+ |
+Diesel
+ | Purchases
+ | Run events × burn curve + level Δ
+ | Pilferage detection
+ |
+Facilities agency invoice
+ | Contracted manning
+ | MyGate attendance + deployment records
+ | Manned-days billed vs delivered
+ |
+Security agency invoice
+ | Post manning
+ | Same + post-fill records
+ | Post-fill rate per post
+ |
+Garden agency invoice
+ | Manning
+ | Same
+ | Same
+ |
+Flat electricity re-billing (if applicable)
+ | —
+ | Flat sub-meter reads
+ | Σ flats + Σ CSP + losses = HT units
+ |
+Leased-unit utilities (restaurant, salon, clinic, etc.)
+ | —
+ | Facility sub-meters
+ | Generated re-billing invoices
+ |
+Lease rent (8+ units)
+ | Lease terms
+ | Rent receipts
+ | Due vs received; escalation applied; deposit ledger
+ |
+9.2 Procurement & repair-order workflow
+State machine: raised → quotes collected → MC approved → executed → completion verified (FM, photos) → invoice received → invoice approved → cheque signed → WO + cheque issued (CRM) → closed.
+Three streams (updated in FM/AFM sessions): (1) recurring invoices — AMCs, agency manning, tankers, utilities, laundry vendor, and HK consumables (confirmed association-paid, regular invoice process) — skip the quote stage: invoice → auto-attached reconciliation → approval → payment; (2) ad-hoc repair orders run the full state machine; (3) pre-approved recurring purchase categories (confirmed — diesel; likely STP hypo): standing MC authorization + agreed vendor rate + same-day call-and-cheque, with after-the-fact integrity — every purchase logged (invoice photo, cheque no.), quantity reconciled vs stock and burn, rate checked vs agreement.
+Origin usually links to a platform issue/asset → spend-per-asset history (repair-vs-replace arithmetic; repairs on AMC-covered assets challenge the AMC).
+Evidence at each state: quotes attached for comparison (vendor, amount, scope), MC approval trail (who/when), FM completion verification with photos before the invoice is entertained, payment record (cheque no., date), CRM work-order issuance as formal closure.
+Aging views per stage: stuck awaiting MC approval, invoice awaiting payment, cheque signed but WO not issued.
+Governance continuity: MCs change annually; the quote-comparison and approval record does not. “Every repair above ₹X had N quotes and an MC approval” is an AGM-grade statement.
+Open (CRM/MC): WO timing (issued with cheque post-work vs any pre-work authorization); quote count policy by amount band; MC approval quorum/tiers.
+9.3 Petty cash
+CRM-held ledger, ₹30,000/month budget. Every entry: date, vendor, purpose, amount, receipt photo, linked issue/asset where applicable.
+Any spend > ₹1,000 requires MC approval — even from petty cash. Encoded as approval_thresholds configuration (survives MC changeovers; revisions are audited settings changes).
+Monthly close: entries + cash-in-hand reconcile to replenishment — same closure logic as tanks and diesel, applied to a cash box. Burn-rate vs budget visible mid-month; category breakdown over a year surfaces stores/inventory opportunities.
+Approval must be effortless at this threshold volume: in-app tap (or structured WhatsApp approval landing back on the record) with a defined quorum, else pressure builds to bypass.
+Threshold-dodge detection: same-vendor near-threshold clusters flagged for review — a protection for the CRM as much as the association.
+Open: replenishment/audit sign-off owner; quorum for small-amount approvals.
+9.4 Income side
+Leases: rent due vs received per unit, escalations applied on schedule, security-deposit ledger, renewal alerts on the compliance calendar.
+Utility re-billing: leased-unit sub-meters → generated invoices (restaurant, clinic, salon, supermarket, creche, stationery, pharmacy, co-working, yoga hourly usage).
+Booking charges remain inside MyGate collections; the platform holds the turnover/damage evidence that informs deposit decisions.
+
+10. KPI Catalog (MC / GB facing)
+Water: fresh KL/day & per flat · tanker dependency % & spend · blended cost/KL · STP recovery ratio · tankers avoided · balance-closure exceptions · fire readiness % & refill turnaround. Electricity: consumption per feed/CSP/facility · PF per feed · MD vs contract · per-tower common consumption (per-occupied-unit normalized) · CSP residuals · prepaid-system audit: losses % + flat-rate margin/subsidy vs blended HT cost · DG-unit subsidy (if single tariff). DG/diesel: EB outage frequency/duration · DG cost per unit vs EB · run-hour balance · diesel reconciliation variance. Assets: PM compliance % per department · pump cluster availability · lift uptime, MTBF, per-vendor AMC scorecard · entrapment response times · asset-register verification currency · CCTV/NVR uptime. Operations: round completion % per shift · checklist compliance per department · zone coverage freshness · patrol checkpoint coverage · post-fill rate · % functional lighting (basements, outdoor zones) · washroom cleaning scan compliance · bookable turnover compliance. Financial: discrepancies caught (₹) per month per stream · manning invoice variance · petty-cash budget adherence · repair-order cycle times · lease collection % · re-billing recovered (₹). Compliance: STP shift-log & batch-log continuity · lab-report currency & limits headroom · statutory calendar status · pool quality in-band % · play-area & creche inspection currency · fire-distribution check currency (hydrant boxes, curtain drop-tests, panel zone-isolation checks) · composter/SWM operating-log continuity.
+
+11. Platform Architecture (agreed direction)
+Capture: React PWA (Vite), offline-first (IndexedDB + background sync), photo evidence, PIN-light auth, department-scoped views. Second ingestion path if Planet Smart exposes API/export.
+Backend: Supabase (Postgres + auth + storage + RLS); edge functions / small Node service for aggregation, thresholds, reconciliation jobs.
+Data spine: immutable readings/submissions event log; derived views recomputable. Core tables: assets, tanks, meters (tree), zones, posts, checklist_templates (versioned) & items, submissions & entries, readings, transfers, tanker_deliveries, suppliers, supplier_invoices, utility_bills, dg_run_events, fuel_events, maintenance_windows, thresholds, issues, deployment, reading_schedules, metric_catalog, compliance_calendar, persons.
+Insight: MC dashboard, threshold alerts (WhatsApp/email as output channels), auto-generated monthly GB report.
+LLM edge: narrative summaries + NL queries; every number from the deterministic layer.
+
+Platform architecture: offline-first PWA capture, immutable event log, deterministic core, dashboards/alerts/reports with LLM at the edge
+Phase 1 pilot (proposed): water daily reading round (meters + 15 tanks + STP), STP daily log, tanker delivery workflow with generated receipts, fire pump room daily check — run parallel with WhatsApp; supervisor in-app review loop.
+Multi-tenancy (see §12): society_id on every table with Postgres RLS from the first migration; global template/catalog libraries with tenant clone-and-customize; per-tenant connector framework; manual capture as the guaranteed floor.
+Integration leads at LEWA: Planet Smart (tank levels), Elmeasure server (electrical meters), MyGate (attendance, bookings) — three automated-ingestion accelerators, scope pending FM checks.
+
+12. Product Direction — Multi-Society SaaS
+Designed from the first migration as a multi-tenant product adoptable across societies. Discovery has validated the thesis: nearly every LEWA-specific fact landed as configuration, not code — tank topologies, fill priorities, shift patterns, zones, posts, thresholds, templates, approval rules. LEWA is design partner #1 and the seed configuration.
+12.1 Tenancy architecture
+societies is the root entity; every table carries society_id, enforced via Postgres Row-Level Security (Supabase). Shared schema + RLS is the right economics for this market; dedicated instances become a later enterprise tier.
+Disciplines from day one: no table without society_id, no query path bypassing RLS; per-tenant data export/deletion and audit trails (DPDP Act posture) as launch features.
+12.2 Global vs tenant catalogs — the key data-model split
+Global libraries (product-level): asset categories, metric catalog, fixture types, checklist template library, KPI definitions, compliance-item types (lift license, CFO, fire NOC — Indian-regulatory, not LEWA-specific), workflow definitions (repair-order state machine, tanker two-step).
+Tenant-scoped: structures/locations, tank topology + source rules, meter tree, zones, posts, suppliers, leases, people, thresholds, schedules, deployment templates.
+Societies clone-and-customize from libraries — onboarding selects “STP daily log”, “fire pump room check”, “tanker workflow” from a shelf. LEWA’s configuration seeds the library; every onboarding enriches it.
+Resource types as first-class (water / electricity / diesel / gas / …): a society with piped gas or borewells is rows, not schema work.
+12.3 Identity & agencies — the go-to-market wedge
+Persons modeled independently of societies; memberships = (person, society, tier, department).
+Agency entity with portfolio views across served societies. Facility/security agencies serve many societies — one agency adoption brings its whole portfolio, a distribution channel resident-app competitors are not built around.
+12.4 Connector framework
+Per-tenant pluggable connectors (MyGate / NoBrokerHood, Planet Smart & sensor vendors, Elmeasure & EMS vendors) with one ingestion contract into the readings/events spine. Manual capture is the guaranteed floor everywhere; connectors are accelerators.
+12.5 Onboarding as product
+Guided wizard mirroring this discovery: society profile → structures → water topology → electrical single-line → workforce/shifts → zones/posts → amenities/leases.
+Asset census via the PWA as the activation moment — populates the registry while training the team.
+The question banks (§13) generalize into the onboarding interview kit. Onboarding effort is the #1 adoption killer in this category; the cure is already designed.
+12.6 Positioning & sequence
+Resident-facing apps (MyGate, NoBrokerHood) own visitors / payments / bookings. This product owns operations, asset, and reconciliation depth they don’t touch. Integrate, don’t compete.
+Build sequence: deliver LEWA on the multi-tenant schema first; society #2 is the configurability test. No premature platform features before design-partner value is proven.
+12.7 Units & charges model
+Units are first-class entities, not counts: society, tower, floor, unit no., type (2/3/4BHK), area (built-up/carpet), occupancy status (owner/tenant/vacant), meter links. Onboarding = CSV import validated against the spatial spine — every society already has this list in a spreadsheet. Shallow on flat interiors; deep on the flat as a billing & metrics object.
+Per-society charge configuration is config, never code: a global charge_components catalog + per-society unit_charge_config — CAM basis (per sqft / flat / slab by type), sinking-fund components, electricity re-billing tariff, water charges, penalty/interest, vacancy treatment. Versioned with effective dates so historical invoices remain reproducible.
+Integrity check = the reconciliation identity: Σ unit-billed + Σ common + losses = HT units purchased; loss % is a headline KPI (recoverable money, rarely measured).
+Metrics honesty depends on unit config: consumption per occupied unit (vacancy-adjusted), cost per sqft, per-type comparisons; a lightweight CRM move-in/out flow keeps occupancy current.
+Society variance is real and confirmed: most societies re-bill → the product needs the module; LEWA itself is prepaid (Elmeasure + MyGate) → locally only the audit layer applies. Positioning: this platform is the system of record for charge computation — per society it either generates invoices natively or exports computed charges into their collection app (a connector). Computation depth is the moat; collection is optional territory.
+12.8 Dynamic form builder (requirement stated in AFM session)
+Checklists were already versioned templates-as-data; the AFM’s repeated “configurable per society need” elevates the form builder to a first-class admin surface: Management-tier users or the Implementation Coordinator compose checklists from field types (yes/no, numeric with units + validation bands, photo, selection, signature), attach them to locations/zones/assets, set frequency + owner role, and publish versions. The global library seeds; each society bends forms to its own practice without touching code.
+
+13. Onboarding Playbook — New Society
+Registration is driven by a Product-Support Implementation Coordinator (IC) via app/web along the spatial spine — society → towers → floors → spaces → assets — with domain overlays (topologies, people, templates) that reference the spine but aren’t children of any floor. Principles: census before pilot (staff learn the tool on a zero-stakes task while the register fills itself), parallel run, never cutover (old registers die of neglect once the app is proven — decree breeds shadow registers), financial workflows last (money lands only after operational trust). The onboarding wizard is itself a product surface: IC-driven first, self-serve later as a pricing tier.
+Stage
+ | Owner
+ | Effort
+ | What happens
+ | Exit gate
+ |
+1. Qualify
+ | IC (remote)
+ | 1–2 days
+ | Society profile, agencies, adjacent systems, MC sponsor, contract
+ | Sponsor + FM contact confirmed
+ |
+2. Spatial spine
+ | IC + FM on-site
+ | 1–2 days
+ | Society → towers → floors → common spaces; flat units via CSV import; outdoor zone registry
+ | Spine walked & corrected by FM
+ |
+3. People & roles
+ | IC + FM/AFM
+ | ½ day
+ | Agencies, persons, (tier, department) memberships, shift patterns, PINs
+ | Every field person can log in
+ |
+4. Topologies
+ | IC + FM
+ | 1–2 days
+ | Water (tanks, meters, source rules), electrical tree + meter-to-unit mapping / EMS discovery, DG/diesel, pump clusters — the interview kit drives the session
+ | Balance & meter tree validate against a sample day
+ |
+5. Templates & schedules
+ | IC + FM/AFM
+ | 1 day
+ | Clone from library → localize against photos of existing formats; charge-config screen; thresholds; deployment boards
+ | Tomorrow’s rounds generate correctly
+ |
+6. Asset census
+ | Society staff on PWA; IC coaching
+ | 1–2 weeks elapsed
+ | Walk every common space: asset, photo, condition, tag — populates the register and trains the team
+ | ≥90% locations censused; staff fluent
+ |
+7. Pilot & connectors
+ | FM/AFM drive
+ | 2–3 weeks
+ | 3–4 highest-value checklists run parallel with existing practice; daily supervisor review; connectors wired (MyGate export, sensors, EMS); optional billing shadow month
+ | 2 consecutive weeks ≥85% completion; supervisors reviewing unprompted
+ |
+8. Go-live & waves
+ | Society; IC hypercare 2 wks
+ | —
+ | Retire old registers for piloted flows; expansion waves every 2–3 weeks: full MEP → HK/garden/security → financial workflows → dashboards & GB report
+ | First auto-generated monthly MC report
+ |
+Total ≈ 6–8 weeks to go-live, IC hands-on time ~6–8 working days concentrated in weeks 1–2 — the unit economics that let one IC run several onboardings in parallel.
+
+14. Question Banks & Residuals
+Status: FM and AFM live sessions completed (July 2026) — answers folded into the body sections above; only residuals remain. SO session pending — full bank stands.
+14.1 FM — session completed · residuals
+★ Checklist/register inventory with photos of every current format — the single highest-value collect outstanding.
+His top three recurring problems in his own words, and the one automated alert he’d want tomorrow.
+STP: actual daily throughput (KL/day) vs 500 KLD rated; approx. date UF was decommissioned; which lab + where reports are filed.
+DG: hour/kWh meters on the panels; which DG starts first in practice; fire-pump-room DG fuel shared or separate; purchase frequency + last month’s run hours.
+Fire: does the monthly AMC visit test-run main/DG fire pumps; in-flat sprinkler inspection scope; extinguisher due-date tracking; Fire Officer’s reporting line & employer.
+Electrical: Elmeasure export/report menu + integration administrator; DG units to flats — same flat rate or dual tariff; facility sub-meters read daily or monthly; APFC presence & PF on recent bills; contracted demand + recent MD; changeover exercise practice; transformer oil-test dates.
+Pumps: do VFD displays show cumulative hours/kWh; lead-pump alternation; where pressure alarms annunciate + who responds at night + any alarm register.
+CCTV/IT: NVR count + retention days; gate/lobby camera coverage; UPS battery age; footage-request handling.
+Lifts: where the 28 licenses live + expiry tracking; entrapment history + rescue SOP.
+RO: confirm 100 LPH; feed line; last filter change.
+Water: tank capacity table/drawings; fire-tank transfer source (reserves vs T1·T2); Planet Smart plan + export/API; WTP process/capacity; board-supply pattern.
+Composter (with AFM): make/capacity/operator; dry-reject handling. Plus: statutory calendar completeness; as-built drawings index; spares-store practice; 12 months of repair invoices for spend-per-asset seeding.
+📎 Standing collects: all checklist formats; last 3 EB bills; Elmeasure screen; CFO + latest lab report; AMC contracts; fuel & lift-breakdown registers; tank drawings; layout drawings (hydrant boxes, lighting).
+14.2 AFM — session completed · residuals
+Top 5 resident-complaint themes from MyGate, by feel.
+Her top three recurring headaches, and the one automatic morning report she’d want.
+CH Executive: reporting line, employer, full portfolio (theater AV? gym oversight? booking coordination with MyGate?).
+Staff-spotted defects: written anywhere today, or verbal only?
+Composter operator (HK or dedicated); chute-room wash/disinfect schedule.
+Supervisor checklist formats — photos of filled examples (standing collect).
+Hall inventory verification against layout (seed: ~150 chairs, 12 tables); linen set counts per item type.
+14.3 SO (Security) — session pending; full bank stands
+Relief conventions on 12-hour posts: formal relievers or ad-hoc? Which posts must never be unmanned?
+Patrol today: routes, timings, any register or marking system? Night rover expectations for B1/B2 coverage per tower?
+Incident register: current format, categories, and where kept? SOPs for entrapment, fire alarm, medical emergency?
+Practical checkpoint locations for QR/NFC tags (pump rooms, LT yard, STP, B1/B2s, lobbies, pool deck) — any placement constraints?
+Vehicle log: are tanker and vendor vehicles logged in MyGate gate entries (usable for delivery cross-verification)?
+Deployment variance: how are short-staffed days handled today — which posts get dropped first?
+Handover: what passes between day and night shift, and is anything written?
+CCTV monitoring: who watches the main-gate wall; how are footage requests handled and logged?
+Communications room and BMS room access today — is any entry log kept?
+14.4 CRM / MC / Accounts — pending
+Petty cash: replenishment cycle; who audits and signs off the monthly close — treasurer against receipts, or self-reconciled?
+Approval mechanics: quorum for MC approvals — single member/treasurer up to some amount, majority above? Can approvals be in-app or structured-WhatsApp?
+Quote policy: how many quotes required, and does it vary by amount band? Photo of the current repair-order / work-order format.
+Work-order timing: issued with the cheque post-work, or is any authorization given to vendors before work starts?
+Lease register: all units’ rent, escalation terms, deposits, renewal dates; current practice for re-billing tenant utilities.
+Invoice formats across streams; what should the approval-ready reconciliation output look like for the MC?
+14.5 Others — pending
+Planet Smart: API/webhook/CSV-export availability on current plan (one email).
+Elmeasure (or the installing electrical contractor): server scope, software licensing, export/API options.
+MyGate: attendance report export capability on current subscription tier.
+Garden supervisor: photo of current checklist; irrigation schedule per zone; scope (indoor/lobby plants included?); fertilizer/pesticide purchasing flow.
+Tanker suppliers: current receipt format expectations; vehicle capacities per supplier.
+Agencies (all three): contract manning terms (roles × counts × shifts) — the reference for invoice reconciliation.
+Accounts/treasurer: invoice formats for tankers, EB, HMWSSB, agencies; what the reconciliation output should look like for approval workflow.
+
+15. Assumptions & Corrections Log
+#
+ | Item
+ | Status
+ |
+1
+ | HT panel positioned after transformers, producing EB1/EB2
+ | Corrected by Kalyan (initially drawn before transformers)
+ |
+2
+ | Tanker inlet feeds R1/R2/M2 only
+ | Corrected (initially modeled as all-tank header)
+ |
+3
+ | EB1/EB2 cross-feed both PCCs
+ | Corrected (initially one-to-one)
+ |
+4
+ | Fire tanks: no tanker top-up; >10% gap → internal transfer
+ | Confirmed
+ |
+5
+ | Fire tanks manual-read (no Planet Smart)
+ | Confirmed
+ |
+6
+ | Security post totals reconcile to 22+2 / 11+1
+ | Assumed correct — verify with SO
+ |
+7
+ | Pool draws top-up from Clubhouse domestic line
+ | Assumed — verify
+ |
+8
+ | Single-point HT with association flat sub-meters
+ | CONFIRMED (FM): prepaid Elmeasure AMR, flat rate, MyGate recharge — no re-billing module needed at LEWA
+ |
+9
+ | T1·T2 treated as one logical storage node
+ | Design choice — physical readings stay separate
+ |
+10
+ | 6 AM operational day boundary
+ | Proposed default, configurable
+ |
+11
+ | Elmeasure server scope
+ | CONFIRMED: flat meters only; HT/PCC/CSP/common read manually daily
+ |
+12
+ | BMS room contains live systems
+ | Unconfirmed — may be name-only
+ |
+13
+ | Basement tube count
+ | RESOLVED: ~70–80 per tower basement (≈560–640 estate-wide)
+ |
+14
+ | Comms-room UPS
+ | CONFIRMED: 10 kVA online (battery age residual)
+ |
+15
+ | In-flat sprinkler inspection sits with association / fire AMC
+ | Unconfirmed
+ |
+16
+ | Bookables (banquet, guest rooms, theater) charge via MyGate collections
+ | Confirmed — bookings registered in MyGate
+ |
+17
+ | RO “100 KL/hour” = 100 LPH
+ | Assumed — confirm unit
+ |
+18
+ | Deep-clean cadence
+ | RESOLVED (AFM): one tower per day (~8-day cycle)
+ |
+19
+ | Diesel reserve “1000KL” = ~1,000 litres in barrels
+ | Assumed from context
+ |
+20
+ | Composter = the SWM-Rules on-site wet-waste processing instrument
+ | Assumed — verify capacity/records
+ |
+21
+ | Fire Officer & CH Executive employed via facilities agency
+ | Unconfirmed
+ |
+
+16. Open Risks
+Capture fatigue: 6 rounds/day × ~20+ points — form speed (<2 min/round) and supervisor review loop are the adoption levers. Phase 1 mirrors existing formats.
+Scope creep before pilot: the domain map is broad; phase 1 must stay at 3–4 checklists + water readings, everything else lands as configuration later.
+Billing-boundary unknown (item 8 above) swings the electricity module between 4 meters and ~700.
+Sensor/API dependencies: Planet Smart and MyGate integrations are accelerators, not prerequisites — manual paths must work from day one.
+Three-agency change management: field staff across three employers must adopt one tool; supervisor-tier buy-in per agency is the path.
+SaaS scope discipline: multi-tenant schema from the first migration, but LEWA delivery remains the only Phase-1 goal — no platform features before design-partner value is proven.
+Cross-tenant identity & data protection: agency staff spanning societies plus DPDP obligations require RLS rigor, per-tenant export/deletion, and audit trails as launch features, not retrofits.

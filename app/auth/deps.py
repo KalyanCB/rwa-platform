@@ -1,0 +1,134 @@
+import jwt
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.security import decode_token
+
+_bearer = HTTPBearer(auto_error=True)
+
+
+class PlatformAdminPrincipal:
+    def __init__(self, admin_id: str, mobile: str | None):
+        self.admin_id = admin_id
+        self.mobile = mobile
+
+
+def require_platform_admin(
+    credentials: HTTPAuthorizationCredentials = Depends(_bearer),
+) -> PlatformAdminPrincipal:
+    try:
+        payload = decode_token(credentials.credentials)
+    except jwt.PyJWTError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid or expired token"
+        ) from exc
+
+    if payload.get("role") != "platform_admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="platform admin role required"
+        )
+    return PlatformAdminPrincipal(admin_id=payload["sub"], mobile=payload.get("mobile"))
+
+
+class Principal:
+    """A resolved caller — the platform admin, or a society member with a tier/role."""
+
+    def __init__(self, kind: str, *, person_id=None, membership_id=None, society_id=None,
+                 tier=None, role=None, is_superuser=False):
+        self.kind = kind  # platform_admin | member
+        self.person_id = person_id
+        self.membership_id = membership_id
+        self.society_id = society_id
+        self.tier = tier
+        self.role = role
+        self.is_superuser = is_superuser  # platform admin, or a superuser role (committee)
+
+
+def get_principal(credentials: HTTPAuthorizationCredentials = Depends(_bearer)) -> Principal:
+    """Decode either an admin or a member token into a Principal."""
+    try:
+        claims = decode_token(credentials.credentials)
+    except jwt.PyJWTError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid or expired token") from exc
+    if claims.get("role") == "platform_admin":
+        return Principal("platform_admin", is_superuser=True, role="app_admin")
+    if claims.get("kind") == "member":
+        return Principal(
+            "member", person_id=claims.get("sub"), membership_id=claims.get("mid"),
+            society_id=claims.get("sid"), tier=claims.get("tier"), role=claims.get("member_role"),
+            is_superuser=(claims.get("tier") == "committee"),
+        )
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="unrecognized token")
+
+
+def require_access_manage(principal: Principal = Depends(get_principal)) -> Principal:
+    """Governs the RBAC matrix — App Admin and Committee (MC) only."""
+    if principal.kind == "platform_admin" or principal.tier == "committee":
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="access:manage required")
+
+
+_METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}
+
+
+def _resource_from_path(path: str) -> str | None:
+    """Map a console path to its RBAC resource (checked in priority order)."""
+    if "/asset" in path:  # /assets, /asset-types, /locations/{}/assets
+        return "assets"
+    if "/amc" in path or "/contract" in path or "/schedule" in path or "/service-event" in path:
+        return "amc"
+    if "/reading" in path:
+        return "readings"
+    if "/tank" in path or "/water" in path:
+        return "water"
+    if "/member" in path:
+        return "members"
+    if "/role" in path or "/change-request" in path:
+        return "access"
+    if any(k in path for k in ("/cluster", "/sub-cluster", "/floor", "/space", "/amenit", "/location", "/building", "/common")):
+        return "clusters"
+    return None
+
+
+def _member_permissions(principal: Principal) -> set[str]:
+    """Resolve a member's effective permissions from their role."""
+    from sqlalchemy import select
+
+    from app.core.permissions import ALL_PERMISSIONS
+    from app.db.session import admin_session
+    from app.models import Role, RolePermission
+
+    with admin_session() as db:
+        role = db.execute(
+            select(Role).where(Role.society_id == principal.society_id, Role.code == (principal.role or ""))
+        ).scalar_one_or_none()
+        if role is None:
+            return set()
+        if role.is_superuser:
+            return set(ALL_PERMISSIONS)
+        return {rp.permission for rp in db.execute(select(RolePermission).where(RolePermission.role_id == role.id)).scalars()}
+
+
+def require_console(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Console access. App Admin = absolute. Committee = App-Admin-equivalent (scoped to their
+    society; cluster mutations still blocked at those endpoints → maker-checker). Management/Staff
+    = scoped to their granted RBAC permissions (resource:action derived from the path + method)."""
+    if principal.kind == "platform_admin":
+        return principal
+    sid = request.path_params.get("society_id")
+    if sid is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="members operate within a society")
+    if principal.society_id and str(sid) != str(principal.society_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="outside your society")
+    if principal.tier == "committee":
+        return principal
+    # Management / Staff: enforce the RBAC matrix.
+    resource = _resource_from_path(request.url.path)
+    action = _METHOD_ACTION.get(request.method, "view")
+    if resource is None:
+        if request.method == "GET":  # e.g. their own society detail
+            return principal
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="not permitted")
+    if f"{resource}:{action}" in _member_permissions(principal):
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"{resource}:{action} required")

@@ -1,0 +1,275 @@
+# Development log
+
+What was built, in order. Each migration = a slice with models + tests. Newest last.
+For the current schema/API/frontend snapshot see `context/architecture.md`.
+
+## Phase 0 — Planning (no code)
+Read the LEWA discovery (`docs/discovery/`). Wrote the plan: `docs/00` architecture &
+principles, `docs/01` domain map, `docs/02` data model (now the living implementation
+log), `docs/03` Phase-1 pilot, `docs/04` tech stack (chosen to **mirror the pi-pm stack**
+— FastAPI + Postgres + Expo + Docker/VPS; Supabase from the discovery was dropped, so we
+build RLS/auth/storage/compute ourselves).
+
+## `0001` — Tenancy + RLS foundation
+`societies`, `persons` (cross-society identity), `memberships`. Stood up the RLS model:
+non-superuser app role, `ENABLE`+`FORCE` RLS, policies keyed on `app.society_id`,
+cross-society person-visibility. Two engines: `tenant_session` vs `admin_session`.
+Proven by `tests/test_rls_isolation.py` (isolation, default-deny, WITH CHECK block).
+
+## `0002` / `0003` — App Admin + auth
+`platform_admins` (cross-tenant, no RLS). JWT auth (PyJWT + bcrypt). `0003` switched
+App-Admin login to **mobile + PIN**. Tenant-registration API (register a society + its
+first management membership). This is Stage-1 onboarding. First tenant seeded: LEWA.
+
+## Frontend — the App Admin console (Expo web)
+Scaffolded `frontend/` (pnpm + Turborepo, mirrors pi-pm; needs `node-linker=hoisted`).
+`apps/web` (Expo Router) + `packages/api` (fetch client + JWT). Screens: login, societies
+list, register society. Verified in-browser end-to-end (login → register → list).
+
+## `0004`/`0005` → **superseded by `0006`**
+`0004` spatial spine (clusters→sub_clusters→**units**, floor templates + overrides);
+`0005` per-unit assets (electricity/gas meters). Units generated from shared floor
+templates (A=B, C=G, D=F; E unique) with overrides (D/F drop U2 on G & 1; E repurposes
+U5/U6 → Creche/Supermarket/Library/Yoga). Numbering `‹Tower›‹Floor2›‹Unit2›`, ground = `G`
+(AG01, A0101, A1201). 556 units. Then made units + their meters editable in the console.
+
+## `0006` — **Unified locations model (Direction B)** — the big refactor
+Decided (A vs B discussion) that a Unit is just one *kind* of location. Replaced the
+units-island with one **`locations` tree** + `location_types` catalog + `unit_detail`
+(1:1 unit extension) + one **`assets`** registry (on any location) + `asset_types`. Kept
+the structural skeleton (`clusters`, `sub_clusters`, `floor_templates`, `unit_overrides`).
+Clean cutover (all LEWA data regenerates from seed). Rewrote generator, provisioning,
+API, and frontend. Added **common areas** (25% of each floor's unit sqft) + **service
+shafts** + **ground lobbies** (Sofa Set 3+1+1 + Tea Table). Console gained the
+common-area/shaft/amenity drill-down + unified asset CRUD.
+
+### Assets = disciplines
+Reworked asset **types** to editable **disciplines**: Electrical / Mechanical / Furniture
+/ Plumbing. Each asset has an editable **name + type** (+ optional identifier). Defaults:
+Electricity Meter (Electrical) + Gas Meter (Plumbing) per unit; lobby Sofa/Tea (Furniture).
+
+## `0007` — Basements, Clubhouse, Leases
+- `clusters.basement_count` → each tower gets **B1 + B2** (no units).
+- **Garbage Chute** added to every floor's common area.
+- **B1** → CSP Room + 2 Visitor Parking. **B2** → a **leasable Laundry Room**.
+- **`leases`** table (one per leasable location) — seed of the lease register (§9.4).
+  Each tower's laundry has a **separate lessee**; Supermarket leased too.
+- **Clubhouse** cluster (`kind=clubhouse`, floors B2·B1·G·1–7, no units) with 18 amenities
+  (Restaurant, Gym, Pool, Theater, Banquet, Clinic, Salon, Co-working, CRM/MC rooms,
+  Badminton, …); Restaurant/Clinic/Salon/Co-working carry leases.
+
+## Frontend pass — amenities + leases visible
+Floors endpoint returns `amenities` (non-unit direct floor children) → **Clubhouse renders
+its amenity chips per floor**; society grid shows amenity counts for amenity clusters.
+Amenity modal = name · lease (lessee) · assets. Leasable spaces (Laundry) show lessee inline.
+
+## Podium + structure CRUD + logout fix (latest)
+- **Podium** cluster (`kind=podium`) with directional **blocks N/E/W/S** and open amenities
+  (Basketball ×2, Tennis, Cricket Nets, Central Park, Children Play Area, HT Yard, HT Panel
+  Room, Temple). `app/services/podium.py`.
+- **Structure CRUD from the UI:** `POST/DELETE clusters`, `POST/DELETE sub-clusters`,
+  `POST amenities`. Console buttons: **+ Add cluster**, **+ Add floor/block**, **+ Amenity**,
+  amenity **Delete**.
+- **Fixed the refresh-logout race** — `_layout` no longer mounts screens until auth is
+  hydrated, so reload keeps you signed in (verified).
+
+## Edit + Delete for structure (latest)
+- **Delete** anywhere: two-tap `DangerButton` (src/DangerButton.tsx — tap arms → "Confirm
+  delete", second tap runs). Wired on cluster (header), floor/block (row), unit (modal),
+  amenity (modal). Common-area spaces keep the inline ✕.
+- **Edit** for cluster + floor/block (units/amenities were already editable):
+  `PATCH /clusters/{cid}` (rename/re-code/re-kind; dup code → 409) and
+  `PATCH /sub-clusters/{scid}` (rename/re-code/re-order; dup code in cluster → 409).
+  Console: **Edit cluster** in the tower header (also now shows the cluster name) and a
+  per-floor **✎ Edit** → prefilled `FormModal` (submitLabel "Save changes"). Schemas
+  `ClusterUpdate`/`SubClusterUpdate`; api `updateCluster`/`updateSubCluster`.
+- `test_structure_crud` extended to cover both PATCHes + the 409 dup-code path. Verified
+  live: no-op `PATCH cluster A` → 200 "Tower A"; edit-floor modal opens prefilled.
+
+## Dynamic readings — schema + endpoints (latest, steps 1–2)
+- **Schema (`0010`–`0012`):** `reading_templates` → `reading_template_items` (subject asset|location,
+  CHECK exactly-one; metric·unit free strings; required; **min/max** range) → `reading_logs` (a filled
+  round) → `readings` (append-only; value Numeric(14,3); source manual|sensor; `superseded_by`).
+  Consumption/flow DERIVED at report time. RLS + hot-path indexes.
+- **Endpoints (`api/v1/readings.py`):** template CRUD · **bulk-add items** · submit-a-log (one call →
+  log + N readings, taken_at flows onto each) · template detail with **last_value prefill** per item ·
+  logs list/detail · readings query (by subject/metric, include_superseded) · standalone reading POST
+  (correction via `supersedes`, or sensor push). **35 tests pass** (full lifecycle: template → items →
+  log → prefill → correction/supersede).
+- **Step 3 DONE — Readings UI.** Tenant card **Readings** → `readings/index.tsx` (templates +
+  recent logs) → `readings/template/[tid].tsx` (builder: items table, **+ All tanks** bulk, **+ Assets**
+  search-multiselect-with-metric/unit, per-item edit/delete, min/max) → `readings/capture/[tid].tsx`
+  (round: last-value **prefilled** input per point, out-of-range warn, Taken-at/Reader → submit) →
+  `readings/log/[lid].tsx` (readings table, superseded dimmed). Verified live: Daily Water Reading +
+  25 tank points + a 6-reading log. Screens use RN `Modal` popups; **35 tests pass** (backend
+  unchanged this step).
+- **NEXT:** step 4 — Reports (stock/flow/STP-recovery/balance + min/max & fire-readiness exceptions).
+
+## Asset significance filter
+- `assets.significance` (high|standard, `0011`, curatable) + backfill (equipment→high; lights/
+  unit-meters/furniture→standard: 98 high vs 1617 standard for LEWA). AssetTable gains a **★ High
+  value** toggle (auto-on when a scope has >150 rows) + **discipline** filter chips + clear;
+  editable per asset in the row popup. Society-wide Manage Assets now defaults to the 98 real
+  assets (lifts/pumps/panels/blowers/DGs/plant-meters), noise hidden. `GET /assets` returns
+  `significance`; on AssetOut/AssetBrief/AssetUpdate too.
+
+## Manage-Assets rollup table
+- **Manage Assets** (cluster + sub-cluster pages) now shows a **table of every asset in the
+  scope — the anchor plus all child locations and their children** (unit meters, common-area
+  lights, lobby furniture, tanks…), not just the anchor's own assets. Backend: `GET /assets`
+  gained `cluster_id` / `sub_cluster_id` scoping (recursion is free — those ids are denormalised
+  onto every location). New `src/AssetTable.tsx` (columns Name·Discipline·Identifier·Location·
+  Status + search); **row → popup** with edit (name/discipline/identifier/make/status) · **Full
+  details ↗** (→ asset page) · Delete (confirm). `AssetList` (inline batch editor) stays on
+  single-location detail pages. Verified: Pump Room 13 · Eldora-Ground 36 (meters+lights+sofa).
+- **Tree/Flat toggle** (tree default): the table groups by **sub-cluster → location → child
+  location → assets** (collapsible, per-node counts), built client-side from `GET /assets` now
+  enriched with `sub_cluster_id/name`, `location_parent_id`, `location_code`. Flat = plain table
+  with a Location column. Verified on Tower Areva (89 assets: Ground › Lobby/AG01/AG02, Floor 4 › …).
+- **Society-wide Manage Assets** (Tenant card → `app/society/[id]/assets.tsx`, `scope={}`): tree gains a
+  **cluster** top level (a cluster/sub level with ≤1 distinct value is skipped, so single-cluster/sub
+  scopes stay clean); big trees (>150 rows) start collapsed. `GET /assets` now also returns `cluster_id/
+  name`; default limit raised to 2000. Verified: LEWA-wide **1,715 assets** grouped by cluster.
+
+## Water topology + tank layer
+Phase-1 water begins. Modelled LEWA's central plant in the location tree + a tank layer.
+- **Topology (data):** new **"Basement 2" plant cluster** (kind=plant) with sub-clusters
+  **Pump Room** + **Domestic Water Tanks**. Pump Room holds 13 assets: 4 Domestic + 3 Kitchen
+  supply pumps + **E1 Pump** (Mechanical), 2 motor panels (Electrical), and Borewell/Tanker/Board
+  **inflow meters** (Plumbing). WTP deferred; pneumatic 8-bar left as a spec, not modelled.
+  Every tower's basements renamed tower-specific (`{A–G}-Basement 1/2`) to disambiguate.
+- **Tank layer (`0009`):** `tank = location(type=tank) + tank_detail` (mirrors unit_detail) —
+  service · capacity_kl · calibration (none|linear|chart) · fill_sources[] · min_reserve_kl.
+  **Stock is NOT stored** — it's the readings stream (next). Seeded the **7 sumps** (R1/R2/M2
+  raw, T1/T2 treated, M1 municipal, E1 emergency; 753 KL) with fill-sources.
+- **Feed model (LEWA):** Board fills all; Borewell/Tanker fill Raw only; WTP = raw→treated
+  transfer; E1-pump = emergency municipal → T1/T2/M1; Domestic pumps draw T1, Kitchen pumps
+  draw M1; **direct 8-bar pneumatic, no OHTs** so these 7 are the whole potable set. Fire/flushing
+  separate. Calibration deferred (drop dip chart in later → levels become volumes retroactively).
+- **Endpoints** (`api/v1/water.py`): list/get/create/update tanks + validation.
+- **UI:** Tenant card **Water** → `water/index.tsx` (7-tank list, service badges, + Add) →
+  `water/[lid].tsx` (edit service/capacity/fill-sources/calibration). **34 tests pass**
+  (added tank CRUD). Scripts: `seed_water_tanks.py`, `seed_e_block_lights.py`.
+- **NEXT:** the **readings** event stream (daily round + Smart-App feed) — stock/consumption/
+  balance; then WTP, tanker workflow, STP + fire (separate systems).
+
+## Maintenance model: AMC + warranty + PPM + service log (backend)
+Migration `0008` + `app/models/maintenance.py` + `app/api/v1/maintenance.py`.
+- **`amc_contracts`** — first-class, society-wide AMC. **`amc_coverage`** join expresses
+  grouping (one contract → many assets; 20 lifts share one contract, RO plant is a 1-row
+  contract). Renewal = new contract + coverage, old expires (history kept).
+- **`service_schedules`** — per-asset PPM plan, one row per **source** (`contract`|`inhouse`);
+  "both" = two rows. **next-due is DERIVED** at read time (last matching PPM event + cadence:
+  monthly30/quarterly91/half_yearly182/annual365/custom) — never stored.
+- **`service_events`** — append-only log (`ppm|breakdown|inspection|install|replacement`,
+  `performed_by vendor|inhouse`, reported→responded→restored, downtime, severity). Corrections
+  **supersede** via `superseded_by` (POST with `supersedes=<id>`); never edited in place.
+- **Assets** gained `warranty_until` / `warranty_provider` (warranty is per-asset).
+- Endpoints: contracts CRUD, coverage add(bulk)/remove, `GET/PATCH assets/{aid}` (stitched
+  detail: AMC+warranty+schedules+recent log / rich edit incl. warranty), schedules CRUD,
+  service-events list/append. All society-scoped + RLS. **32 tests pass** (full AMC lifecycle:
+  group → schedule → PPM event → derived quarterly next-due → breakdown → supersede).
+- **Step 3 DONE (frontend):** Asset Detail page `app/society/[id]/asset/[aid].tsx` —
+  Identity · Warranty (one Save via `PATCH /assets/{aid}`) · AMC (covering contracts + assign
+  picker + remove coverage) · Service schedule (add contract/inhouse, delete, **derived
+  next-due shown**) · Service log (recent events + full "Log service" modal). Reached from any
+  location's `AssetList` via a new **"Open ↗"** per saved row (register stays a quick batch
+  editor). Verified live: quarterly PPM on 2026-05-15 → next-due 2026-08-14; in-house schedule
+  stays "—" until an in-house event.
+- **Step 4 DONE (frontend + backend):** Manage AMC at the Tenant level. New society-wide asset
+  register `GET /societies/{sid}/assets?q=…` (search name/identifier/make) powers the coverage
+  picker. Tenant View card **Manage AMC** → `contracts/index.tsx` (contract cards, +Add, delete) →
+  `contracts/[coid].tsx` (terms edit with selects · covered-assets list with remove · **search
+  picker with "+ Add" / "Add all N"** to bulk-group). Verified live: one "Toshiba Elevators"
+  contract grouped all **19 Toshiba lifts** in one action; the lift's Asset-Detail AMC section
+  now shows it; assign/remove works from either side. **33 tests pass** (added asset-search).
+  The AMC build (steps 1–4) is complete.
+
+## Fully-recursive drill-down: sub-cluster hub + Unit/Space pages
+- **Sub-cluster is now a hub** like a cluster: card tap → `sub/[scid]` hub with **Manage
+  Units/Spaces**, **Manage Assets**, and Edit/Delete sub-cluster.
+- **Manage Assets at floor level** — `GET /sub-clusters/{scid}/building` lazily creates a
+  floor **equipment anchor** (type=building, scoped to the sub-cluster) for floor-level assets
+  (corridor lights, hose reels, detectors). `ensure_subcluster_building` in provisioning.py;
+  fixed `ensure_cluster_building` to also require `sub_cluster_id IS NULL` so the two don't
+  collide. The anchor never leaks into the floor's unit/amenity listing.
+- **Units/Spaces View** (`items/index.tsx`) — unit + amenity + common-area cards, 🗑 icon
+  top-right, tap → detail.
+- **Unit/Space DETAIL is a full page, not a popup** (`items/[lid].tsx`), powered by new
+  `GET /locations/{lid}` → `LocationDetail` (unit → `unit` attrs; space → `children`):
+  - **Unit** → category (incl. common_space) · unit type · area · facing · occupancy + assets.
+  - **Space** → name · area · lease (if leasable) · **child-space cards (recursive** — a shaft
+    opens its own detail) + assets.
+- **Edit/Delete as icons top-right** of the Clusters and Sub-clusters cards (absolute-positioned
+  over the card; tap still opens the hub).
+- Backend: `ALLOWED_CATEGORY` gains `common_space`. Old `spatial.tsx` (modals) removed — the
+  detail is a page now. **31 tests pass** (added location-detail, floor-anchor, common_space).
+
+## Icons + Common-Space unification
+- **Edit/Delete as icons** (not text buttons) on the Clusters and Sub-clusters card grids:
+  `✎` (`IconButton` in components.tsx) + `🗑` (new `icon` mode on `ConfirmDeleteButton`, still
+  opens the confirm popup).
+- **Common Area is now a sub-cluster child, not a header button** — rendered as a blue
+  **"Common Space"** chip (`SpaceChip` in spatial.tsx) in the unit/amenity grid; tap → the
+  existing common-area manager (area %, shafts, add/remove spaces with confirm ✕). The
+  sub-cluster page is reframed as **"Units / Spaces"**. Common Area is fetched separately
+  (404s for clusters without one → chip simply hidden).
+- **New unit category `common_space`** added to the category selector, so a unit/space can be
+  categorised as Common Space.
+- **PARKED (future):** tenant-configurable Location-level names — let a tenant rename the
+  location-type vocabulary (e.g. "Floor"→"Level", "Common Area"→"Shared Area") per society.
+  `location_types` already per-society; needs a settings UI + label overrides. Not built yet.
+
+## Drill-down IA + confirm-delete + breadcrumbs
+Restructured the console from two flat screens into a proper hierarchy, each page with
+Back + breadcrumb:
+`Society Tenants → Tenant View (Manage Clusters ·first; Members/Leases/Compliance coming-soon)
+→ Clusters View (cards, Edit/Delete each) → Cluster hub (Manage Sub-clusters · Manage Assets;
+Edit/Delete cluster) → Sub-clusters View (cards like clusters, Edit/Delete each) →
+Sub-cluster detail (units/amenities/common)`; Assets View hangs off the Cluster hub.
+- **Confirm-delete popup** everywhere (`src/ConfirmDeleteButton.tsx`) — replaces the old
+  two-tap `DangerButton` (removed). Tap Delete → centered modal "Delete X? …" → Cancel /
+  Delete; the action runs only on confirm.
+- **RN `Modal` for overlays** — `ConfirmDeleteButton` + `FormModal` now render through
+  react-native `Modal` so the dialog centers over the whole viewport even when the trigger
+  is nested inside a `ScrollView` (whose transform otherwise traps `position:fixed`).
+- **`src/Breadcrumb.tsx`** (Back + clickable trail) and **`src/spatial.tsx`** (extracted
+  UnitChip/AmenityChip + Unit/CommonArea/Amenity modals, shared across pages).
+- Card tap → hub/detail; **Edit** button → prefilled form; **Delete** → confirm popup.
+- Old `app/society/[id]/tower/[cid].tsx` removed; asset-row ✕ inside `AssetList` stays a
+  staged edit (applied on Save), not an immediate delete.
+
+## Cluster-level assets + lifts
+- New location type **`building`** (category `building`): a per-cluster root location that
+  anchors cluster-level equipment (lifts, DGs, transformers). `ensure_cluster_building()` in
+  provisioning.py get-or-creates it (`{code}-BLDG`), so any cluster — including user-created —
+  can hold building assets. It's not a unit and not category `amenity`, so it never pollutes
+  the floor/amenity counts or the floors view.
+- **Lifts prepopulated** (`provision_lewa_lifts`, idempotent by name) — LEWA's real 28-lift
+  register: A/B = 2 Toshiba passenger + 1 Johnson service; C–G = 3 + 1; Clubhouse = 1 + 1
+  (all Johnson). Mechanical discipline; `make` = manufacturer, `provider` = AMC vendor,
+  `attrs.lift_class` = passenger|service, identifier `{code}-P1`/`{code}-S1`.
+- **API** `GET /clusters/{cid}/building` returns `{id, code, name, asset_count}`; the existing
+  `/locations/{lid}/assets` CRUD then adds/edits/deletes on it.
+- **Console**: tower header button **🛗 Lifts & equipment** → modal with the standard
+  `AssetList` on the building location (prefilled with the lifts; + Add / edit / delete).
+
+## LEWA seed today (`seed_lewa_spatial`, idempotent)
+`{clusters: 9, units: 556, common_areas: 154, service_spaces: 616, lobbies: 7,
+csp_rooms: 7, visitor_parkings: 14, laundry_rooms: 7, unit_assets: 1112,
+clubhouse_amenities: 18, clubhouse_leases: 4, podium_blocks: 4, podium_amenities: 9,
+lifts: 28}`
+→ **12 leases** total. **29 tests pass.**
+
+## Bugs found & fixed during UI verification
+1. Stale live API served old code after a backend change → run `uvicorn --reload`.
+2. Modal `useState` didn't reset when opening a different item without closing → `key={id}`.
+3. RN-Web modal body clipped content (shafts invisible) → `position:fixed` overlay +
+   `flexShrink:1` body so it scrolls the real viewport.
+4. Refresh-logout race (fetch beat token hydration → 401 → cleared token) → gate screens
+   on auth hydration + only clear on 401 when a token exists.
+
+## Standing caveat
+Browser-automation of RN-Web forms (synthetic fill/click) is unreliable in the harness and
+caused repeated "did it persist?" detours. All endpoints are backend-tested; real
+single-user interaction works. Prefer verifying persistence via the API/network trace.

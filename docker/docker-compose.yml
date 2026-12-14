@@ -1,0 +1,61 @@
+# Local dev stack. From the repo root:
+#   docker compose -f docker/docker-compose.yml up -d db minio
+# Then (host-side):
+#   uv run --extra dev alembic upgrade head
+#   uv run --extra dev pytest
+#
+# The `api` service is included for a full-stack run; the RLS test only needs `db`.
+# `worker` and `caddy` land in later increments.
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rwa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rwa}
+      POSTGRES_DB: ${POSTGRES_DB:-rwa}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rwa} -d ${POSTGRES_DB:-rwa}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-rwa}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-rwa_minio_dev}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: rwa-api:local
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-rwa_app}:${APP_DB_PASSWORD:-rwa_app}@db:5432/${POSTGRES_DB:-rwa}
+      MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rwa}:${POSTGRES_PASSWORD:-rwa}@db:5432/${POSTGRES_DB:-rwa}
+      APP_DB_USER: ${APP_DB_USER:-rwa_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-rwa_app}
+      APP_ENV: development
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  minio_data:

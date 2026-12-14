@@ -1,0 +1,311 @@
+import { type ApiClient, type ApiClientConfig, createApiClient } from './client';
+import type {
+  AdminLoginRequest,
+  AdminMe,
+  Me,
+  MemberLoginRequest,
+  Asset,
+  AssetCreate,
+  AssetType,
+  AssetUpdate,
+  AmenityBrief,
+  AmenityCreate,
+  AssetAttrCreate,
+  AssetAttrOut,
+  AssetAttrUpdate,
+  AssetBrief,
+  AssetDetail,
+  AssetScope,
+  LocationOption,
+  MemberOut,
+  MemberCreate,
+  MemberUpdate,
+  RoleOut,
+  RolesResponse,
+  ChangeRequestOut,
+  BuildingRef,
+  ContractCreate,
+  ContractDetail,
+  ContractOut,
+  ContractUpdate,
+  LocationDetail,
+  ScheduleCreate,
+  ScheduleOut,
+  ServiceEventCreate,
+  ServiceEventOut,
+  TankCreate,
+  TankDetail,
+  TankOut,
+  TankUpdate,
+  ReadingTemplateOut,
+  ReadingTemplateDetail,
+  ReadingTemplateCreate,
+  ReadingTemplateUpdate,
+  ReadingItemCreate,
+  ReadingItemOut,
+  ReadingItemUpdate,
+  ReadingLogOut,
+  ReadingLogDetail,
+  ReadingLogSubmit,
+  ReadingOut,
+  ReadingCreate,
+  ClusterCreate,
+  ClusterSummary,
+  ClusterUpdate,
+  CommonArea,
+  FloorUnits,
+  SubClusterCreate,
+  SubClusterOut,
+  SubClusterUpdate,
+  LocationType,
+  LocationUpdate,
+  SocietyRegisterRequest,
+  SocietyRegisterResponse,
+  SocietyResponse,
+  SpaceCreate,
+  SpaceOut,
+  TokenResponse,
+  UnitBrief,
+  UnitUpdate,
+} from './types';
+
+export interface RwaApi {
+  client: ApiClient;
+  auth: {
+    adminLogin: (body: AdminLoginRequest) => Promise<TokenResponse>;
+    memberLogin: (body: MemberLoginRequest) => Promise<TokenResponse>;
+    me: () => Promise<AdminMe>;
+    whoami: () => Promise<Me>;
+  };
+  admin: {
+    registerSociety: (body: SocietyRegisterRequest) => Promise<SocietyRegisterResponse>;
+    listSocieties: () => Promise<SocietyResponse[]>;
+    getSociety: (id: string) => Promise<SocietyResponse>;
+    getClusters: (societyId: string) => Promise<ClusterSummary[]>;
+    getClusterFloors: (societyId: string, clusterId: string) => Promise<FloorUnits[]>;
+    getClusterBuilding: (societyId: string, clusterId: string) => Promise<BuildingRef>;
+    getSubClusterBuilding: (societyId: string, subClusterId: string) => Promise<BuildingRef>;
+    getLocation: (societyId: string, locationId: string) => Promise<LocationDetail>;
+    createCluster: (societyId: string, body: ClusterCreate) => Promise<ClusterSummary>;
+    updateCluster: (societyId: string, clusterId: string, body: ClusterUpdate) => Promise<ClusterSummary>;
+    deleteCluster: (societyId: string, clusterId: string) => Promise<void>;
+    addSubCluster: (societyId: string, clusterId: string, body: SubClusterCreate) => Promise<SubClusterOut>;
+    updateSubCluster: (societyId: string, subClusterId: string, body: SubClusterUpdate) => Promise<SubClusterOut>;
+    deleteSubCluster: (societyId: string, subClusterId: string) => Promise<void>;
+    addAmenity: (societyId: string, subClusterId: string, body: AmenityCreate) => Promise<AmenityBrief>;
+    updateUnit: (societyId: string, locationId: string, body: UnitUpdate) => Promise<UnitBrief>;
+    // common areas / spaces
+    getLocationTypes: (societyId: string) => Promise<LocationType[]>;
+    getFloorCommon: (societyId: string, subClusterId: string) => Promise<CommonArea>;
+    updateLocation: (societyId: string, locationId: string, body: LocationUpdate) => Promise<SpaceOut>;
+    addSpace: (societyId: string, subClusterId: string, body: SpaceCreate) => Promise<SpaceOut>;
+    deleteLocation: (societyId: string, locationId: string) => Promise<void>;
+    putLease: (societyId: string, locationId: string, lessee: string | null) => Promise<{ lessee: string | null }>;
+    // assets (any location)
+    getAssetTypes: (societyId: string) => Promise<AssetType[]>;
+    getLocationAssets: (societyId: string, locationId: string) => Promise<Asset[]>;
+    addLocationAsset: (societyId: string, locationId: string, body: AssetCreate) => Promise<Asset>;
+    updateLocationAsset: (
+      societyId: string,
+      locationId: string,
+      assetId: string,
+      body: AssetUpdate,
+    ) => Promise<Asset>;
+    deleteLocationAsset: (societyId: string, locationId: string, assetId: string) => Promise<void>;
+    // maintenance — asset detail, AMC, schedules, service log
+    listAssets: (societyId: string, scope?: AssetScope) => Promise<AssetBrief[]>;
+    getAsset: (societyId: string, assetId: string) => Promise<AssetDetail>;
+    updateAsset: (societyId: string, assetId: string, body: AssetUpdate) => Promise<Asset>;
+    moveAsset: (societyId: string, assetId: string, locationId: string) => Promise<Asset>;
+    getSubClusterLocations: (societyId: string, subClusterId: string) => Promise<LocationOption[]>;
+    getMembers: (societyId: string) => Promise<MemberOut[]>;
+    addMember: (societyId: string, body: MemberCreate) => Promise<MemberOut>;
+    updateMember: (societyId: string, memberId: string, body: MemberUpdate) => Promise<MemberOut>;
+    setMemberPin: (societyId: string, memberId: string, pin: string) => Promise<void>;
+    deleteMember: (societyId: string, memberId: string) => Promise<void>;
+    getRoles: (societyId: string) => Promise<RolesResponse>;
+    setRolePermissions: (societyId: string, roleId: string, permissions: string[]) => Promise<RoleOut>;
+    proposeChange: (societyId: string, action: string, payload: Record<string, unknown>) => Promise<ChangeRequestOut>;
+    getChangeRequests: (societyId: string, status?: string) => Promise<ChangeRequestOut[]>;
+    approveChange: (societyId: string, crId: string) => Promise<ChangeRequestOut>;
+    rejectChange: (societyId: string, crId: string, reason?: string) => Promise<ChangeRequestOut>;
+    getAssetAttributes: (societyId: string, assetId: string) => Promise<AssetAttrOut[]>;
+    addAssetAttribute: (societyId: string, assetId: string, body: AssetAttrCreate) => Promise<AssetAttrOut>;
+    updateAssetAttribute: (societyId: string, assetId: string, attrId: string, body: AssetAttrUpdate) => Promise<AssetAttrOut>;
+    deleteAssetAttribute: (societyId: string, assetId: string, attrId: string) => Promise<void>;
+    addSchedule: (societyId: string, assetId: string, body: ScheduleCreate) => Promise<ScheduleOut>;
+    deleteSchedule: (societyId: string, assetId: string, scheduleId: string) => Promise<void>;
+    listServiceEvents: (societyId: string, assetId: string) => Promise<ServiceEventOut[]>;
+    addServiceEvent: (societyId: string, assetId: string, body: ServiceEventCreate) => Promise<ServiceEventOut>;
+    listContracts: (societyId: string) => Promise<ContractOut[]>;
+    createContract: (societyId: string, body: ContractCreate) => Promise<ContractOut>;
+    getContract: (societyId: string, contractId: string) => Promise<ContractDetail>;
+    updateContract: (societyId: string, contractId: string, body: ContractUpdate) => Promise<ContractOut>;
+    deleteContract: (societyId: string, contractId: string) => Promise<void>;
+    addCoverage: (societyId: string, contractId: string, assetIds: string[]) => Promise<ContractDetail>;
+    removeCoverage: (societyId: string, contractId: string, assetId: string) => Promise<void>;
+    // water — tanks
+    listTanks: (societyId: string, subClusterId?: string) => Promise<TankOut[]>;
+    getTank: (societyId: string, locationId: string) => Promise<TankDetail>;
+    createTank: (societyId: string, subClusterId: string, body: TankCreate) => Promise<TankOut>;
+    updateTank: (societyId: string, locationId: string, body: TankUpdate) => Promise<TankOut>;
+    // readings
+    listReadingTemplates: (societyId: string) => Promise<ReadingTemplateOut[]>;
+    createReadingTemplate: (societyId: string, body: ReadingTemplateCreate) => Promise<ReadingTemplateOut>;
+    getReadingTemplate: (societyId: string, templateId: string) => Promise<ReadingTemplateDetail>;
+    updateReadingTemplate: (societyId: string, templateId: string, body: ReadingTemplateUpdate) => Promise<ReadingTemplateOut>;
+    deleteReadingTemplate: (societyId: string, templateId: string) => Promise<void>;
+    addReadingItems: (societyId: string, templateId: string, items: ReadingItemCreate[]) => Promise<ReadingTemplateDetail>;
+    updateReadingItem: (societyId: string, itemId: string, body: ReadingItemUpdate) => Promise<ReadingItemOut>;
+    deleteReadingItem: (societyId: string, itemId: string) => Promise<void>;
+    submitReadingLog: (societyId: string, templateId: string, body: ReadingLogSubmit) => Promise<ReadingLogDetail>;
+    listReadingLogs: (societyId: string) => Promise<ReadingLogOut[]>;
+    getReadingLog: (societyId: string, logId: string) => Promise<ReadingLogDetail>;
+    listReadings: (societyId: string, params?: { assetId?: string; locationId?: string; metric?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
+    createReading: (societyId: string, body: ReadingCreate) => Promise<ReadingOut>;
+  };
+}
+
+export function createRwaApi(config: ApiClientConfig): RwaApi {
+  const client = createApiClient(config);
+  const s = (id: string) => `/admin/societies/${id}`;
+  return {
+    client,
+    auth: {
+      adminLogin: (body) => client.post<TokenResponse>('/auth/admin/login', body),
+      memberLogin: (body) => client.post<TokenResponse>('/auth/member/login', body),
+      me: () => client.get<AdminMe>('/auth/admin/me'),
+      whoami: () => client.get<Me>('/auth/me'),
+    },
+    admin: {
+      registerSociety: (body) => client.post<SocietyRegisterResponse>('/admin/societies', body),
+      listSocieties: () => client.get<SocietyResponse[]>('/admin/societies'),
+      getSociety: (id) => client.get<SocietyResponse>(s(id)),
+      getClusters: (societyId) => client.get<ClusterSummary[]>(`${s(societyId)}/clusters`),
+      getClusterFloors: (societyId, clusterId) =>
+        client.get<FloorUnits[]>(`${s(societyId)}/clusters/${clusterId}/floors`),
+      getClusterBuilding: (societyId, clusterId) =>
+        client.get<BuildingRef>(`${s(societyId)}/clusters/${clusterId}/building`),
+      getSubClusterBuilding: (societyId, subClusterId) =>
+        client.get<BuildingRef>(`${s(societyId)}/sub-clusters/${subClusterId}/building`),
+      getLocation: (societyId, locationId) =>
+        client.get<LocationDetail>(`${s(societyId)}/locations/${locationId}`),
+      createCluster: (societyId, body) => client.post<ClusterSummary>(`${s(societyId)}/clusters`, body),
+      updateCluster: (societyId, clusterId, body) =>
+        client.patch<ClusterSummary>(`${s(societyId)}/clusters/${clusterId}`, body),
+      deleteCluster: (societyId, clusterId) => client.del<void>(`${s(societyId)}/clusters/${clusterId}`),
+      addSubCluster: (societyId, clusterId, body) =>
+        client.post<SubClusterOut>(`${s(societyId)}/clusters/${clusterId}/sub-clusters`, body),
+      updateSubCluster: (societyId, subClusterId, body) =>
+        client.patch<SubClusterOut>(`${s(societyId)}/sub-clusters/${subClusterId}`, body),
+      deleteSubCluster: (societyId, subClusterId) =>
+        client.del<void>(`${s(societyId)}/sub-clusters/${subClusterId}`),
+      addAmenity: (societyId, subClusterId, body) =>
+        client.post<AmenityBrief>(`${s(societyId)}/sub-clusters/${subClusterId}/amenities`, body),
+      updateUnit: (societyId, locationId, body) =>
+        client.patch<UnitBrief>(`${s(societyId)}/units/${locationId}`, body),
+
+      getLocationTypes: (societyId) => client.get<LocationType[]>(`${s(societyId)}/location-types`),
+      getFloorCommon: (societyId, subClusterId) =>
+        client.get<CommonArea>(`${s(societyId)}/floors/${subClusterId}/common`),
+      updateLocation: (societyId, locationId, body) =>
+        client.patch<SpaceOut>(`${s(societyId)}/locations/${locationId}`, body),
+      addSpace: (societyId, subClusterId, body) =>
+        client.post<SpaceOut>(`${s(societyId)}/floors/${subClusterId}/spaces`, body),
+      deleteLocation: (societyId, locationId) =>
+        client.del<void>(`${s(societyId)}/locations/${locationId}`),
+      putLease: (societyId, locationId, lessee) =>
+        client.put<{ lessee: string | null }>(`${s(societyId)}/locations/${locationId}/lease`, { lessee }),
+
+      getAssetTypes: (societyId) => client.get<AssetType[]>(`${s(societyId)}/asset-types`),
+      getLocationAssets: (societyId, locationId) =>
+        client.get<Asset[]>(`${s(societyId)}/locations/${locationId}/assets`),
+      addLocationAsset: (societyId, locationId, body) =>
+        client.post<Asset>(`${s(societyId)}/locations/${locationId}/assets`, body),
+      updateLocationAsset: (societyId, locationId, assetId, body) =>
+        client.patch<Asset>(`${s(societyId)}/locations/${locationId}/assets/${assetId}`, body),
+      deleteLocationAsset: (societyId, locationId, assetId) =>
+        client.del<void>(`${s(societyId)}/locations/${locationId}/assets/${assetId}`),
+      listAssets: (societyId, scope) => {
+        const p = new URLSearchParams();
+        if (scope?.q) p.set('q', scope.q);
+        if (scope?.clusterId) p.set('cluster_id', scope.clusterId);
+        if (scope?.subClusterId) p.set('sub_cluster_id', scope.subClusterId);
+        const qs = p.toString();
+        return client.get<AssetBrief[]>(`${s(societyId)}/assets${qs ? `?${qs}` : ''}`);
+      },
+      getAsset: (societyId, assetId) => client.get<AssetDetail>(`${s(societyId)}/assets/${assetId}`),
+      updateAsset: (societyId, assetId, body) => client.patch<Asset>(`${s(societyId)}/assets/${assetId}`, body),
+      moveAsset: (societyId, assetId, locationId) =>
+        client.patch<Asset>(`${s(societyId)}/assets/${assetId}/move`, { location_id: locationId }),
+      getSubClusterLocations: (societyId, subClusterId) =>
+        client.get<LocationOption[]>(`${s(societyId)}/sub-clusters/${subClusterId}/locations`),
+      getMembers: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/members`),
+      addMember: (societyId, body) => client.post<MemberOut>(`${s(societyId)}/members`, body),
+      updateMember: (societyId, memberId, body) => client.patch<MemberOut>(`${s(societyId)}/members/${memberId}`, body),
+      setMemberPin: (societyId, memberId, pin) => client.put<void>(`${s(societyId)}/members/${memberId}/pin`, { pin }),
+      deleteMember: (societyId, memberId) => client.del<void>(`${s(societyId)}/members/${memberId}`),
+      getRoles: (societyId) => client.get<RolesResponse>(`${s(societyId)}/roles`),
+      setRolePermissions: (societyId, roleId, permissions) =>
+        client.put<RoleOut>(`${s(societyId)}/roles/${roleId}/permissions`, { permissions }),
+      proposeChange: (societyId, action, payload) =>
+        client.post<ChangeRequestOut>(`${s(societyId)}/change-requests`, { action, payload }),
+      getChangeRequests: (societyId, status) =>
+        client.get<ChangeRequestOut[]>(`${s(societyId)}/change-requests${status ? `?status=${status}` : ''}`),
+      approveChange: (societyId, crId) => client.post<ChangeRequestOut>(`${s(societyId)}/change-requests/${crId}/approve`),
+      rejectChange: (societyId, crId, reason) => client.post<ChangeRequestOut>(`${s(societyId)}/change-requests/${crId}/reject`, { reason }),
+      getAssetAttributes: (societyId, assetId) => client.get<AssetAttrOut[]>(`${s(societyId)}/assets/${assetId}/attributes`),
+      addAssetAttribute: (societyId, assetId, body) => client.post<AssetAttrOut>(`${s(societyId)}/assets/${assetId}/attributes`, body),
+      updateAssetAttribute: (societyId, assetId, attrId, body) => client.patch<AssetAttrOut>(`${s(societyId)}/assets/${assetId}/attributes/${attrId}`, body),
+      deleteAssetAttribute: (societyId, assetId, attrId) => client.del<void>(`${s(societyId)}/assets/${assetId}/attributes/${attrId}`),
+      addSchedule: (societyId, assetId, body) =>
+        client.post<ScheduleOut>(`${s(societyId)}/assets/${assetId}/schedules`, body),
+      deleteSchedule: (societyId, assetId, scheduleId) =>
+        client.del<void>(`${s(societyId)}/assets/${assetId}/schedules/${scheduleId}`),
+      listServiceEvents: (societyId, assetId) =>
+        client.get<ServiceEventOut[]>(`${s(societyId)}/assets/${assetId}/service-events`),
+      addServiceEvent: (societyId, assetId, body) =>
+        client.post<ServiceEventOut>(`${s(societyId)}/assets/${assetId}/service-events`, body),
+      listContracts: (societyId) => client.get<ContractOut[]>(`${s(societyId)}/amc-contracts`),
+      createContract: (societyId, body) => client.post<ContractOut>(`${s(societyId)}/amc-contracts`, body),
+      getContract: (societyId, contractId) =>
+        client.get<ContractDetail>(`${s(societyId)}/amc-contracts/${contractId}`),
+      updateContract: (societyId, contractId, body) =>
+        client.patch<ContractOut>(`${s(societyId)}/amc-contracts/${contractId}`, body),
+      deleteContract: (societyId, contractId) =>
+        client.del<void>(`${s(societyId)}/amc-contracts/${contractId}`),
+      addCoverage: (societyId, contractId, assetIds) =>
+        client.post<ContractDetail>(`${s(societyId)}/amc-contracts/${contractId}/assets`, { asset_ids: assetIds }),
+      removeCoverage: (societyId, contractId, assetId) =>
+        client.del<void>(`${s(societyId)}/amc-contracts/${contractId}/assets/${assetId}`),
+      listTanks: (societyId, subClusterId) =>
+        client.get<TankOut[]>(`${s(societyId)}/tanks${subClusterId ? `?sub_cluster_id=${subClusterId}` : ''}`),
+      getTank: (societyId, locationId) => client.get<TankDetail>(`${s(societyId)}/tanks/${locationId}`),
+      createTank: (societyId, subClusterId, body) =>
+        client.post<TankOut>(`${s(societyId)}/sub-clusters/${subClusterId}/tanks`, body),
+      updateTank: (societyId, locationId, body) =>
+        client.patch<TankOut>(`${s(societyId)}/tanks/${locationId}`, body),
+      listReadingTemplates: (societyId) => client.get<ReadingTemplateOut[]>(`${s(societyId)}/reading-templates`),
+      createReadingTemplate: (societyId, body) => client.post<ReadingTemplateOut>(`${s(societyId)}/reading-templates`, body),
+      getReadingTemplate: (societyId, templateId) => client.get<ReadingTemplateDetail>(`${s(societyId)}/reading-templates/${templateId}`),
+      updateReadingTemplate: (societyId, templateId, body) => client.patch<ReadingTemplateOut>(`${s(societyId)}/reading-templates/${templateId}`, body),
+      deleteReadingTemplate: (societyId, templateId) => client.del<void>(`${s(societyId)}/reading-templates/${templateId}`),
+      addReadingItems: (societyId, templateId, items) => client.post<ReadingTemplateDetail>(`${s(societyId)}/reading-templates/${templateId}/items`, { items }),
+      updateReadingItem: (societyId, itemId, body) => client.patch<ReadingItemOut>(`${s(societyId)}/reading-template-items/${itemId}`, body),
+      deleteReadingItem: (societyId, itemId) => client.del<void>(`${s(societyId)}/reading-template-items/${itemId}`),
+      submitReadingLog: (societyId, templateId, body) => client.post<ReadingLogDetail>(`${s(societyId)}/reading-templates/${templateId}/logs`, body),
+      listReadingLogs: (societyId) => client.get<ReadingLogOut[]>(`${s(societyId)}/reading-logs`),
+      getReadingLog: (societyId, logId) => client.get<ReadingLogDetail>(`${s(societyId)}/reading-logs/${logId}`),
+      listReadings: (societyId, params) => {
+        const p = new URLSearchParams();
+        if (params?.assetId) p.set('asset_id', params.assetId);
+        if (params?.locationId) p.set('location_id', params.locationId);
+        if (params?.metric) p.set('metric', params.metric);
+        if (params?.includeSuperseded) p.set('include_superseded', 'true');
+        const qs = p.toString();
+        return client.get<ReadingOut[]>(`${s(societyId)}/readings${qs ? `?${qs}` : ''}`);
+      },
+      createReading: (societyId, body) => client.post<ReadingOut>(`${s(societyId)}/readings`, body),
+    },
+  };
+}

@@ -1,0 +1,135 @@
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel
+
+
+# ── Templates ─────────────────────────────────────────────────────────────────
+class TemplateCreate(BaseModel):
+    name: str
+    description: str | None = None
+    cadence: str | None = None
+    active: bool = True
+
+
+class TemplateUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    cadence: str | None = None
+    active: bool | None = None
+
+
+class TemplateOut(BaseModel):
+    id: UUID
+    name: str
+    description: str | None
+    cadence: str | None
+    active: bool
+    item_count: int
+
+
+# ── Items ─────────────────────────────────────────────────────────────────────
+class ItemCreate(BaseModel):
+    asset_id: UUID | None = None
+    location_id: UUID | None = None
+    metric: str
+    unit: str
+    label: str | None = None
+    required: bool = True
+    min_value: Decimal | None = None
+    max_value: Decimal | None = None
+
+
+class ItemsCreate(BaseModel):
+    items: list[ItemCreate]
+
+
+class ItemUpdate(BaseModel):
+    metric: str | None = None
+    unit: str | None = None
+    label: str | None = None
+    required: bool | None = None
+    min_value: Decimal | None = None
+    max_value: Decimal | None = None
+    display_order: int | None = None
+
+
+class ItemOut(BaseModel):
+    id: UUID
+    subject_kind: str            # asset | location
+    subject_id: UUID
+    subject_label: str
+    metric: str
+    unit: str
+    label: str | None
+    required: bool
+    min_value: Decimal | None
+    max_value: Decimal | None
+    display_order: int
+    last_value: Decimal | None       # latest reading for this subject+metric (prefill)
+    last_taken_at: datetime | None
+
+
+class TemplateDetail(TemplateOut):
+    items: list[ItemOut]
+
+
+# ── Logs (submit a round) ─────────────────────────────────────────────────────
+class EntryIn(BaseModel):
+    template_item_id: UUID
+    value: Decimal | None = None
+    notes: str | None = None
+
+
+class LogSubmit(BaseModel):
+    taken_at: datetime
+    reader: str | None = None
+    status: str = "submitted"
+    notes: str | None = None
+    entries: list[EntryIn]
+
+
+class ReadingOut(BaseModel):
+    id: UUID
+    log_id: UUID | None
+    template_item_id: UUID | None
+    asset_id: UUID | None
+    location_id: UUID | None
+    subject_label: str
+    metric: str
+    unit: str
+    value: Decimal | None
+    taken_at: datetime
+    source: str
+    reader: str | None
+    superseded_by: UUID | None
+    notes: str | None
+
+
+class LogOut(BaseModel):
+    id: UUID
+    template_id: UUID | None
+    template_name: str | None
+    taken_at: datetime
+    reader: str | None
+    status: str
+    reading_count: int
+
+
+class LogDetail(LogOut):
+    readings: list[ReadingOut]
+
+
+# ── Standalone reading (correction / sensor push) ─────────────────────────────
+class ReadingCreate(BaseModel):
+    asset_id: UUID | None = None
+    location_id: UUID | None = None
+    metric: str
+    unit: str
+    value: Decimal | None = None
+    taken_at: datetime
+    source: str = "manual"
+    reader: str | None = None
+    supersedes: UUID | None = None   # id of the reading this one corrects
+    notes: str | None = None
