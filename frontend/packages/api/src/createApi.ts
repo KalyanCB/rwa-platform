@@ -34,6 +34,8 @@ import type {
   ServiceEventCreate,
   ServiceEventOut,
   CloseDayOut,
+  MorningClosePayload,
+  MorningCloseOut,
   ConsumptionDayOut,
   TankCreate,
   TankDetail,
@@ -176,6 +178,8 @@ export interface RwaApi {
     getWaterDashboard: (societyId: string, days?: number) => Promise<WaterDashboardOut>;
     recomputeConsumption: (societyId: string, date?: string) => Promise<ConsumptionDayOut[]>;
     closeWaterDay: (societyId: string, date?: string) => Promise<CloseDayOut>;
+    // the daily 6:30 round over the Main tanks — closes yesterday & opens today (once/day)
+    waterMorningClose: (societyId: string, body: MorningClosePayload) => Promise<MorningCloseOut>;
     // water inlets (metered: manjeera | borewell | tanker)
     inletsToday: (societyId: string, date?: string) => Promise<InletTodayOut>;
     addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
@@ -311,6 +315,8 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ConsumptionDayOut[]>(`${s(societyId)}/water/consumption/recompute${date ? `?date=${date}` : ''}`, {}),
       closeWaterDay: (societyId, date) =>
         client.post<CloseDayOut>(`${s(societyId)}/water/consumption/close${date ? `?date=${date}` : ''}`, {}),
+      waterMorningClose: (societyId, body) =>
+        client.post<MorningCloseOut>(`${s(societyId)}/water/consumption/morning`, body),
       listReadingTemplates: (societyId) => client.get<ReadingTemplateOut[]>(`${s(societyId)}/reading-templates`),
       createReadingTemplate: (societyId, body) => client.post<ReadingTemplateOut>(`${s(societyId)}/reading-templates`, body),
       getReadingTemplate: (societyId, templateId) => client.get<ReadingTemplateDetail>(`${s(societyId)}/reading-templates/${templateId}`),

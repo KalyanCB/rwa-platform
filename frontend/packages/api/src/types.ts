@@ -389,6 +389,22 @@ export interface CloseDayOut {
   month: RollupPoint | null;
 }
 
+export interface MorningCloseReading {
+  location_id: string;
+  value: string | number;
+}
+export interface MorningClosePayload {
+  readings: MorningCloseReading[];
+  reader?: string | null;
+}
+export interface MorningCloseOut {
+  closed: ConsumptionDayOut;
+  week: RollupPoint | null;
+  month: RollupPoint | null;
+  today_live: TodayLive;
+  readings_recorded: number;
+}
+
 export interface TankCreate {
   code: string;
   name?: string | null;

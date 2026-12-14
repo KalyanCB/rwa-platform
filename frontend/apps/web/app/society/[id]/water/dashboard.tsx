@@ -1,4 +1,4 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
@@ -202,7 +202,7 @@ export default function WaterDashboardScreen() {
   const [data, setData] = useState<WaterDashboardOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const router = useRouter();
   const [showTable, setShowTable] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -224,21 +224,6 @@ export default function WaterDashboardScreen() {
   }, [id]);
 
   useFocusEffect(load);
-
-  const closeYesterday = async () => {
-    if (!id) return;
-    setBusy(true); setError(null); setNotice(null);
-    try {
-      const r = await api.admin.closeWaterDay(id);
-      setNotice(
-        r.closed.complete
-          ? `Closed ${dayLabel(r.closed.day)} — ${kl(r.closed.consumption_kl, 0)} used. Weekly & monthly updated.`
-          : `${dayLabel(r.closed.day)} saved as partial — a 6:30 reading was missing at one end.`,
-      );
-      load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Close failed'); }
-    finally { setBusy(false); }
-  };
 
   const stock: StockSummary | undefined = data?.stock;
   const rows = data?.consumption ?? [];
@@ -285,7 +270,9 @@ export default function WaterDashboardScreen() {
             Current stock{stock?.as_of ? ` · as of ${new Date(stock.as_of).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
           </Text>
         </View>
-        {canClose && <Button title={busy ? 'Closing…' : 'Close Yesterday'} onPress={closeYesterday} disabled={busy} variant="ghost" />}
+        {canClose && (today?.opening_fresh
+          ? <Button title="6:30 done today ✓" disabled onPress={() => {}} variant="ghost" />
+          : <Button title="Close Yesterday" onPress={() => router.push(`/society/${id}/water/close`)} variant="ghost" />)}
       </View>
       <ErrorText>{error}</ErrorText>
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}

@@ -15,6 +15,8 @@ from app.models import (
     Asset,
     Location,
     LocationType,
+    Reading,
+    ReadingLog,
     SubCluster,
     TankDetail,
     WaterConsumptionDaily,
@@ -23,6 +25,8 @@ from app.models import (
 from app.schemas.water import (
     CloseDayOut,
     ConsumptionDayOut,
+    MorningCloseOut,
+    MorningClosePayload,
     RollupPoint,
     ServiceStock,
     StockSummary,
@@ -42,8 +46,11 @@ report_router = APIRouter(tags=["water"])
 # ── Water balance config ──
 IST = ZoneInfo("Asia/Kolkata")
 WATER_DAY_BOUNDARY = time(6, 30)          # the daily 06:30 reading round (IST)
-SCOPE_SERVICES = ("municipal", "raw", "treated", "fire", "emergency")
+SCOPE_SERVICES = ("municipal", "raw", "treated", "fire", "emergency")   # stock display (incl. Fire)
 MAIN_SERVICES = ("municipal", "raw", "treated", "emergency")   # Emergency (E1) counts in the Main total
+# Consumption (daily balance + live today) is over the MAIN tanks only — Fire is a static reserve,
+# not daily-consumed, so it's excluded from every consumption figure (kept in the stock display).
+CONSUMPTION_SERVICES = MAIN_SERVICES
 FRESH_HOURS = 20                           # a boundary reading must be within this of the boundary
 D0 = Decimal("0")
 
@@ -175,7 +182,7 @@ def _today_live(db) -> TodayLive:
     open_day = _last_completed_day() + timedelta(days=1)   # the day whose 06:30 window is still open
     t0, t1 = _window(open_day)
     now = min(datetime.now(timezone.utc), t1)
-    scope = [r for r in _scope_rows(db) if r["service"] in MAIN_SERVICES]  # Main tanks only
+    scope = [r for r in _scope_rows(db) if r["service"] in CONSUMPTION_SERVICES]  # Main tanks only (today)
     ids = [r["id"] for r in scope]
     opening = _levels_at(db, ids, t0)        # carry-forward from the last close
     current = _levels_at(db, ids, None)      # latest overall = current reading
@@ -209,9 +216,10 @@ def _today_live(db) -> TodayLive:
 
 
 def _compute_day(db, society_id: UUID, day: date_) -> WaterConsumptionDaily:
-    """Compute the water balance for `day` and upsert the persisted row."""
+    """Compute the water balance for `day` and upsert the persisted row. Scope = Main tanks only
+    (Fire excluded — it's a static reserve, not daily-consumed)."""
     t0, t1 = _window(day)
-    scope = _scope_rows(db)
+    scope = [r for r in _scope_rows(db) if r["service"] in CONSUMPTION_SERVICES]
     ids = [r["id"] for r in scope]
     names = {r["id"]: r["name"] for r in scope}
     svc_of = {r["id"]: r["service"] for r in scope}
@@ -240,7 +248,7 @@ def _compute_day(db, society_id: UUID, day: date_) -> WaterConsumptionDaily:
 
     fresh_t0, fresh_t1 = t0 - timedelta(hours=FRESH_HOURS), t1 - timedelta(hours=FRESH_HOURS)
     detail = {
-        "scope": list(SCOPE_SERVICES),
+        "scope": list(CONSUMPTION_SERVICES),
         "by_service_opening": _by_service(opening),
         "by_service_closing": _by_service(closing),
         "missing_opening": [names[i] for i in ids if i not in opening],
@@ -549,6 +557,60 @@ def close_day(society_id: UUID, date: date_ | None = None) -> CloseDayOut:
         wk = _recompute_rollup(db, society_id, "week", _week_start(day))
         mo = _recompute_rollup(db, society_id, "month", _month_start(day))
         return CloseDayOut(closed=_row_out(row), week=_rollup_point(wk), month=_rollup_point(mo))
+
+
+@report_router.post(
+    "/societies/{society_id}/water/consumption/morning",
+    response_model=MorningCloseOut,
+    dependencies=[Depends(require_close_day)],
+)
+def morning_close(society_id: UUID, payload: MorningClosePayload) -> MorningCloseOut:
+    """The daily 6:30 round over the Main tanks. Record today's 06:30 Main-tank levels, which
+    (1) CLOSE yesterday off those levels and (2) OPEN today off the same levels — the shared
+    06:30 boundary is both yesterday's closing and today's opening. Stamped at today 06:30 IST.
+    Once per day: rejects if today's 06:30 round is already recorded. AFM and above only."""
+    open_day = _last_completed_day() + timedelta(days=1)
+    t0, _t1 = _window(open_day)          # today 06:30 IST
+    yesterday = _last_completed_day()
+    with tenant_session(society_id) as db:
+        main = {r["id"]: r for r in _scope_rows(db) if r["service"] in CONSUMPTION_SERVICES}
+        if not payload.readings:
+            raise HTTPException(status_code=422, detail="no readings submitted")
+        for e in payload.readings:
+            if e.location_id not in main:
+                raise HTTPException(status_code=422, detail=f"{e.location_id} is not a Main tank")
+        # once per day — today's 06:30 round already recorded?
+        existing = db.scalar(
+            select(func.count()).select_from(Reading).where(
+                Reading.metric == "level", Reading.taken_at == t0,
+                Reading.location_id.in_(list(main.keys())), Reading.superseded_by.is_(None),
+            )
+        )
+        if existing:
+            raise HTTPException(status_code=409, detail="Today's 6:30 round is already recorded — try again tomorrow.")
+        log = ReadingLog(
+            society_id=society_id, template_id=None, taken_at=t0, reader=payload.reader,
+            status="submitted", notes="Morning 6:30 round — close yesterday & open today",
+        )
+        db.add(log)
+        db.flush()
+        n = 0
+        for e in payload.readings:
+            db.add(Reading(
+                society_id=society_id, log_id=log.id, location_id=e.location_id,
+                metric="level", unit="KL", value=e.value, taken_at=t0, source="manual",
+                reader=payload.reader,
+            ))
+            n += 1
+        db.flush()
+        row = _compute_day(db, society_id, yesterday)      # close yesterday off these 06:30 levels
+        wk = _recompute_rollup(db, society_id, "week", _week_start(yesterday))
+        mo = _recompute_rollup(db, society_id, "month", _month_start(yesterday))
+        today = _today_live(db)                            # today, now opened off the same levels
+        return MorningCloseOut(
+            closed=_row_out(row), week=_rollup_point(wk), month=_rollup_point(mo),
+            today_live=today, readings_recorded=n,
+        )
 
 
 @report_router.post(

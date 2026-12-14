@@ -142,3 +142,22 @@ class CloseDayOut(BaseModel):
     closed: ConsumptionDayOut
     week: RollupPoint | None
     month: RollupPoint | None
+
+
+class MorningCloseReading(BaseModel):
+    location_id: UUID
+    value: Decimal                   # the 6:30 Main-tank level (KL)
+
+
+class MorningClosePayload(BaseModel):
+    """The daily 6:30 round over the Main tanks: closes yesterday & opens today."""
+    readings: list[MorningCloseReading]
+    reader: str | None = None
+
+
+class MorningCloseOut(BaseModel):
+    closed: ConsumptionDayOut        # yesterday, now closed off these 6:30 levels
+    week: RollupPoint | None
+    month: RollupPoint | None
+    today_live: TodayLive            # today, now opened off the same 6:30 levels
+    readings_recorded: int
