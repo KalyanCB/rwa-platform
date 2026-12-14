@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     upload_max_bytes: int = 15 * 1024 * 1024  # 15 MB per file (phone photos)
     upload_image_max_px: int = 1600           # longest edge after downscale
 
+    # ── Per-tenant subdomains ──
+    # Base host under which societies get a <slug>.<base> subdomain. The apex
+    # (<base> itself) is the all-tenants console. Used by the TLS on-demand gate.
+    tenant_base_domain: str = "bms.sribruhan.org"
+
 
 def parse_cors_origins(value: str) -> list[str]:
     return [o.strip() for o in value.split(",") if o.strip()]
