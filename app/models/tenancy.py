@@ -14,6 +14,8 @@ class Society(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "societies"
 
     name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # Per-tenant subdomain key (e.g. "le" → le.bms.sribruhan.org → Lansum Etania).
+    slug: Mapped[str | None] = mapped_column(String(60), nullable=True, unique=True)
     city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Kolkata")
     # Operational-day boundary (P-2); default 06:00, configurable per society.

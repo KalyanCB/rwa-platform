@@ -25,6 +25,7 @@ class SocietyResponse(BaseModel):
 
     id: UUID
     name: str
+    slug: str | None = None
     city: str | None
     timezone: str
     day_boundary: time

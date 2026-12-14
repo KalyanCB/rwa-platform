@@ -6,6 +6,7 @@ import type { SocietyResponse } from '@rwa/api';
 
 import { api } from '../src/api';
 import { Button, Card, ErrorText } from '../src/components';
+import { tenantSlug } from '../src/tenant';
 import { colors, spacing } from '../src/theme';
 
 export default function SocietiesScreen() {
@@ -14,7 +15,37 @@ export default function SocietiesScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // On a per-tenant subdomain (e.g. le.bms.sribruhan.org) skip the all-tenants
+  // list entirely and drop straight into that society.
+  const slug = tenantSlug();
+  const [scoping, setScoping] = useState<boolean>(slug != null);
+
+  const resolveTenant = useCallback(() => {
+    if (slug == null) return;
+    let active = true;
+    setScoping(true);
+    setError(null);
+    api
+      .resolveTenant(slug)
+      .then((t) => {
+        if (active) router.replace(`/society/${t.id}`);
+      })
+      .catch((e: unknown) => {
+        if (active) {
+          setScoping(false);
+          setError(e instanceof Error ? e.message : `Unknown tenant "${slug}"`);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, router]);
+
+  useFocusEffect(resolveTenant);
+
   const load = useCallback(() => {
+    if (slug != null) return; // scoped host → handled by resolveTenant
+
     let active = true;
     setLoading(true);
     setError(null);
@@ -32,9 +63,19 @@ export default function SocietiesScreen() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [slug]);
 
   useFocusEffect(load);
+
+  if (scoping) {
+    return (
+      <View style={[styles.container, styles.scoping]}>
+        <ActivityIndicator color={colors.accent} />
+        <Text style={styles.subtitle}>Opening {slug}…</Text>
+        <ErrorText>{error}</ErrorText>
+      </View>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -89,6 +130,7 @@ export default function SocietiesScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 1100, width: '100%', alignSelf: 'center' },
+  scoping: { alignItems: 'center', justifyContent: 'center', gap: spacing(1), paddingTop: spacing(8) },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',

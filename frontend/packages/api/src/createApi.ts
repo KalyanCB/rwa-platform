@@ -50,6 +50,7 @@ import type {
   ReadingOut,
   ReadingCreate,
   InletTodayOut,
+  PublicSociety,
   UploadResult,
   ClusterCreate,
   ClusterSummary,
@@ -79,6 +80,8 @@ export interface RwaApi {
     me: () => Promise<AdminMe>;
     whoami: () => Promise<Me>;
   };
+  /** Unauthenticated: resolve a per-tenant subdomain slug → society. */
+  resolveTenant: (slug: string) => Promise<PublicSociety>;
   admin: {
     registerSociety: (body: SocietyRegisterRequest) => Promise<SocietyRegisterResponse>;
     listSocieties: () => Promise<SocietyResponse[]>;
@@ -184,6 +187,8 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       me: () => client.get<AdminMe>('/auth/admin/me'),
       whoami: () => client.get<Me>('/auth/me'),
     },
+    resolveTenant: (slug) =>
+      client.get<PublicSociety>(`/public/societies/by-slug/${encodeURIComponent(slug)}`),
     admin: {
       registerSociety: (body) => client.post<SocietyRegisterResponse>('/admin/societies', body),
       listSocieties: () => client.get<SocietyResponse[]>('/admin/societies'),

@@ -450,6 +450,9 @@ export interface InletTodayOut {
 }
 export interface UploadResult { key: string; }
 
+/** Minimal society identity resolved from a subdomain slug (unauthenticated). */
+export interface PublicSociety { id: string; name: string; slug: string; }
+
 export interface ReadingCreate {
   asset_id?: string | null;
   location_id?: string | null;

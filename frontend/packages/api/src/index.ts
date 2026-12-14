@@ -68,6 +68,7 @@ export type {
   InletTodayItem,
   InletSupplier,
   UploadResult,
+  PublicSociety,
   UnitAttrs,
   SubClusterCreate,
   SubClusterOut,
