@@ -109,8 +109,26 @@ class RollupPoint(BaseModel):
     days_in_period: int
 
 
+class TodayLive(BaseModel):
+    """Running consumption for the current (not-yet-closed) water-day: from the last close
+    (opening carried forward) + water received so far − the current reading."""
+    day: str                         # the open water-day D (D 06:30 → D+1 06:30 IST)
+    t0: str                          # window start = D 06:30 IST (yesterday's close boundary)
+    opening_kl: Decimal | None       # stock carried from the last close
+    inflow_total: Decimal            # water received since t0, so far
+    inflow_manjeera: Decimal = Decimal(0)
+    inflow_borewell: Decimal = Decimal(0)
+    inflow_tanker: Decimal = Decimal(0)
+    current_kl: Decimal | None       # latest stock reading (current)
+    consumption_kl: Decimal | None   # opening + inflow − current (running day's consumption)
+    opening_complete: bool           # every scope tank had an opening boundary reading
+    current_complete: bool           # every scope tank was re-read within the open window
+    as_of: str | None                # latest current-reading timestamp
+
+
 class WaterDashboardOut(BaseModel):
     stock: StockSummary
+    today_live: TodayLive | None           # running consumption since the day's open (06:30)
     consumption: list[ConsumptionDayOut]   # most-recent first (daily table + daily chart)
     avg_daily_kl: Decimal | None           # mean over the complete days in the window
     weekly: list[RollupPoint]              # oldest-first (for the trend chart)

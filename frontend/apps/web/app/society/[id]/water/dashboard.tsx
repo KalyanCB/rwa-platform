@@ -244,6 +244,7 @@ export default function WaterDashboardScreen() {
   const rows = data?.consumption ?? [];
   const latestComplete: ConsumptionDayOut | undefined = rows.find((r) => r.complete);
   const avgDaily = num(data?.avg_daily_kl);
+  const today = data?.today_live ?? null;
   // charts: daily (chronological), weekly, monthly
   const dailyChart = [...rows].reverse().map((r) => ({
     label: dayLabel(r.day),
@@ -299,6 +300,25 @@ export default function WaterDashboardScreen() {
             <TotalCard label="Fire tanks" cur={stock.fire_total_kl} cap={stock.fire_capacity_kl} color={colors.negative} />
             <TotalCard label="All storage" cur={stock.grand_total_kl} cap={stock.grand_capacity_kl} color={colors.positive} />
           </View>
+
+          {/* Live running consumption for the current (open) water-day */}
+          {today && (
+            <Card style={styles.liveCard}>
+              <View style={styles.liveHead}>
+                <Text style={styles.liveLabel}>Today so far · consumption</Text>
+                <View style={styles.liveBadge}><Text style={styles.liveBadgeTx}>LIVE</Text></View>
+              </View>
+              <Text style={styles.heroBig}>{kl(today.consumption_kl, 1)}</Text>
+              <Text style={styles.heroEq}>
+                opening {kl(today.opening_kl, 0)} + received {kl(today.inflow_total, 0)} − current {kl(today.current_kl, 0)}
+              </Text>
+              <Text style={styles.liveSub}>
+                since {fmtTs(today.t0)}
+                {today.as_of ? ` · current reading ${fmtTs(today.as_of)}` : ''}
+                {!today.current_complete ? '  ·  provisional — not every tank re-read today' : ''}
+              </Text>
+            </Card>
+          )}
 
           {/* Current stock — all main tanks (incl. Emergency) in one row; Fire separate */}
           <Text style={styles.section}>Current Water in Stock</Text>
@@ -484,6 +504,12 @@ const styles = StyleSheet.create({
   heroBig: { fontSize: 40, fontWeight: '800', color: colors.accent, marginVertical: spacing(1) },
   heroEq: { fontSize: 13, color: colors.textSecondary },
   heroHint: { fontSize: 13, color: colors.textMuted, marginTop: spacing(1) },
+  liveCard: { padding: spacing(3), marginTop: spacing(2), borderColor: colors.positive, borderWidth: 1 },
+  liveHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  liveLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: '700' },
+  liveBadge: { backgroundColor: colors.positive, borderRadius: 4, paddingHorizontal: spacing(1), paddingVertical: 1 },
+  liveBadgeTx: { fontSize: 10, fontWeight: '800', color: '#fff', letterSpacing: 0.5 },
+  liveSub: { fontSize: 12, color: colors.textMuted, marginTop: spacing(1) },
 
   tr: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, minHeight: 40 },
   th: { borderTopWidth: 0, backgroundColor: colors.panelElevated },

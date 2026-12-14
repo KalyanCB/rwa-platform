@@ -31,6 +31,7 @@ from app.schemas.water import (
     TankOut,
     TankStockOut,
     TankUpdate,
+    TodayLive,
     WaterDashboardOut,
 )
 
@@ -162,6 +163,39 @@ def _stock_summary(db) -> StockSummary:
         fire_total_kl=fire_cur, fire_capacity_kl=fire_cap,
         fire_as_of=fire_as_of.isoformat() if fire_as_of else None,
         grand_total_kl=grand_cur, grand_capacity_kl=grand_cap,
+    )
+
+
+def _today_live(db) -> TodayLive:
+    """Running consumption for the current, still-open water-day: opening carried from the last
+    close + water received since 06:30 − the current reading. Mirrors _compute_day but with the
+    closing boundary set to 'now' and 'current' = the latest reading (not a fixed window end)."""
+    open_day = _last_completed_day() + timedelta(days=1)   # the day whose 06:30 window is still open
+    t0, t1 = _window(open_day)
+    now = min(datetime.now(timezone.utc), t1)
+    scope = _scope_rows(db)
+    ids = [r["id"] for r in scope]
+    opening = _levels_at(db, ids, t0)        # carry-forward from the last close
+    current = _levels_at(db, ids, None)      # latest overall = current reading
+    inflow = _inflows(db, t0, now)           # received so far today
+    open_kl = sum((v["value"] for v in opening.values()), D0)
+    cur_kl = sum((v["value"] for v in current.values()), D0)
+    in_manj, in_bore, in_tank = inflow.get("manjeera", D0), inflow.get("borewell", D0), inflow.get("tanker", D0)
+    in_total = in_manj + in_bore + in_tank
+    opening_complete = len(opening) == len(ids) and len(ids) > 0
+    # "current" is complete only if every scope tank was re-read within the open window
+    current_complete = len(ids) > 0 and all(
+        (lv := current.get(i)) is not None and lv["taken_at"] > t0 for i in ids
+    )
+    as_of = max((v["taken_at"] for v in current.values()), default=None)
+    consumption = (open_kl + in_total - cur_kl) if (opening or current or in_total) else None
+    return TodayLive(
+        day=open_day.isoformat(), t0=t0.isoformat(),
+        opening_kl=open_kl if opening else None, inflow_total=in_total,
+        inflow_manjeera=in_manj, inflow_borewell=in_bore, inflow_tanker=in_tank,
+        current_kl=cur_kl if current else None, consumption_kl=consumption,
+        opening_complete=opening_complete, current_complete=current_complete,
+        as_of=as_of.isoformat() if as_of else None,
     )
 
 
@@ -483,6 +517,7 @@ def water_dashboard(society_id: UUID, days: int = Query(30, ge=1, le=120)) -> Wa
         rows = _ensure_days(db, society_id, days)
         return WaterDashboardOut(
             stock=stock,
+            today_live=_today_live(db),
             consumption=[_row_out(r) for r in rows],
             avg_daily_kl=_avg_complete(rows),
             weekly=_rollups(db, society_id, "week", 12),

@@ -359,8 +359,23 @@ export interface RollupPoint {
   days_counted: number;
   days_in_period: number;
 }
+export interface TodayLive {
+  day: string;
+  t0: string;
+  opening_kl: string | null;
+  inflow_total: string;
+  inflow_manjeera: string;
+  inflow_borewell: string;
+  inflow_tanker: string;
+  current_kl: string | null;
+  consumption_kl: string | null;
+  opening_complete: boolean;
+  current_complete: boolean;
+  as_of: string | null;
+}
 export interface WaterDashboardOut {
   stock: StockSummary;
+  today_live: TodayLive | null;
   consumption: ConsumptionDayOut[];
   avg_daily_kl: string | null;
   weekly: RollupPoint[];
