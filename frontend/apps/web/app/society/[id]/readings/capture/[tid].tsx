@@ -90,7 +90,10 @@ export default function CaptureScreen() {
               const bad = outOfRange(vals[i.id] ?? '', i.min_value, i.max_value);
               return (
                 <View key={i.id} style={styles.row}>
-                  <Text style={styles.cSub} numberOfLines={1}>{i.subject_label} <Text style={styles.metricTag}>· {i.metric}</Text></Text>
+                  <View style={styles.cSub}>
+                    <Text style={styles.subLabel} numberOfLines={2}>{i.subject_label}</Text>
+                    <Text style={styles.metricTag}>{i.metric}</Text>
+                  </View>
                   <Text style={styles.cLast}>{num(i.last_value) ?? '—'}</Text>
                   <View style={styles.cInput}>
                     <Field label="" value={vals[i.id] ?? ''} onChangeText={(t) => setVals((v) => ({ ...v, [i.id]: t }))} keyboardType="numeric" />
@@ -121,11 +124,12 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.25), borderTopColor: colors.border, borderTopWidth: 1, gap: spacing(1) },
   headRow: { borderTopWidth: 0, backgroundColor: colors.panelElevated, paddingVertical: spacing(1) },
   headText: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  cSub: { flex: 2.2, color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
-  metricTag: { color: colors.textMuted, fontWeight: '400', fontSize: 12 },
-  cLast: { flex: 0.9, color: colors.textMuted, fontSize: 13, textAlign: 'right' },
+  cSub: { flex: 2.4 },
+  subLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  metricTag: { color: colors.textMuted, fontWeight: '400', fontSize: 11, marginTop: 1 },
+  cLast: { flex: 0.8, color: colors.textMuted, fontSize: 13, textAlign: 'right' },
   cInput: { flex: 1.3 },
-  cUnit: { flex: 0.5, color: colors.textSecondary, fontWeight: '600', fontSize: 13 },
+  cUnit: { flex: 0.45, color: colors.textSecondary, fontWeight: '600', fontSize: 13 },
   rangeWarn: { color: colors.negative, fontSize: 11, marginTop: 2 },
   empty: { color: colors.textMuted, fontSize: 13, padding: spacing(2) },
   submitRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: spacing(2) },

@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { ReadingLogOut, ReadingTemplateOut, SocietyResponse } from '@rwa/api';
 
@@ -17,6 +17,8 @@ const GROUP_ORDER = ['Water Readings'];
 
 export default function ReadingsScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isPhone = width < 640;
   const { id, group: groupParam } = useLocalSearchParams<{ id: string; group?: string }>();
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [templates, setTemplates] = useState<ReadingTemplateOut[]>([]);
@@ -80,7 +82,7 @@ export default function ReadingsScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` }, { label: groupParam || 'Readings / Reports' }]} />
 
-      <View style={styles.headerRow}>
+      <View style={[styles.headerRow, isPhone && { flexDirection: 'column', alignItems: 'stretch', gap: spacing(1.5) }]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{groupParam || 'Readings / Reports'}</Text>
           <Text style={styles.subtitle}>
@@ -98,31 +100,24 @@ export default function ReadingsScreen() {
           {sections.map((sec) => (
             <View key={sec.label}>
               <Text style={styles.sectionTitle}>{sec.label}</Text>
-              <View style={styles.table}>
-                <View style={[styles.tr, styles.thead]}>
-                  <Text style={[styles.th, styles.colName]}>TEMPLATE</Text>
-                  <Text style={[styles.th, styles.colCadence]}>CADENCE</Text>
-                  <Text style={[styles.th, styles.colPoints]}>POINTS</Text>
-                  <Text style={[styles.th, styles.colStatus]}>STATUS</Text>
-                  <Text style={[styles.th, styles.colAction]} />
-                </View>
+              <View style={styles.cardList}>
                 {sec.items.map((t) => (
-                  <View key={t.id} style={styles.tr}>
-                    <Pressable style={styles.colName} onPress={() => router.push(`/society/${id}/readings/template/${t.id}`)}>
-                      <Text style={styles.tName}>{t.name}</Text>
-                    </Pressable>
-                    <View style={styles.colCadence}>
-                      {t.cadence ? <View style={styles.badge}><Text style={styles.badgeText}>{t.cadence}</Text></View> : <Text style={styles.tdMuted}>—</Text>}
+                  <View key={t.id} style={styles.tCard}>
+                    <View style={styles.tCardTop}>
+                      <Pressable style={{ flex: 1 }} onPress={() => router.push(`/society/${id}/readings/template/${t.id}`)}>
+                        <Text style={styles.tName}>{t.name}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => router.push(`/society/${id}/readings/capture/${t.id}`)} hitSlop={8}>
+                        <Text style={styles.takeText}>Take reading →</Text>
+                      </Pressable>
                     </View>
-                    <Text style={[styles.td, styles.colPoints]}>{t.item_count}</Text>
-                    <View style={styles.colStatus}>
+                    <View style={styles.tMeta}>
+                      {t.cadence ? <View style={styles.badge}><Text style={styles.badgeText}>{t.cadence}</Text></View> : null}
+                      <Text style={styles.tMetaText}>{t.item_count} points</Text>
                       <View style={[styles.statusPill, t.active ? styles.pillActive : styles.pillInactive]}>
                         <Text style={[styles.pillText, t.active ? styles.pillTextActive : styles.pillTextInactive]}>{t.active ? 'Active' : 'Inactive'}</Text>
                       </View>
                     </View>
-                    <Pressable style={styles.colAction} onPress={() => router.push(`/society/${id}/readings/capture/${t.id}`)}>
-                      <Text style={styles.takeText}>Take reading →</Text>
-                    </Pressable>
                   </View>
                 ))}
               </View>
@@ -180,18 +175,12 @@ const styles = StyleSheet.create({
   subtitle: { color: colors.textSecondary, fontSize: 14, marginTop: spacing(0.5) },
   sectionTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginTop: spacing(2.5), marginBottom: spacing(1.5) },
   pressed: { opacity: 0.85 },
-  table: { borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' },
-  tr: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), paddingHorizontal: spacing(1.5), paddingVertical: spacing(1.25), borderTopColor: colors.border, borderTopWidth: 1 },
-  thead: { borderTopWidth: 0, backgroundColor: colors.panelElevated },
-  th: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  td: { color: colors.textSecondary, fontSize: 14 },
-  tdMuted: { color: colors.textMuted, fontSize: 14 },
-  colName: { flex: 1, minWidth: 160 },
-  colCadence: { width: 96 },
-  colPoints: { width: 60, textAlign: 'right' },
-  colStatus: { width: 88 },
-  colAction: { width: 128, alignItems: 'flex-end' },
-  tName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  cardList: { gap: spacing(1.25) },
+  tCard: { borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, padding: spacing(1.75), gap: spacing(1.25) },
+  tCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing(1.5) },
+  tMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing(1) },
+  tMetaText: { color: colors.textSecondary, fontSize: 13 },
+  tName: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   badge: { alignSelf: 'flex-start', backgroundColor: colors.panelElevated, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: spacing(0.25) },
   badgeText: { color: colors.accent, fontSize: 11, fontWeight: '600' },
   statusPill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: spacing(0.25) },

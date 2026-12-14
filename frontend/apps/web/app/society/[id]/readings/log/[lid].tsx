@@ -54,9 +54,9 @@ export default function LogDetailScreen() {
             </View>
             {log.readings.map((r) => (
               <View key={r.id} style={[styles.row, r.superseded_by != null && styles.superseded]}>
-                <Text style={styles.cSub} numberOfLines={1}>{r.subject_label}</Text>
-                <Text style={styles.cMetric} numberOfLines={1}>{r.metric}</Text>
-                <Text style={styles.cVal} numberOfLines={1}>{num(r.value)} <Text style={styles.unit}>{r.unit}</Text>{r.superseded_by ? ' · superseded' : ''}</Text>
+                <Text style={styles.cSub} numberOfLines={2}>{r.subject_label}</Text>
+                <Text style={styles.cMetric} numberOfLines={2}>{r.metric}</Text>
+                <Text style={styles.cVal} numberOfLines={2}>{num(r.value)} <Text style={styles.unit}>{r.unit}</Text>{r.superseded_by ? ' · superseded' : ''}</Text>
                 <Text style={styles.cTime}>{r.taken_at.slice(11, 16)}</Text>
               </View>
             ))}
@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
   statusBadge: { backgroundColor: colors.panelElevated, borderRadius: 999, paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.5) },
   statusText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
   table: { borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing(1), paddingHorizontal: spacing(1.25), borderTopColor: colors.border, borderTopWidth: 1, gap: spacing(1) },
+  row: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: spacing(1), paddingHorizontal: spacing(1.25), borderTopColor: colors.border, borderTopWidth: 1, gap: spacing(1) },
   headRow: { borderTopWidth: 0, backgroundColor: colors.panelElevated },
   superseded: { opacity: 0.5 },
   headText: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },

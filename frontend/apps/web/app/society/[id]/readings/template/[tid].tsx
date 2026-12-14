@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { AssetBrief, ReadingItemOut, ReadingTemplateDetail, SocietyResponse } from '@rwa/api';
 
@@ -15,6 +15,8 @@ const num = (s: string | null) => (s == null ? null : Number(s).toLocaleString()
 
 export default function TemplateBuilderScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isPhone = width < 640;
   const { id, tid } = useLocalSearchParams<{ id: string; tid: string }>();
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [tpl, setTpl] = useState<ReadingTemplateDetail | null>(null);
@@ -56,17 +58,19 @@ export default function TemplateBuilderScreen() {
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : (
         <>
-          <View style={styles.headerRow}>
+          <View style={[styles.headerRow, isPhone && { flexDirection: 'column', alignItems: 'stretch' }]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>{tpl.name}</Text>
               <Text style={styles.subtitle}>{tpl.cadence ? `${tpl.cadence} · ` : ''}{tpl.items.length} reading points</Text>
             </View>
-            <Button title="✎ Edit" variant="ghost" onPress={() => setEditingName(true)} />
-            <Button title="Take reading →" onPress={() => router.push(`/society/${id}/readings/capture/${tid}`)} />
-            {id && tid && (
-              <ConfirmDeleteButton icon title={`Delete ${tpl.name}?`} message="The template and its items are removed (past logs keep their readings)."
-                onConfirm={async () => { await api.admin.deleteReadingTemplate(id, tid); router.replace(`/society/${id}/readings`); }} />
-            )}
+            <View style={styles.headerActions}>
+              <Button title="✎ Edit" variant="ghost" onPress={() => setEditingName(true)} />
+              <Button title="Take reading →" onPress={() => router.push(`/society/${id}/readings/capture/${tid}`)} />
+              {id && tid && (
+                <ConfirmDeleteButton icon title={`Delete ${tpl.name}?`} message="The template and its items are removed (past logs keep their readings)."
+                  onConfirm={async () => { await api.admin.deleteReadingTemplate(id, tid); router.replace(`/society/${id}/readings`); }} />
+              )}
+            </View>
           </View>
           <ErrorText>{error}</ErrorText>
 
@@ -75,6 +79,30 @@ export default function TemplateBuilderScreen() {
             <Button title="+ Assets…" variant="ghost" onPress={() => setAddAssets(true)} />
           </View>
 
+          {isPhone ? (
+            <View style={styles.cardList}>
+              {tpl.items.map((it) => {
+                const range = it.min_value != null || it.max_value != null ? `${num(it.min_value) ?? '—'} – ${num(it.max_value) ?? '—'}` : null;
+                return (
+                  <View key={it.id} style={styles.itemCard}>
+                    <View style={styles.itemCardTop}>
+                      <Text style={styles.kind}>{it.subject_kind === 'asset' ? 'ASSET' : 'LOC'}</Text>
+                      <Text style={[styles.subLabel, { flex: 1 }]} numberOfLines={2}>{it.subject_label}</Text>
+                      <Pressable onPress={() => setEditingItem(it)} style={styles.iconBtn}><Text style={styles.iconTxt}>✎</Text></Pressable>
+                      {id && <ConfirmDeleteButton icon title="Remove point?" message="Removes this reading point from the template."
+                        onConfirm={async () => { await api.admin.deleteReadingItem(id, it.id); reload(); }} />}
+                    </View>
+                    <View style={styles.itemCardMeta}>
+                      <Text style={styles.cell}>{it.metric} · <Text style={styles.unit}>{it.unit}</Text></Text>
+                      {range ? <Text style={styles.cell}>range {range}</Text> : null}
+                      <Text style={styles.cell}>last {num(it.last_value) ?? '—'}</Text>
+                    </View>
+                  </View>
+                );
+              })}
+              {tpl.items.length === 0 && <Text style={styles.empty}>No reading points yet — add tanks or assets above.</Text>}
+            </View>
+          ) : (
           <View style={styles.table}>
             <View style={[styles.row, styles.headRow]}>
               <Text style={[styles.cell, styles.cSub, styles.headText]}>Subject</Text>
@@ -101,6 +129,7 @@ export default function TemplateBuilderScreen() {
             ))}
             {tpl.items.length === 0 && <Text style={styles.empty}>No reading points yet — add tanks or assets above.</Text>}
           </View>
+          )}
         </>
       )}
 
@@ -223,10 +252,15 @@ function AddAssetsModal({ societyId, templateId, existing, onClose, onAdded }: {
 
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 900, width: '100%', alignSelf: 'center' },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginBottom: spacing(2) },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), marginBottom: spacing(2) },
+  headerActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing(1) },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '700' },
   subtitle: { color: colors.textSecondary, fontSize: 14, marginTop: spacing(0.5), textTransform: 'capitalize' },
   addRow: { flexDirection: 'row', gap: spacing(1), marginBottom: spacing(1.5) },
+  cardList: { gap: spacing(1.25) },
+  itemCard: { borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, padding: spacing(1.5), gap: spacing(1) },
+  itemCardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  itemCardMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing(1.5) },
   table: { borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing(1), paddingHorizontal: spacing(1.25), borderTopColor: colors.border, borderTopWidth: 1, gap: spacing(1) },
   headRow: { borderTopWidth: 0, backgroundColor: colors.panelElevated },
