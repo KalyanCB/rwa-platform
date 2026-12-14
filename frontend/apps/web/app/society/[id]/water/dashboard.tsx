@@ -157,28 +157,35 @@ function ChartCard({ title, subtitle, children }: { title: string; subtitle?: st
 }
 
 // A simple tank: an outlined body with a fill rising from the bottom to level_pct.
-function TankGauge({ name, currentKl, capacityKl, pct, color = colors.accent }: {
-  name: string | null; currentKl: string | null; capacityKl: string | null; pct: number | null; color?: string;
+function TankGauge({ name, short, currentKl, capacityKl, pct, color = colors.accent, compact = false }: {
+  name: string | null; short?: string; currentKl: string | null; capacityKl: string | null;
+  pct: number | null; color?: string; compact?: boolean;
 }) {
   const fill = pct == null ? 0 : Math.max(0, Math.min(100, pct));
   const cur = num(currentKl);
   const low = fill > 0 && fill < 20;
+  const label = compact ? (short ?? name) : name;
   return (
-    <View style={styles.tank}>
-      <View style={styles.tankBody}>
+    <View style={[styles.tank, compact && styles.tankSm]}>
+      <View style={[styles.tankBody, compact && styles.tankBodySm]}>
         <View style={[styles.tankFill, { height: `${fill}%`, backgroundColor: low ? colors.warning : color }]} />
         <View style={styles.tankOverlay}>
-          <Text style={styles.tankKl}>{cur == null ? '—' : cur.toLocaleString(undefined, { maximumFractionDigits: 1 })}</Text>
-          <Text style={styles.tankUnit}>KL</Text>
+          <Text style={[styles.tankKl, compact && styles.tankKlSm]}>{cur == null ? '—' : cur.toLocaleString(undefined, { maximumFractionDigits: 1 })}</Text>
+          {!compact && <Text style={styles.tankUnit}>KL</Text>}
         </View>
       </View>
-      <Text style={styles.tankName} numberOfLines={2}>{name ?? '—'}</Text>
-      <Text style={styles.tankCap}>
-        {pct == null ? (capacityKl ? 'no reading' : 'no capacity') : `${Math.round(fill)}% · ${num(capacityKl)?.toLocaleString() ?? '—'} cap`}
-      </Text>
+      <Text style={styles.tankName} numberOfLines={1}>{label ?? '—'}</Text>
+      {!compact && (
+        <Text style={styles.tankCap}>
+          {pct == null ? (capacityKl ? 'no reading' : 'no capacity') : `${Math.round(fill)}% · ${num(capacityKl)?.toLocaleString() ?? '—'} cap`}
+        </Text>
+      )}
     </View>
   );
 }
+
+// "M1 · Municipal Sump" -> "M1"
+const codeOf = (n: string | null): string => (n ? (n.split('·')[0] ?? n).trim() || n : '—');
 
 function TotalCard({ label, cur, cap, color }: { label: string; cur: string; cap: string; color: string }) {
   const c = num(cur) ?? 0, cp = num(cap) ?? 0;
@@ -301,14 +308,16 @@ export default function WaterDashboardScreen() {
                     </View>
                   </View>
                   <Text style={[styles.heroBig, isPhone && styles.heroBigSm, provisional && { color: colors.textSecondary }]}>{kl(today.consumption_kl, 1)}</Text>
-                  <Text style={styles.heroEq}>opening {kl(today.opening_kl, 0)} + recd {kl(today.inflow_total, 0)} − now {kl(today.current_kl, 0)}</Text>
-                  <Text style={styles.liveSub}>since {fmtTs(today.t0)}</Text>
-                  {!today.opening_fresh && (
-                    <Text style={styles.liveWarn}>⚠ Opening from {fmtTs(today.opening_as_of) ?? 'earlier'} — log today's 6:30 round.</Text>
-                  )}
-                  {today.opening_fresh && !today.current_complete && (
-                    <Text style={styles.liveWarn}>⚠ Not all tanks re-read yet — firms up during the day.</Text>
-                  )}
+                  {!isPhone && <>
+                    <Text style={styles.heroEq}>opening {kl(today.opening_kl, 0)} + recd {kl(today.inflow_total, 0)} − now {kl(today.current_kl, 0)}</Text>
+                    <Text style={styles.liveSub}>since {fmtTs(today.t0)}</Text>
+                    {!today.opening_fresh && (
+                      <Text style={styles.liveWarn}>⚠ Opening from {fmtTs(today.opening_as_of) ?? 'earlier'} — log today's 6:30 round.</Text>
+                    )}
+                    {today.opening_fresh && !today.current_complete && (
+                      <Text style={styles.liveWarn}>⚠ Not all tanks re-read yet — firms up during the day.</Text>
+                    )}
+                  </>}
                 </Card>
               );
             })()}
@@ -316,12 +325,14 @@ export default function WaterDashboardScreen() {
               <Card style={[styles.hero, styles.consCard]}>
                 <Text style={styles.heroDay}>Last full day · {dayLabel(latestComplete.day)}</Text>
                 <Text style={[styles.heroBig, isPhone && styles.heroBigSm]}>{kl(latestComplete.consumption_kl, 1)}</Text>
-                {latestComplete.opening_kl != null && latestComplete.closing_kl != null ? (
-                  <Text style={styles.heroEq}>open {kl(latestComplete.opening_kl, 0)} + in {kl(latestComplete.inflow_total, 0)} − close {kl(latestComplete.closing_kl, 0)}</Text>
-                ) : (
-                  <Text style={styles.heroEq}>{num(latestComplete.inflow_total) ? `incl. ${kl(latestComplete.inflow_total, 0)} received · ` : ''}from the daily log</Text>
-                )}
-                <Text style={styles.liveSub}>6:30 AM → next 6:30 AM</Text>
+                {!isPhone && <>
+                  {latestComplete.opening_kl != null && latestComplete.closing_kl != null ? (
+                    <Text style={styles.heroEq}>open {kl(latestComplete.opening_kl, 0)} + in {kl(latestComplete.inflow_total, 0)} − close {kl(latestComplete.closing_kl, 0)}</Text>
+                  ) : (
+                    <Text style={styles.heroEq}>{num(latestComplete.inflow_total) ? `incl. ${kl(latestComplete.inflow_total, 0)} received · ` : ''}from the daily log</Text>
+                  )}
+                  <Text style={styles.liveSub}>6:30 AM → next 6:30 AM</Text>
+                </>}
               </Card>
             ) : (
               <Card style={[styles.hero, styles.consCard]}>
@@ -342,7 +353,8 @@ export default function WaterDashboardScreen() {
             <Text style={styles.serviceBreakdown}>{mainBreakdown}</Text>
             <View style={styles.tankRow}>
               {mainTanks.map((t) => (
-                <TankGauge key={t.id} name={t.name} currentKl={t.current_kl} capacityKl={t.capacity_kl}
+                <TankGauge key={t.id} name={t.name} short={codeOf(t.name)} compact={isPhone}
+                  currentKl={t.current_kl} capacityKl={t.capacity_kl}
                   pct={t.level_pct} color={SERVICE_COLOR[t.service] ?? colors.accent} />
               ))}
             </View>
@@ -355,8 +367,9 @@ export default function WaterDashboardScreen() {
               </View>
               {stock.fire_as_of && <Text style={styles.serviceAsOf}>Total last read {fmtTs(stock.fire_as_of)}</Text>}
               <View style={styles.tankRow}>
-                {fire.tanks.map((t) => (
-                  <TankGauge key={t.id} name={t.name} currentKl={t.current_kl} capacityKl={t.capacity_kl}
+                {fire.tanks.map((t, i) => (
+                  <TankGauge key={t.id} name={t.name} short={String.fromCharCode(65 + i)} compact={isPhone}
+                    currentKl={t.current_kl} capacityKl={t.capacity_kl}
                     pct={t.level_pct} color={SERVICE_COLOR.fire} />
                 ))}
               </View>
@@ -476,13 +489,16 @@ const styles = StyleSheet.create({
   tankRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5) },
 
   tank: { width: 92, alignItems: 'center' },
+  tankSm: { width: 52 },
   tankBody: {
     width: 64, height: 84, borderRadius: 10, borderWidth: 2, borderColor: colors.border,
     backgroundColor: colors.inputBg, overflow: 'hidden', justifyContent: 'flex-end',
   },
+  tankBodySm: { width: 46, height: 60, borderRadius: 8, borderWidth: 1.5 },
   tankFill: { width: '100%' },
   tankOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   tankKl: { fontSize: 15, fontWeight: '800', color: colors.textPrimary },
+  tankKlSm: { fontSize: 12 },
   tankUnit: { fontSize: 10, color: colors.textSecondary, marginTop: -2 },
   tankName: { fontSize: 11, fontWeight: '600', color: colors.textPrimary, textAlign: 'center', marginTop: spacing(1) },
   tankCap: { fontSize: 10, color: colors.textMuted, textAlign: 'center' },
