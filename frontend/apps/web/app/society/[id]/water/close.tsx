@@ -9,6 +9,7 @@ import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 import { useAuthStore } from '../../../../src/store';
+import { fmtIST } from '../../../../src/datetime';
 
 const MAIN: { key: string; label: string }[] = [
   { key: 'municipal', label: 'Municipal' },
@@ -61,9 +62,7 @@ export default function MorningCloseScreen() {
   }, [id]);
 
   const alreadyDone = !!data?.today_live?.opening_fresh;
-  const openTs = data?.today_live?.t0
-    ? new Date(data.today_live.t0).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-    : '';
+  const openTs = data?.today_live?.t0 ? (fmtIST(data.today_live.t0) ?? '') : '';
 
   const tanksOf = (service: string): TankStockOut[] =>
     (data?.stock?.services ?? []).find((sv) => sv.service === service)?.tanks ?? [];
@@ -74,6 +73,10 @@ export default function MorningCloseScreen() {
       .filter(([, v]) => v.trim() !== '')
       .map(([location_id, v]) => ({ location_id, value: Number(v) }));
     if (readings.length === 0) { setError('Enter at least one tank level.'); return; }
+    if (alreadyDone && typeof window !== 'undefined' && !window.confirm(
+      "You are trying to recalculate — today's 6:30 round is already recorded. "
+      + 'Saving overwrites the earlier round and re-closes yesterday. Proceed?'
+    )) return;
     setBusy(true); setError(null);
     try {
       await api.admin.waterMorningClose(id, { readings, reader: me?.name ?? null });
@@ -101,14 +104,13 @@ export default function MorningCloseScreen() {
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : !canClose ? (
         <Card style={styles.note}><Text style={styles.noteTx}>Only AFM and above can record the 6:30 close.</Text></Card>
-      ) : alreadyDone ? (
-        <Card style={styles.noteOk}>
-          <Text style={styles.noteOkTx}>✓ Today's 6:30 round is already recorded.</Text>
-          <Text style={styles.noteSub}>It's a once-a-day action — it re-opens tomorrow.</Text>
-          <Button title="Back to dashboard" variant="ghost" onPress={() => router.replace(`/society/${id}/water/dashboard`)} />
-        </Card>
       ) : (
         <>
+          {alreadyDone && (
+            <Card style={styles.note}>
+              <Text style={styles.noteTx}>⚠ Today's 6:30 is already recorded. Saving again will recalculate it — it overwrites the earlier round and re-closes yesterday.</Text>
+            </Card>
+          )}
           {MAIN.map((m) => {
             const tanks = tanksOf(m.key);
             if (tanks.length === 0) return null;
@@ -135,7 +137,9 @@ export default function MorningCloseScreen() {
               </View>
             );
           })}
-          <Button title={busy ? 'Saving…' : 'Record 6:30 — Close Yesterday & Open Today'} onPress={save} disabled={busy} />
+          <Button
+            title={busy ? 'Saving…' : alreadyDone ? 'Recalculate 6:30 — Close & Re-open' : 'Record 6:30 — Close Yesterday & Open Today'}
+            onPress={save} disabled={busy} />
           <Text style={styles.footHint}>Fire tanks are a static reserve — not part of the daily round.</Text>
         </>
       )}

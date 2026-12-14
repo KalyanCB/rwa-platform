@@ -5,11 +5,12 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import type { ReadingLogDetail, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../../src/api';
+import { dtIST, fmtISTTime } from '../../../../../src/datetime';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { ErrorText } from '../../../../../src/components';
 import { colors, radius, spacing } from '../../../../../src/theme';
 
-const dt = (s: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : '—');
+const dt = dtIST;
 const num = (s: string | null) => (s == null ? '—' : Number(s).toLocaleString());
 
 export default function LogDetailScreen() {
@@ -57,7 +58,7 @@ export default function LogDetailScreen() {
                 <Text style={styles.cSub} numberOfLines={2}>{r.subject_label}</Text>
                 <Text style={styles.cMetric} numberOfLines={2}>{r.metric}</Text>
                 <Text style={styles.cVal} numberOfLines={2}>{num(r.value)} <Text style={styles.unit}>{r.unit}</Text>{r.superseded_by ? ' · superseded' : ''}</Text>
-                <Text style={styles.cTime}>{r.taken_at.slice(11, 16)}</Text>
+                <Text style={styles.cTime}>{fmtISTTime(r.taken_at)}</Text>
               </View>
             ))}
           </View>

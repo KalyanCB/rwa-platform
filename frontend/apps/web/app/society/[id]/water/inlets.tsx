@@ -7,14 +7,14 @@ import type { InletTodayOut, SocietyResponse } from '@rwa/api';
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Button, Card, ErrorText } from '../../../../src/components';
+import { fmtISTTime } from '../../../../src/datetime';
 import { colors, radius, spacing } from '../../../../src/theme';
 
 const SRC_COLOR: Record<string, string> = {
   manjeera: colors.accent, borewell: colors.positive, tanker: colors.warning,
 };
 const kl = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString()} KL`);
-const timeOf = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const timeOf = (iso: string) => fmtISTTime(iso);
 
 export default function InletsScreen() {
   const router = useRouter();

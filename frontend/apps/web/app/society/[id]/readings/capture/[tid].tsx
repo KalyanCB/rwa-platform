@@ -6,19 +6,13 @@ import type { ReadingTemplateDetail, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
+import { nowIST, istLocalToIso } from '../../../../../src/datetime';
 import { Button, Card, ErrorText, Field } from '../../../../../src/components';
 import { colors, spacing } from '../../../../../src/theme';
 
-// local "YYYY-MM-DD HH:MM" for the taken-at field
-function nowLocal(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function toIso(local: string): string {
-  const d = new Date(local.replace(' ', 'T'));
-  return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
-}
+// taken-at field is IST wall-clock (India app): default = now in IST, submit = IST → UTC
+const nowLocal = nowIST;
+const toIso = istLocalToIso;
 const num = (s: string | null) => (s == null ? null : Number(s).toLocaleString());
 // plain value for the input: drops trailing zeros ("60.000" -> "60"), keeps real decimals
 const plain = (s: string | null) => (s == null || s === '' ? '' : String(Number(s)));

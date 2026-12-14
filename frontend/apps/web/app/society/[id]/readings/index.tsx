@@ -5,12 +5,13 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDi
 import type { ReadingLogOut, ReadingTemplateOut, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../src/api';
+import { dtIST } from '../../../../src/datetime';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { FormModal } from '../../../../src/FormModal';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 
-const dt = (s: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : '—');
+const dt = dtIST;
 
 // Preferred ordering of known groups; any other groups follow, then ungrouped.
 const GROUP_ORDER = ['Water Readings'];

@@ -9,6 +9,7 @@ import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 import { useAuthStore } from '../../../../src/store';
+import { fmtIST, fmtISTDate } from '../../../../src/datetime';
 
 const SERVICE_LABEL: Record<string, string> = {
   municipal: 'Municipal', raw: 'Raw', treated: 'Treated', fire: 'Fire', emergency: 'Emergency',
@@ -22,10 +23,8 @@ const kl = (x: string | number | null | undefined, dp = 0) => {
   const n = num(x);
   return n == null ? '—' : `${n.toLocaleString(undefined, { maximumFractionDigits: dp })} KL`;
 };
-const dayLabel = (iso: string) =>
-  new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-const fmtTs = (iso?: string | null) =>
-  (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null);
+const dayLabel = (iso: string) => fmtISTDate(iso);
+const fmtTs = (iso?: string | null) => fmtIST(iso);
 
 // Lightweight bar chart (no svg dep): bars + optional dashed average line.
 // axis 'each' = a label per bar (sparse datasets); 'ends' = first & last only (dense).
@@ -267,12 +266,12 @@ export default function WaterDashboardScreen() {
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Water Dashboard</Text>
           <Text style={styles.subtitle}>
-            Current stock{stock?.as_of ? ` · as of ${new Date(stock.as_of).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
+            Current stock{stock?.as_of ? ` · as of ${fmtIST(stock.as_of)}` : ''}
           </Text>
         </View>
-        {canClose && (today?.opening_fresh
-          ? <Button title="6:30 done today ✓" disabled onPress={() => {}} variant="ghost" />
-          : <Button title="Close Yesterday" onPress={() => router.push(`/society/${id}/water/close`)} variant="ghost" />)}
+        {canClose && <Button
+          title={today?.opening_fresh ? '6:30 recorded today · edit' : 'Close Yesterday'}
+          onPress={() => router.push(`/society/${id}/water/close`)} variant="ghost" />}
       </View>
       <ErrorText>{error}</ErrorText>
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
@@ -288,35 +287,49 @@ export default function WaterDashboardScreen() {
             <TotalCard label="All storage" cur={stock.grand_total_kl} cap={stock.grand_capacity_kl} color={colors.positive} />
           </View>
 
-          {/* Live running consumption for the current (open) water-day — Main tanks only */}
-          {today && (() => {
-            const provisional = !today.opening_fresh || !today.current_complete;
-            return (
-              <Card style={[styles.liveCard, provisional && styles.liveCardProv]}>
-                <View style={styles.liveHead}>
-                  <Text style={styles.liveLabel}>Today so far · consumption · Main tanks</Text>
-                  <View style={[styles.liveBadge, provisional && styles.liveBadgeProv]}>
-                    <Text style={styles.liveBadgeTx}>{provisional ? 'PROVISIONAL' : 'LIVE'}</Text>
+          {/* Today (live) + last full day — one row, mobile-first */}
+          <Text style={styles.section}>Consumption · Main tanks</Text>
+          <View style={styles.consRow}>
+            {today && (() => {
+              const provisional = !today.opening_fresh || !today.current_complete;
+              return (
+                <Card style={[provisional ? styles.liveCardProv : styles.liveCard, styles.consCard]}>
+                  <View style={styles.liveHead}>
+                    <Text style={styles.liveLabel}>Today so far</Text>
+                    <View style={[styles.liveBadge, provisional && styles.liveBadgeProv]}>
+                      <Text style={styles.liveBadgeTx}>{provisional ? 'PROVISIONAL' : 'LIVE'}</Text>
+                    </View>
                   </View>
-                </View>
-                <Text style={[styles.heroBig, provisional && { color: colors.textSecondary }]}>{kl(today.consumption_kl, 1)}</Text>
-                <Text style={styles.heroEq}>
-                  opening {kl(today.opening_kl, 0)} + received {kl(today.inflow_total, 0)} − current {kl(today.current_kl, 0)}
-                </Text>
-                <Text style={styles.liveSub}>
-                  day open {fmtTs(today.t0)}{today.as_of ? ` · current reading ${fmtTs(today.as_of)}` : ''}
-                </Text>
-                {!today.opening_fresh && (
-                  <Text style={styles.liveWarn}>
-                    ⚠ Opening carried from {fmtTs(today.opening_as_of) ?? 'an earlier reading'} — log today's 6:30 round for a true day's figure.
-                  </Text>
+                  <Text style={[styles.heroBig, isPhone && styles.heroBigSm, provisional && { color: colors.textSecondary }]}>{kl(today.consumption_kl, 1)}</Text>
+                  <Text style={styles.heroEq}>opening {kl(today.opening_kl, 0)} + recd {kl(today.inflow_total, 0)} − now {kl(today.current_kl, 0)}</Text>
+                  <Text style={styles.liveSub}>since {fmtTs(today.t0)}</Text>
+                  {!today.opening_fresh && (
+                    <Text style={styles.liveWarn}>⚠ Opening from {fmtTs(today.opening_as_of) ?? 'earlier'} — log today's 6:30 round.</Text>
+                  )}
+                  {today.opening_fresh && !today.current_complete && (
+                    <Text style={styles.liveWarn}>⚠ Not all tanks re-read yet — firms up during the day.</Text>
+                  )}
+                </Card>
+              );
+            })()}
+            {latestComplete ? (
+              <Card style={[styles.hero, styles.consCard]}>
+                <Text style={styles.heroDay}>Last full day · {dayLabel(latestComplete.day)}</Text>
+                <Text style={[styles.heroBig, isPhone && styles.heroBigSm]}>{kl(latestComplete.consumption_kl, 1)}</Text>
+                {latestComplete.opening_kl != null && latestComplete.closing_kl != null ? (
+                  <Text style={styles.heroEq}>open {kl(latestComplete.opening_kl, 0)} + in {kl(latestComplete.inflow_total, 0)} − close {kl(latestComplete.closing_kl, 0)}</Text>
+                ) : (
+                  <Text style={styles.heroEq}>{num(latestComplete.inflow_total) ? `incl. ${kl(latestComplete.inflow_total, 0)} received · ` : ''}from the daily log</Text>
                 )}
-                {today.opening_fresh && !today.current_complete && (
-                  <Text style={styles.liveWarn}>⚠ Not every Main tank re-read yet today — figure will firm up as readings come in.</Text>
-                )}
+                <Text style={styles.liveSub}>6:30 AM → next 6:30 AM</Text>
               </Card>
-            );
-          })()}
+            ) : (
+              <Card style={[styles.hero, styles.consCard]}>
+                <Text style={styles.heroDay}>Last full day</Text>
+                <Text style={styles.heroHint}>Log the 6:30 round at both ends and this fills in.</Text>
+              </Card>
+            )}
+          </View>
 
           {/* Current stock — all main tanks (incl. Emergency) in one row; Fire separate */}
           <Text style={styles.section}>Current Water in Stock</Text>
@@ -348,29 +361,6 @@ export default function WaterDashboardScreen() {
                 ))}
               </View>
             </View>
-          )}
-
-          {/* consumption */}
-          <Text style={styles.section}>Daily Consumption</Text>
-          {latestComplete ? (
-            <Card style={styles.hero}>
-              <Text style={styles.heroDay}>{dayLabel(latestComplete.day)} · 6:30 AM → next 6:30 AM</Text>
-              <Text style={styles.heroBig}>{kl(latestComplete.consumption_kl, 1)}</Text>
-              {latestComplete.opening_kl != null && latestComplete.closing_kl != null ? (
-                <Text style={styles.heroEq}>
-                  opening {kl(latestComplete.opening_kl, 0)} + inflow {kl(latestComplete.inflow_total, 0)} − closing {kl(latestComplete.closing_kl, 0)}
-                </Text>
-              ) : (
-                <Text style={styles.heroEq}>
-                  {num(latestComplete.inflow_total) ? `incl. ${kl(latestComplete.inflow_total, 0)} received · ` : ''}from the daily water log
-                </Text>
-              )}
-            </Card>
-          ) : (
-            <Card style={styles.hero}>
-              <Text style={styles.heroDay}>No complete day yet</Text>
-              <Text style={styles.heroHint}>A day needs the 6:30 tank readings at both ends. Keep logging the daily round and this fills in.</Text>
-            </Card>
           )}
 
           {/* charts */}
@@ -467,14 +457,14 @@ const styles = StyleSheet.create({
   collapseBtn: { paddingVertical: spacing(1.5), marginTop: spacing(1) },
   collapseText: { fontSize: 14, fontWeight: '600', color: colors.accent },
 
-  totalsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(2), marginTop: spacing(3) },
-  totalCard: { flex: 1, minWidth: 200, padding: spacing(2.5) },
-  totalLabel: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  totalKl: { fontSize: 30, fontWeight: '800', color: colors.textPrimary, marginTop: spacing(1) },
-  totalUnit: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
-  totalBarTrack: { height: 6, borderRadius: 3, backgroundColor: colors.inputBg, marginTop: spacing(1.5), overflow: 'hidden' },
-  totalBarFill: { height: 6, borderRadius: 3 },
-  totalCap: { fontSize: 12, color: colors.textMuted, marginTop: spacing(1) },
+  totalsRow: { flexDirection: 'row', flexWrap: 'nowrap', gap: spacing(1.5), marginTop: spacing(2) },
+  totalCard: { flex: 1, flexBasis: 0, minWidth: 0, padding: spacing(1.75) },
+  totalLabel: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
+  totalKl: { fontSize: 22, fontWeight: '800', color: colors.textPrimary, marginTop: spacing(0.5) },
+  totalUnit: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+  totalBarTrack: { height: 5, borderRadius: 3, backgroundColor: colors.inputBg, marginTop: spacing(1), overflow: 'hidden' },
+  totalBarFill: { height: 5, borderRadius: 3 },
+  totalCap: { fontSize: 11, color: colors.textMuted, marginTop: spacing(0.75) },
 
   serviceBlock: { marginBottom: spacing(3) },
   serviceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing(1.5) },
@@ -503,7 +493,10 @@ const styles = StyleSheet.create({
   heroEq: { fontSize: 13, color: colors.textSecondary },
   heroHint: { fontSize: 13, color: colors.textMuted, marginTop: spacing(1) },
   liveCard: { padding: spacing(3), marginTop: spacing(2), borderColor: colors.positive, borderWidth: 1 },
-  liveCardProv: { borderColor: colors.warning },
+  liveCardProv: { borderColor: colors.warning, borderWidth: 1 },
+  consRow: { flexDirection: 'row', flexWrap: 'nowrap', gap: spacing(1.5), marginTop: spacing(1), marginBottom: spacing(2), alignItems: 'stretch' },
+  consCard: { flex: 1, flexBasis: 0, minWidth: 0, padding: spacing(2), marginTop: 0, marginBottom: 0 },
+  heroBigSm: { fontSize: 24, marginVertical: spacing(0.5) },
   liveHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   liveLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: '700' },
   liveBadge: { backgroundColor: colors.positive, borderRadius: 4, paddingHorizontal: spacing(1), paddingVertical: 1 },

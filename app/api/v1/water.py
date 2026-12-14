@@ -579,37 +579,47 @@ def morning_close(society_id: UUID, payload: MorningClosePayload) -> MorningClos
         for e in payload.readings:
             if e.location_id not in main:
                 raise HTTPException(status_code=422, detail=f"{e.location_id} is not a Main tank")
-        # once per day — today's 06:30 round already recorded?
-        existing = db.scalar(
-            select(func.count()).select_from(Reading).where(
+        # today's 06:30 round already recorded? allow it again as a RECALCULATION — the new
+        # round supersedes the old one (readings are append-only), then we recompute.
+        existing = db.execute(
+            select(Reading).where(
                 Reading.metric == "level", Reading.taken_at == t0,
                 Reading.location_id.in_(list(main.keys())), Reading.superseded_by.is_(None),
             )
-        )
-        if existing:
-            raise HTTPException(status_code=409, detail="Today's 6:30 round is already recorded — try again tomorrow.")
+        ).scalars().all()
+        existing_by_loc = {r.location_id: r for r in existing}
+        recalculated = bool(existing)
         log = ReadingLog(
             society_id=society_id, template_id=None, taken_at=t0, reader=payload.reader,
-            status="submitted", notes="Morning 6:30 round — close yesterday & open today",
+            status="submitted",
+            notes=("Morning 6:30 round — recalculated" if recalculated
+                   else "Morning 6:30 round — close yesterday & open today"),
         )
         db.add(log)
         db.flush()
-        n = 0
+        new_by_loc: dict = {}
         for e in payload.readings:
-            db.add(Reading(
+            r = Reading(
                 society_id=society_id, log_id=log.id, location_id=e.location_id,
                 metric="level", unit="KL", value=e.value, taken_at=t0, source="manual",
                 reader=payload.reader,
-            ))
-            n += 1
+            )
+            db.add(r)
+            new_by_loc[e.location_id] = r
         db.flush()
+        for loc, old in existing_by_loc.items():   # supersede the prior round, per tank
+            nr = new_by_loc.get(loc)
+            if nr is not None:
+                old.superseded_by = nr.id
+        db.flush()
+        n = len(payload.readings)
         row = _compute_day(db, society_id, yesterday)      # close yesterday off these 06:30 levels
         wk = _recompute_rollup(db, society_id, "week", _week_start(yesterday))
         mo = _recompute_rollup(db, society_id, "month", _month_start(yesterday))
         today = _today_live(db)                            # today, now opened off the same levels
         return MorningCloseOut(
             closed=_row_out(row), week=_rollup_point(wk), month=_rollup_point(mo),
-            today_live=today, readings_recorded=n,
+            today_live=today, readings_recorded=n, recalculated=recalculated,
         )
 
 

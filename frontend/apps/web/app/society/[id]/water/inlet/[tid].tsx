@@ -8,16 +8,11 @@ import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { Button, Card, ErrorText, Field } from '../../../../../src/components';
 import { colors, radius, spacing } from '../../../../../src/theme';
+import { nowIST, istLocalToIso } from '../../../../../src/datetime';
 
-function nowLocal(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function toIso(local: string): string {
-  const d = new Date(local.replace(' ', 'T'));
-  return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
-}
+// taken-at field is IST wall-clock (India app): default = now in IST, submit = IST → UTC
+const nowLocal = nowIST;
+const toIso = istLocalToIso;
 const fmt = (s: string | null) => (s == null ? '—' : Number(s).toLocaleString());
 
 type Photo = { key: string; preview: string };

@@ -161,3 +161,4 @@ class MorningCloseOut(BaseModel):
     month: RollupPoint | None
     today_live: TodayLive            # today, now opened off the same 6:30 levels
     readings_recorded: int
+    recalculated: bool = False       # true when this overwrote an earlier 6:30 round today

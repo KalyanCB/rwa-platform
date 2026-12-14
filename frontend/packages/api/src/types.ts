@@ -403,6 +403,7 @@ export interface MorningCloseOut {
   month: RollupPoint | null;
   today_live: TodayLive;
   readings_recorded: number;
+  recalculated: boolean;
 }
 
 export interface TankCreate {
