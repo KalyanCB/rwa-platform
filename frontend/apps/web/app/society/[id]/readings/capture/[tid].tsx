@@ -6,6 +6,7 @@ import type { ReadingTemplateDetail, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
+import { WaterTabs } from '../../../../../src/WaterTabs';
 import { nowIST, istLocalToIso } from '../../../../../src/datetime';
 import { Button, Card, ErrorText, Field } from '../../../../../src/components';
 import { colors, spacing } from '../../../../../src/theme';
@@ -71,6 +72,7 @@ export default function CaptureScreen() {
         { label: 'Readings', href: `/society/${id}/readings` },
         { label: tpl?.name ?? '…', href: `/society/${id}/readings/template/${tid}` }, { label: 'Take reading' },
       ]} />
+      {id && tpl?.attrs?.group === 'Water Readings' && <WaterTabs id={id} active="template" activeTid={tid} />}
 
       {!tpl ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />

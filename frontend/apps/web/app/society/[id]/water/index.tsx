@@ -6,6 +6,7 @@ import type { SocietyResponse, TankOut } from '@rwa/api';
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { WaterTabs } from '../../../../src/WaterTabs';
 import { FormModal } from '../../../../src/FormModal';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
@@ -59,6 +60,7 @@ export default function WaterScreen() {
         { label: society?.name ?? '…', href: `/society/${id}` },
         { label: 'Water' },
       ]} />
+      {id && <WaterTabs id={id} active="tanks" />}
 
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>

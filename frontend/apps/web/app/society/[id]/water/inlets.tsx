@@ -6,6 +6,7 @@ import type { InletTodayOut, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { WaterTabs } from '../../../../src/WaterTabs';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { fmtISTTime } from '../../../../src/datetime';
 import { colors, radius, spacing } from '../../../../src/theme';
@@ -43,6 +44,7 @@ export default function InletsScreen() {
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
         { label: 'Water', href: `/society/${id}/water` }, { label: 'Inlets' },
       ]} />
+      {id && <WaterTabs id={id} active="inlets" />}
       <View style={styles.titleRow}>
         <Text style={styles.title}>Water Inlets</Text>
         <Text style={styles.date}>{data?.date ?? ''}</Text>

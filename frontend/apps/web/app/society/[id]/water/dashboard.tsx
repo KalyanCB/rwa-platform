@@ -6,6 +6,7 @@ import type { ConsumptionDayOut, SocietyResponse, StockSummary, WaterDashboardOu
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { WaterTabs } from '../../../../src/WaterTabs';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 import { useAuthStore } from '../../../../src/store';
@@ -269,6 +270,7 @@ export default function WaterDashboardScreen() {
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
         { label: 'Water', href: `/society/${id}/water` }, { label: 'Dashboard' },
       ]} />
+      {id && <WaterTabs id={id} active="dashboard" />}
       <View style={[styles.titleRow, isPhone && { flexDirection: 'column', alignItems: 'stretch', gap: spacing(1.5) }]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Water Dashboard</Text>
