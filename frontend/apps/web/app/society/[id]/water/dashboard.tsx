@@ -25,9 +25,9 @@ const kl = (x: string | number | null | undefined, dp = 0) => {
 const dayLabel = (iso: string) =>
   new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
-// A simple tank: an outlined body with a blue fill rising from the bottom to level_pct.
-function TankGauge({ name, currentKl, capacityKl, pct }: {
-  name: string | null; currentKl: string | null; capacityKl: string | null; pct: number | null;
+// A simple tank: an outlined body with a fill rising from the bottom to level_pct.
+function TankGauge({ name, currentKl, capacityKl, pct, color = colors.accent }: {
+  name: string | null; currentKl: string | null; capacityKl: string | null; pct: number | null; color?: string;
 }) {
   const fill = pct == null ? 0 : Math.max(0, Math.min(100, pct));
   const cur = num(currentKl);
@@ -35,7 +35,7 @@ function TankGauge({ name, currentKl, capacityKl, pct }: {
   return (
     <View style={styles.tank}>
       <View style={styles.tankBody}>
-        <View style={[styles.tankFill, { height: `${fill}%`, backgroundColor: low ? colors.warning : colors.accent }]} />
+        <View style={[styles.tankFill, { height: `${fill}%`, backgroundColor: low ? colors.warning : color }]} />
         <View style={styles.tankOverlay}>
           <Text style={styles.tankKl}>{cur == null ? '—' : cur.toLocaleString(undefined, { maximumFractionDigits: 1 })}</Text>
           <Text style={styles.tankUnit}>KL</Text>
@@ -97,6 +97,19 @@ export default function WaterDashboardScreen() {
   const rows = data?.consumption ?? [];
   const latestComplete: ConsumptionDayOut | undefined = rows.find((r) => r.complete);
 
+  // Main tanks (municipal + raw + treated + emergency) shown together in one row; Fire separate.
+  const svc = (s: string) => stock?.services.find((x) => x.service === s);
+  const MAIN_ROW = ['municipal', 'raw', 'treated', 'emergency'];
+  const mainTanks = stock ? MAIN_ROW.flatMap((s) => svc(s)?.tanks ?? []) : [];
+  const fire = svc('fire');
+  const emgCur = num(svc('emergency')?.current_kl) ?? 0;
+  const emgCap = num(svc('emergency')?.capacity_kl) ?? 0;
+  const mainRowCur = (num(stock?.main_total_kl) ?? 0) + emgCur;
+  const mainRowCap = (num(stock?.main_capacity_kl) ?? 0) + emgCap;
+  const mainBreakdown = MAIN_ROW
+    .map((s) => { const v = svc(s); return v ? `${SERVICE_LABEL[s]} ${Math.round(num(v.current_kl) ?? 0)}` : null; })
+    .filter(Boolean).join('   ·   ');
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[
@@ -125,23 +138,35 @@ export default function WaterDashboardScreen() {
             <TotalCard label="All storage" cur={stock.grand_total_kl} cap={stock.grand_capacity_kl} color={colors.positive} />
           </View>
 
-          {/* per-service tanks */}
+          {/* Current stock — all main tanks (incl. Emergency) in one row; Fire separate */}
           <Text style={styles.section}>Current Water in Stock</Text>
-          {stock.services.map((sv) => (
-            <View key={sv.service} style={styles.serviceBlock}>
+          <View style={styles.serviceBlock}>
+            <View style={styles.serviceHeader}>
+              <Text style={[styles.serviceName, { color: colors.accent }]}>Main Tanks</Text>
+              <Text style={styles.serviceTotal}>{kl(mainRowCur, 1)} <Text style={styles.serviceCap}>/ {kl(mainRowCap)}</Text></Text>
+            </View>
+            <Text style={styles.serviceBreakdown}>{mainBreakdown}</Text>
+            <View style={styles.tankRow}>
+              {mainTanks.map((t) => (
+                <TankGauge key={t.id} name={t.name} currentKl={t.current_kl} capacityKl={t.capacity_kl}
+                  pct={t.level_pct} color={SERVICE_COLOR[t.service] ?? colors.accent} />
+              ))}
+            </View>
+          </View>
+          {fire && (
+            <View style={styles.serviceBlock}>
               <View style={styles.serviceHeader}>
-                <Text style={[styles.serviceName, { color: SERVICE_COLOR[sv.service] ?? colors.textPrimary }]}>
-                  {SERVICE_LABEL[sv.service] ?? sv.service}
-                </Text>
-                <Text style={styles.serviceTotal}>{kl(sv.current_kl, 1)} <Text style={styles.serviceCap}>/ {kl(sv.capacity_kl)}</Text></Text>
+                <Text style={[styles.serviceName, { color: SERVICE_COLOR.fire }]}>Fire Tanks</Text>
+                <Text style={styles.serviceTotal}>{kl(fire.current_kl, 1)} <Text style={styles.serviceCap}>/ {kl(fire.capacity_kl)}</Text></Text>
               </View>
               <View style={styles.tankRow}>
-                {sv.tanks.map((t) => (
-                  <TankGauge key={t.id} name={t.name} currentKl={t.current_kl} capacityKl={t.capacity_kl} pct={t.level_pct} />
+                {fire.tanks.map((t) => (
+                  <TankGauge key={t.id} name={t.name} currentKl={t.current_kl} capacityKl={t.capacity_kl}
+                    pct={t.level_pct} color={SERVICE_COLOR.fire} />
                 ))}
               </View>
             </View>
-          ))}
+          )}
 
           {/* consumption */}
           <Text style={styles.section}>Daily Consumption</Text>
@@ -219,6 +244,7 @@ const styles = StyleSheet.create({
   serviceName: { fontSize: 15, fontWeight: '700' },
   serviceTotal: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
   serviceCap: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
+  serviceBreakdown: { fontSize: 12, color: colors.textSecondary, marginTop: -spacing(0.5), marginBottom: spacing(1.5) },
   tankRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5) },
 
   tank: { width: 92, alignItems: 'center' },
