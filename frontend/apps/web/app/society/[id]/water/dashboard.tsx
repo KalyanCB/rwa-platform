@@ -335,9 +335,15 @@ export default function WaterDashboardScreen() {
             <Card style={styles.hero}>
               <Text style={styles.heroDay}>{dayLabel(latestComplete.day)} · 6:30 AM → next 6:30 AM</Text>
               <Text style={styles.heroBig}>{kl(latestComplete.consumption_kl, 1)}</Text>
-              <Text style={styles.heroEq}>
-                opening {kl(latestComplete.opening_kl, 0)} + inflow {kl(latestComplete.inflow_total, 0)} − closing {kl(latestComplete.closing_kl, 0)}
-              </Text>
+              {latestComplete.opening_kl != null && latestComplete.closing_kl != null ? (
+                <Text style={styles.heroEq}>
+                  opening {kl(latestComplete.opening_kl, 0)} + inflow {kl(latestComplete.inflow_total, 0)} − closing {kl(latestComplete.closing_kl, 0)}
+                </Text>
+              ) : (
+                <Text style={styles.heroEq}>
+                  {num(latestComplete.inflow_total) ? `incl. ${kl(latestComplete.inflow_total, 0)} received · ` : ''}from the daily water log
+                </Text>
+              )}
             </Card>
           ) : (
             <Card style={styles.hero}>
