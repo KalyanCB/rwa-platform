@@ -80,8 +80,10 @@ def _scope_rows(db) -> list[dict]:
 
 
 def _levels_at(db, ids: list[UUID], at: datetime | None) -> dict[UUID, dict]:
-    """Latest non-superseded level (KL) per tank. If `at` is given, the reading must be
-    at/before `at` and within FRESH_HOURS of it (a true boundary round, not a stale value)."""
+    """Level (KL) per tank at a boundary: the reading immediately BEFORE `at` (carry-forward —
+    the last known value stands until re-read), so a day can close off the nearest prior round
+    even if it isn't within FRESH_HOURS. With at=None, the latest reading overall. Staleness is
+    reported separately (see _compute_day.detail), not used to drop the value."""
     if not ids:
         return {}
     sql = """
@@ -92,9 +94,8 @@ def _levels_at(db, ids: list[UUID], at: datetime | None) -> dict[UUID, dict]:
     """
     params: dict = {"ids": ids}
     if at is not None:
-        sql += " AND r.taken_at <= :at AND r.taken_at > :tmin"
+        sql += " AND r.taken_at <= :at"
         params["at"] = at
-        params["tmin"] = at - timedelta(hours=FRESH_HOURS)
     sql += " ORDER BY r.location_id, r.taken_at DESC"
     return {r["id"]: {"value": r["value"], "taken_at": r["taken_at"]} for r in db.execute(text(sql), params).mappings()}
 
@@ -185,12 +186,16 @@ def _compute_day(db, society_id: UUID, day: date_) -> WaterConsumptionDaily:
             agg[svc_of[lid]] = agg.get(svc_of[lid], D0) + v["value"]
         return {k: float(val) for k, val in agg.items()}
 
+    fresh_t0, fresh_t1 = t0 - timedelta(hours=FRESH_HOURS), t1 - timedelta(hours=FRESH_HOURS)
     detail = {
         "scope": list(SCOPE_SERVICES),
         "by_service_opening": _by_service(opening),
         "by_service_closing": _by_service(closing),
         "missing_opening": [names[i] for i in ids if i not in opening],
         "missing_closing": [names[i] for i in ids if i not in closing],
+        # carried from a reading older than FRESH_HOURS before the boundary (informational)
+        "stale_opening": [names[i] for i, v in opening.items() if v["taken_at"] < fresh_t0],
+        "stale_closing": [names[i] for i, v in closing.items() if v["taken_at"] < fresh_t1],
     }
 
     row = db.scalar(
