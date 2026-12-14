@@ -351,7 +351,7 @@ export default function WaterDashboardScreen() {
             </View>
             {stock.main_as_of && <Text style={styles.serviceAsOf}>Total last read {fmtTs(stock.main_as_of)}</Text>}
             <Text style={styles.serviceBreakdown}>{mainBreakdown}</Text>
-            <View style={styles.tankRow}>
+            <View style={[styles.tankRow, isPhone && styles.tankRowSm]}>
               {mainTanks.map((t) => (
                 <TankGauge key={t.id} name={t.name} short={codeOf(t.name)} compact={isPhone}
                   currentKl={t.current_kl} capacityKl={t.capacity_kl}
@@ -366,7 +366,7 @@ export default function WaterDashboardScreen() {
                 <Text style={styles.serviceTotal}>{kl(fire.current_kl, 1)} <Text style={styles.serviceCap}>/ {kl(fire.capacity_kl)}</Text></Text>
               </View>
               {stock.fire_as_of && <Text style={styles.serviceAsOf}>Total last read {fmtTs(stock.fire_as_of)}</Text>}
-              <View style={styles.tankRow}>
+              <View style={[styles.tankRow, isPhone && styles.tankRowSm]}>
                 {fire.tanks.map((t, i) => (
                   <TankGauge key={t.id} name={t.name} short={String.fromCharCode(65 + i)} compact={isPhone}
                     currentKl={t.current_kl} capacityKl={t.capacity_kl}
@@ -487,18 +487,19 @@ const styles = StyleSheet.create({
   serviceBreakdown: { fontSize: 12, color: colors.textSecondary, marginTop: -spacing(0.5), marginBottom: spacing(1.5) },
   serviceAsOf: { fontSize: 11, color: colors.textMuted, marginTop: -spacing(0.5), marginBottom: spacing(1) },
   tankRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5) },
+  tankRowSm: { flexWrap: 'nowrap', gap: spacing(0.75) },
 
   tank: { width: 92, alignItems: 'center' },
-  tankSm: { width: 52 },
+  tankSm: { width: undefined, flex: 1, minWidth: 0 },
   tankBody: {
     width: 64, height: 84, borderRadius: 10, borderWidth: 2, borderColor: colors.border,
     backgroundColor: colors.inputBg, overflow: 'hidden', justifyContent: 'flex-end',
   },
-  tankBodySm: { width: 46, height: 60, borderRadius: 8, borderWidth: 1.5 },
+  tankBodySm: { width: '100%', height: 54, borderRadius: 7, borderWidth: 1.5 },
   tankFill: { width: '100%' },
   tankOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   tankKl: { fontSize: 15, fontWeight: '800', color: colors.textPrimary },
-  tankKlSm: { fontSize: 12 },
+  tankKlSm: { fontSize: 11 },
   tankUnit: { fontSize: 10, color: colors.textSecondary, marginTop: -2 },
   tankName: { fontSize: 11, fontWeight: '600', color: colors.textPrimary, textAlign: 'center', marginTop: spacing(1) },
   tankCap: { fontSize: 10, color: colors.textMuted, textAlign: 'center' },
