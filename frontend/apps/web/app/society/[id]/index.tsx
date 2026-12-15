@@ -19,6 +19,7 @@ type MenuItem = {
   soon?: boolean;
   perm?: string;            // permission required (members); omitted = privileged-only
   privilegedOnly?: boolean; // committee / platform-admin only
+  hk?: boolean;             // Soft Services — HK Supervisor / AFM / FM (+ privileged)
 };
 
 export default function TenantViewScreen() {
@@ -46,6 +47,7 @@ export default function TenantViewScreen() {
     { key: 'clusters', title: 'Manage Clusters', desc: 'Towers, clubhouse, podium — sub-clusters & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
     { key: 'amc', title: 'Manage AMC', desc: 'Contracts covering assets · warranty · PPM', href: `/society/${id}/contracts`, perm: 'amc:view' },
     { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
+    { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'assets', title: 'Manage Assets', desc: 'Every asset across the society — tree by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
     { key: 'readings', title: 'Readings', desc: 'Templates · take reading · logs (tanks, meters, panels)', href: `/society/${id}/readings`, perm: 'readings:view' },
     { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
@@ -58,6 +60,7 @@ export default function TenantViewScreen() {
   // ── Focused workspace (management / staff) — task-first, gated by permission ──
   const memberItems: MenuItem[] = [
     { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
+    { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'readings', title: 'All Readings & Reports', desc: 'Every reading template (meters, panels, pumps) and the logs', href: `/society/${id}/readings`, perm: 'readings:view' },
     { key: 'assets', title: 'Assets', desc: 'Equipment directory, by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
     { key: 'amc', title: 'AMC Contracts', desc: 'Contracts, warranty & PPM schedules', href: `/society/${id}/contracts`, perm: 'amc:view' },
@@ -68,6 +71,7 @@ export default function TenantViewScreen() {
   const items = (privileged ? adminItems : memberItems).filter((it) => {
     if (it.soon) return privileged; // "coming soon" tiles only clutter the focused view
     if (it.privilegedOnly) return privileged;
+    if (it.hk) return privileged || ['HK Supervisor', 'AFM', 'FM'].includes(me?.role ?? '');
     return can(it.perm);
   });
 

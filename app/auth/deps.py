@@ -101,6 +101,42 @@ def require_close_day(request: Request, principal: Principal = Depends(get_princ
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM and above required")
 
 
+# Soft Services (housekeeping) hierarchy: HK Supervisor » AFM » FM (» Committee » App Admin).
+# HK Supervisor runs a checklist round; AFM and above verify it and manage templates.
+SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "FM"}
+SOFTSERVICE_VERIFY_ROLES = {"AFM", "FM"}
+
+
+def require_softservice_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """View soft-services checklists — App Admin, Committee, or the HK chain (HK Supervisor/AFM/FM)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in SOFTSERVICE_FILL_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="soft-services access required")
+
+
+def require_softservice_fill(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Run a checklist round (submit a filled form) — HK Supervisor and above."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in SOFTSERVICE_FILL_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HK Supervisor and above required")
+
+
+def require_softservice_verify(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Verify a live submission, or build/edit templates — AFM and above."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in SOFTSERVICE_VERIFY_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM and above required")
+
+
 _METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}
 
 

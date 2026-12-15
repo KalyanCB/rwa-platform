@@ -76,6 +76,20 @@ import type {
   TokenResponse,
   UnitBrief,
   UnitUpdate,
+  ChecklistTemplateOut,
+  ChecklistTemplateDetail,
+  ChecklistTemplateCreate,
+  ChecklistTemplateUpdate,
+  ChecklistSectionOut,
+  ChecklistSectionCreate,
+  ChecklistSectionUpdate,
+  ChecklistTaskOut,
+  ChecklistTaskCreate,
+  ChecklistTaskUpdate,
+  ChecklistSubmissionOut,
+  ChecklistSubmissionDetail,
+  ChecklistSubmissionCreate,
+  ChecklistVerifyIn,
 } from './types';
 
 export interface RwaApi {
@@ -185,6 +199,22 @@ export interface RwaApi {
     addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
     uploadReadingPhoto: (societyId: string, file: Blob) => Promise<UploadResult>;
     fetchReadingPhoto: (societyId: string, key: string) => Promise<Blob>;
+    // Soft Services (housekeeping) checklists
+    listChecklistTemplates: (societyId: string, area?: string) => Promise<ChecklistTemplateOut[]>;
+    getChecklistTemplate: (societyId: string, templateId: string) => Promise<ChecklistTemplateDetail>;
+    createChecklistTemplate: (societyId: string, body: ChecklistTemplateCreate) => Promise<ChecklistTemplateDetail>;
+    updateChecklistTemplate: (societyId: string, templateId: string, body: ChecklistTemplateUpdate) => Promise<ChecklistTemplateOut>;
+    deleteChecklistTemplate: (societyId: string, templateId: string) => Promise<void>;
+    addChecklistSection: (societyId: string, templateId: string, body: ChecklistSectionCreate) => Promise<ChecklistSectionOut>;
+    updateChecklistSection: (societyId: string, sectionId: string, body: ChecklistSectionUpdate) => Promise<ChecklistSectionOut>;
+    deleteChecklistSection: (societyId: string, sectionId: string) => Promise<void>;
+    addChecklistTask: (societyId: string, sectionId: string, body: ChecklistTaskCreate) => Promise<ChecklistTaskOut>;
+    updateChecklistTask: (societyId: string, taskId: string, body: ChecklistTaskUpdate) => Promise<ChecklistTaskOut>;
+    deleteChecklistTask: (societyId: string, taskId: string) => Promise<void>;
+    listChecklistSubmissions: (societyId: string, params?: { templateId?: string; status?: string }) => Promise<ChecklistSubmissionOut[]>;
+    getChecklistSubmission: (societyId: string, submissionId: string) => Promise<ChecklistSubmissionDetail>;
+    submitChecklist: (societyId: string, templateId: string, body: ChecklistSubmissionCreate) => Promise<ChecklistSubmissionDetail>;
+    verifyChecklistSubmission: (societyId: string, submissionId: string, body: ChecklistVerifyIn) => Promise<ChecklistSubmissionDetail>;
   };
 }
 
@@ -349,6 +379,42 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       },
       fetchReadingPhoto: (societyId, key) =>
         client.getBlob(`${s(societyId)}/reading-uploads/${key}`),
+      // Soft Services (housekeeping) checklists
+      listChecklistTemplates: (societyId, area) =>
+        client.get<ChecklistTemplateOut[]>(`${s(societyId)}/checklist-templates${area ? `?area=${encodeURIComponent(area)}` : ''}`),
+      getChecklistTemplate: (societyId, templateId) =>
+        client.get<ChecklistTemplateDetail>(`${s(societyId)}/checklist-templates/${templateId}`),
+      createChecklistTemplate: (societyId, body) =>
+        client.post<ChecklistTemplateDetail>(`${s(societyId)}/checklist-templates`, body),
+      updateChecklistTemplate: (societyId, templateId, body) =>
+        client.patch<ChecklistTemplateOut>(`${s(societyId)}/checklist-templates/${templateId}`, body),
+      deleteChecklistTemplate: (societyId, templateId) =>
+        client.del<void>(`${s(societyId)}/checklist-templates/${templateId}`),
+      addChecklistSection: (societyId, templateId, body) =>
+        client.post<ChecklistSectionOut>(`${s(societyId)}/checklist-templates/${templateId}/sections`, body),
+      updateChecklistSection: (societyId, sectionId, body) =>
+        client.patch<ChecklistSectionOut>(`${s(societyId)}/checklist-sections/${sectionId}`, body),
+      deleteChecklistSection: (societyId, sectionId) =>
+        client.del<void>(`${s(societyId)}/checklist-sections/${sectionId}`),
+      addChecklistTask: (societyId, sectionId, body) =>
+        client.post<ChecklistTaskOut>(`${s(societyId)}/checklist-sections/${sectionId}/tasks`, body),
+      updateChecklistTask: (societyId, taskId, body) =>
+        client.patch<ChecklistTaskOut>(`${s(societyId)}/checklist-tasks/${taskId}`, body),
+      deleteChecklistTask: (societyId, taskId) =>
+        client.del<void>(`${s(societyId)}/checklist-tasks/${taskId}`),
+      listChecklistSubmissions: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.templateId) q.set('template_id', params.templateId);
+        if (params?.status) q.set('status', params.status);
+        const qs = q.toString();
+        return client.get<ChecklistSubmissionOut[]>(`${s(societyId)}/checklist-submissions${qs ? `?${qs}` : ''}`);
+      },
+      getChecklistSubmission: (societyId, submissionId) =>
+        client.get<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-submissions/${submissionId}`),
+      submitChecklist: (societyId, templateId, body) =>
+        client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-templates/${templateId}/submissions`, body),
+      verifyChecklistSubmission: (societyId, submissionId, body) =>
+        client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-submissions/${submissionId}/verify`, body),
     },
   };
 }

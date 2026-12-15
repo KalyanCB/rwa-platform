@@ -1,0 +1,133 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import type { ChecklistSubmissionOut, ChecklistTemplateOut, SocietyResponse } from '@rwa/api';
+
+import { api } from '../../../../src/api';
+import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { Button, Card, ErrorText } from '../../../../src/components';
+import { fmtIST } from '../../../../src/datetime';
+import { useAuthStore } from '../../../../src/store';
+import { colors, spacing } from '../../../../src/theme';
+
+export default function SoftServicesHome() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useAuthStore((s) => s.me);
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const canVerify = privileged || ['AFM', 'FM'].includes(me?.role ?? '');
+  const canFill = canVerify || me?.role === 'HK Supervisor';
+
+  const [society, setSociety] = useState<SocietyResponse | null>(null);
+  const [templates, setTemplates] = useState<ChecklistTemplateOut[]>([]);
+  const [subs, setSubs] = useState<ChecklistSubmissionOut[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  const load = useCallback(() => {
+    if (!id) return;
+    setLoading(true);
+    Promise.all([
+      api.admin.getSociety(id),
+      api.admin.listChecklistTemplates(id, 'common_area'),
+      api.admin.listChecklistSubmissions(id),
+    ])
+      .then(([soc, ts, ss]) => { setSociety(soc); setTemplates(ts); setSubs(ss); })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const newChecklist = async () => {
+    if (!id) return;
+    setCreating(true); setError(null);
+    try {
+      const t = await api.admin.createChecklistTemplate(id, { name: 'New checklist', area: 'common_area' });
+      router.push(`/society/${id}/softservices/edit/${t.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Create failed');
+    } finally { setCreating(false); }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <Breadcrumb items={[
+        { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
+        { label: 'Soft Services' },
+      ]} />
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Soft Services · Housekeeping</Text>
+          <Text style={styles.subtitle}>Common-area checklists — fill a round, then FM/AFM verify.</Text>
+        </View>
+        {canVerify && <Button title={creating ? '…' : '+ New checklist'} onPress={newChecklist} disabled={creating} />}
+      </View>
+      <ErrorText>{error}</ErrorText>
+
+      {loading ? (
+        <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
+      ) : (
+        <>
+          <Text style={styles.section}>Checklists</Text>
+          {templates.length === 0 && <Card><Text style={styles.muted}>No checklists yet.{canVerify ? ' Tap “+ New checklist” to build one.' : ''}</Text></Card>}
+          {templates.map((t) => (
+            <Card key={t.id} style={styles.tplCard}>
+              <View style={styles.tplHead}>
+                <Text style={styles.tplName}>{t.name}</Text>
+                {!t.active && <View style={styles.badgeOff}><Text style={styles.badgeOffTx}>inactive</Text></View>}
+              </View>
+              <Text style={styles.muted}>{t.section_count} sections · {t.task_count} tasks</Text>
+              <View style={styles.tplActions}>
+                {canFill && <Button title="Start checklist" onPress={() => router.push(`/society/${id}/softservices/fill/${t.id}`)} />}
+                {canVerify && <Button title="Edit" variant="ghost" onPress={() => router.push(`/society/${id}/softservices/edit/${t.id}`)} />}
+              </View>
+            </Card>
+          ))}
+
+          <Text style={styles.section}>Recent submissions</Text>
+          {subs.length === 0 && <Card><Text style={styles.muted}>No submissions yet.</Text></Card>}
+          {subs.map((sub) => (
+            <Pressable key={sub.id} onPress={() => router.push(`/society/${id}/softservices/submission/${sub.id}`)}
+              style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
+              <Card style={styles.subCard}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.subName}>{sub.template_name ?? 'Checklist'}</Text>
+                  <Text style={styles.muted}>
+                    {fmtIST(sub.performed_at)} · {sub.performer ?? '—'} · {sub.completed_count}/{sub.entry_count} done
+                  </Text>
+                </View>
+                <View style={[styles.statusBadge, sub.status === 'verified' ? styles.stVerified : styles.stLive]}>
+                  <Text style={styles.statusTx}>{sub.status === 'verified' ? 'VERIFIED' : 'LIVE'}</Text>
+                </View>
+              </Card>
+            </Pressable>
+          ))}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: spacing(3), maxWidth: 820, width: '100%', alignSelf: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(2), marginBottom: spacing(1) },
+  title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
+  subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
+  section: { color: colors.textPrimary, fontSize: 15, fontWeight: '700', marginTop: spacing(3), marginBottom: spacing(1) },
+  muted: { color: colors.textMuted, fontSize: 13 },
+  tplCard: { marginBottom: spacing(1.5) },
+  tplHead: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  tplName: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  tplActions: { flexDirection: 'row', gap: spacing(1), marginTop: spacing(1.5) },
+  badgeOff: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1) },
+  badgeOffTx: { color: colors.textMuted, fontSize: 11 },
+  subCard: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), marginBottom: spacing(1) },
+  subName: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  statusBadge: { borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
+  stLive: { backgroundColor: colors.warning },
+  stVerified: { backgroundColor: colors.positive },
+  statusTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
+});

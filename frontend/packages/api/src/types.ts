@@ -803,3 +803,113 @@ export interface AssetDetail extends Asset {
   schedules: ScheduleOut[];
   recent_events: ServiceEventOut[];
 }
+
+// ── Soft Services (housekeeping) checklists ────────────────────────────────────
+export interface ChecklistTaskOut {
+  id: string;
+  section_id: string;
+  text: string;
+  requires_photo: boolean;
+  active: boolean;
+  display_order: number;
+  attrs: Record<string, unknown>;
+}
+export interface ChecklistSectionOut {
+  id: string;
+  template_id: string;
+  name: string;
+  display_order: number;
+  tasks: ChecklistTaskOut[];
+  attrs: Record<string, unknown>;
+}
+export interface ChecklistTemplateOut {
+  id: string;
+  name: string;
+  area: string;
+  description: string | null;
+  active: boolean;
+  display_order: number;
+  section_count: number;
+  task_count: number;
+  attrs: Record<string, unknown>;
+}
+export interface ChecklistTemplateDetail extends ChecklistTemplateOut {
+  sections: ChecklistSectionOut[];
+}
+export interface ChecklistTemplateCreate {
+  name: string;
+  area?: string;
+  description?: string | null;
+  active?: boolean;
+  display_order?: number;
+}
+export interface ChecklistTemplateUpdate {
+  name?: string;
+  area?: string;
+  description?: string | null;
+  active?: boolean;
+  display_order?: number;
+}
+export interface ChecklistTaskCreate {
+  text: string;
+  requires_photo?: boolean;
+  display_order?: number;
+}
+export interface ChecklistTaskUpdate {
+  text?: string;
+  requires_photo?: boolean;
+  active?: boolean;
+  display_order?: number;
+}
+export interface ChecklistSectionCreate {
+  name: string;
+  display_order?: number;
+  tasks?: ChecklistTaskCreate[];
+}
+export interface ChecklistSectionUpdate {
+  name?: string;
+  display_order?: number;
+}
+export interface ChecklistEntryIn {
+  task_id: string;
+  status?: string;          // not_started|in_progress|completed
+  checked?: boolean;
+  remarks?: string | null;
+  photos?: string[];
+}
+export interface ChecklistSubmissionCreate {
+  performed_at: string;     // ISO
+  performer?: string | null;
+  notes?: string | null;
+  entries: ChecklistEntryIn[];
+}
+export interface ChecklistEntryOut {
+  id: string;
+  task_id: string | null;
+  task_text: string | null;
+  section_name: string | null;
+  status: string;
+  checked: boolean;
+  remarks: string | null;
+  photos: string[];
+  attrs: Record<string, unknown>;
+}
+export interface ChecklistSubmissionOut {
+  id: string;
+  template_id: string | null;
+  template_name: string | null;
+  performed_at: string;
+  performer: string | null;
+  status: string;           // live|verified
+  verified_by: string | null;
+  verified_at: string | null;
+  notes: string | null;
+  entry_count: number;
+  completed_count: number;
+}
+export interface ChecklistSubmissionDetail extends ChecklistSubmissionOut {
+  entries: ChecklistEntryOut[];
+}
+export interface ChecklistVerifyIn {
+  verified_by?: string | null;
+}
