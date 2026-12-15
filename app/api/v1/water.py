@@ -569,9 +569,13 @@ def morning_close(society_id: UUID, payload: MorningClosePayload) -> MorningClos
     (1) CLOSE yesterday off those levels and (2) OPEN today off the same levels — the shared
     06:30 boundary is both yesterday's closing and today's opening. Stamped at today 06:30 IST.
     Once per day: rejects if today's 06:30 round is already recorded. AFM and above only."""
-    open_day = _last_completed_day() + timedelta(days=1)
-    t0, _t1 = _window(open_day)          # today 06:30 IST
-    yesterday = _last_completed_day()
+    # The 6:30 round belongs to the calendar morning it is keyed in (its 06:30 IST boundary),
+    # closing the previous day. Using _last_completed_day()+1 was wrong when run BEFORE 06:30:
+    # it resolved to YESTERDAY's 06:30 boundary and overwrote the genuine reading already there
+    # (e.g. an hourly round), mis-closing the day-before. Anchor to today's calendar date instead.
+    open_day = datetime.now(IST).date()  # this morning's 06:30 boundary
+    t0, _t1 = _window(open_day)          # open_day 06:30 IST
+    yesterday = open_day - timedelta(days=1)
     with tenant_session(society_id) as db:
         main = {r["id"]: r for r in _scope_rows(db) if r["service"] in CONSUMPTION_SERVICES}
         if not payload.readings:
