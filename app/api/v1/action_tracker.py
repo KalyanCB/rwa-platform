@@ -74,7 +74,8 @@ def _item_out(it: ActionItem) -> ActionItemOut:
         id=it.id, title=it.title, description=it.description, status=it.status,
         owner_role=it.owner_role, assignee=it.assignee, assignee_person_id=it.assignee_person_id,
         priority=it.priority, due_date=it.due_date, raised_by=it.raised_by,
-        display_order=it.display_order, last_update=it.last_update, last_update_by=it.last_update_by,
+        display_order=it.display_order, status_since=it.status_since,
+        last_update=it.last_update, last_update_by=it.last_update_by,
         last_update_at=it.last_update_at, completed_at=it.completed_at, completed_by=it.completed_by,
         created_at=it.created_at,
     )
@@ -90,7 +91,7 @@ def _event_out(e: ActionItemEvent) -> EventOut:
 def _detail(db, it: ActionItem) -> ActionItemDetail:
     events = db.execute(
         select(ActionItemEvent).where(ActionItemEvent.action_item_id == it.id)
-        .order_by(ActionItemEvent.created_at)
+        .order_by(ActionItemEvent.created_at.desc())  # newest first
     ).scalars().all()
     base = _item_out(it)
     return ActionItemDetail(**base.model_dump(), events=[_event_out(e) for e in events])
@@ -107,6 +108,20 @@ def _log(db, society_id: UUID, it: ActionItem, actor: str, *, kind: str, note=No
         it.last_update = note
         it.last_update_by = actor
         it.last_update_at = datetime.now(timezone.utc)
+
+
+AWAITING_MC = "awaiting_mc_approval"
+
+
+def _enforce_mc_lane(it: ActionItem) -> str | None:
+    """The 'Awaiting MC Approval' column can only hold items owned by MC. If an item
+    lands there under any other role, escalate it to MC. Returns the prior owner_role
+    when an escalation happened (so the caller can record it on the timeline), else None."""
+    if it.status == AWAITING_MC and it.owner_role != "MC":
+        prev = it.owner_role
+        it.owner_role = "MC"
+        return prev
+    return None
 
 
 # ── Board ─────────────────────────────────────────────────────────────────────
@@ -181,7 +196,9 @@ def create_item(society_id: UUID, payload: ActionItemCreate,
             status=payload.status, owner_role=payload.owner_role, assignee=payload.assignee,
             assignee_person_id=payload.assignee_person_id, priority=payload.priority,
             due_date=payload.due_date, raised_by=actor,
+            status_since=datetime.now(timezone.utc),
         )
+        _enforce_mc_lane(it)  # awaiting-MC items must be owned by MC
         db.add(it)
         db.flush()
         _log(db, society_id, it, actor, kind="created", note=f"Raised by {actor}",
@@ -210,17 +227,21 @@ def move_item(society_id: UUID, item_id: UUID, payload: MovePayload,
     with tenant_session(society_id) as db:
         it = _get(db, item_id)
         actor = _actor(db, principal)
-        old = it.status
-        if payload.status != old:
+        old_status, old_owner = it.status, it.owner_role
+        if payload.status != old_status:
             it.status = payload.status
+            it.status_since = datetime.now(timezone.utc)
             if payload.status == "completed":
                 it.completed_at = datetime.now(timezone.utc)
                 it.completed_by = actor
             else:
                 it.completed_at = None
                 it.completed_by = None
+            _enforce_mc_lane(it)  # dropping into Awaiting MC Approval escalates owner to MC
             _log(db, society_id, it, actor, kind="status", note=payload.note,
-                 status_from=old, status_to=payload.status)
+                 status_from=old_status, status_to=it.status,
+                 owner_from=old_owner if it.owner_role != old_owner else None,
+                 owner_to=it.owner_role if it.owner_role != old_owner else None)
         db.flush()
         return _detail(db, it)
 
@@ -241,6 +262,7 @@ def assign_item(society_id: UUID, item_id: UUID, payload: AssignPayload,
             it.assignee = payload.assignee
         if payload.assignee_person_id is not None:
             it.assignee_person_id = payload.assignee_person_id
+        _enforce_mc_lane(it)  # can't reassign an awaiting-MC item away from MC
         _log(db, society_id, it, actor, kind="reassign", note=payload.note,
              owner_from=old_owner, owner_to=it.owner_role)
         db.flush()
@@ -262,6 +284,7 @@ def post_update(society_id: UUID, item_id: UUID, payload: UpdatePayload,
         old_status, old_owner = it.status, it.owner_role
         if payload.status and payload.status != old_status:
             it.status = payload.status
+            it.status_since = datetime.now(timezone.utc)
             if payload.status == "completed":
                 it.completed_at, it.completed_by = datetime.now(timezone.utc), actor
             else:
@@ -272,6 +295,7 @@ def post_update(society_id: UUID, item_id: UUID, payload: UpdatePayload,
             it.assignee = payload.assignee
         if payload.assignee_person_id is not None:
             it.assignee_person_id = payload.assignee_person_id
+        _enforce_mc_lane(it)  # awaiting-MC items must stay with MC
         _log(
             db, society_id, it, actor, kind="update", note=payload.note,
             status_from=old_status if it.status != old_status else None,

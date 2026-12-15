@@ -57,6 +57,8 @@ def upgrade() -> None:
             sa.Column("description", sa.Text(), nullable=True),
             sa.Column("status", sa.String(32), nullable=False, server_default="not_started"),
             sa.Column("owner_role", sa.String(16), nullable=False, server_default="FM"),
+            # when the item last entered its current status (drives the aging colour)
+            sa.Column("status_since", sa.DateTime(timezone=True), nullable=True),
             sa.Column("assignee", sa.String(120), nullable=True),
             sa.Column("assignee_person_id", postgresql.UUID(as_uuid=True), nullable=True),
             sa.Column("priority", sa.String(8), nullable=False, server_default="med"),

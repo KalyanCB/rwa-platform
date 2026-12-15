@@ -32,6 +32,8 @@ class ActionItem(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
     due_date: Mapped[datetime | None] = mapped_column(Date, nullable=True)
     raised_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)   # order within column
+    # when the item last entered its current status — drives the aging (SLA) colour on the card
+    status_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # denormalized latest update, for the board card
     last_update: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_update_by: Mapped[str | None] = mapped_column(String(120), nullable=True)

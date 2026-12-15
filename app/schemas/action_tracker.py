@@ -73,6 +73,7 @@ class ActionItemOut(BaseModel):
     due_date: date | None
     raised_by: str | None
     display_order: int
+    status_since: datetime | None
     last_update: str | None
     last_update_by: str | None
     last_update_at: datetime | None

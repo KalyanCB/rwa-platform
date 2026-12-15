@@ -28,6 +28,33 @@ const ROLE_COLOR: Record<string, string> = { AFM: '#6c7a89', FM: '#3d8fd1', CRM:
 const PRIO_COLOR: Record<string, string> = { low: '#5c6d82', med: '#d4a017', high: '#e05252' };
 const statusLabel = (k: string) => COLUMNS.find((c) => c.key === k)?.label ?? k;
 
+// Age-in-status (SLA) colour: 1-2d green · 3-4d yellow · 5-7d orange · >7d red
+const AGE_GREEN = '#3dba7a', AGE_YELLOW = '#d4a017', AGE_ORANGE = '#e08a2e', AGE_RED = '#e05252';
+function daysInStatus(it: ActionItemOut): number {
+  const since = it.status_since ?? it.created_at;
+  const ms = Date.now() - new Date(since).getTime();
+  return Math.max(0, Math.floor(ms / 86400000));
+}
+type AgeBand = 'green' | 'yellow' | 'orange' | 'red';
+function ageBand(days: number): AgeBand {
+  if (days <= 2) return 'green';
+  if (days <= 4) return 'yellow';
+  if (days <= 7) return 'orange';
+  return 'red';
+}
+const AGE_BAND_COLOR: Record<AgeBand, string> = { green: AGE_GREEN, yellow: AGE_YELLOW, orange: AGE_ORANGE, red: AGE_RED };
+function ageColor(days: number): string {
+  return AGE_BAND_COLOR[ageBand(days)];
+}
+const AGE_FILTERS: { key: AgeBand | 'all'; label: string }[] = [
+  { key: 'all', label: 'Any age' },
+  { key: 'green', label: '1–2d' },
+  { key: 'yellow', label: '3–4d' },
+  { key: 'orange', label: '5–7d' },
+  { key: 'red', label: '>7d' },
+];
+const UNASSIGNED = '__unassigned__';
+
 export default function ActionBoard() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useAuthStore((s) => s.me);
@@ -44,9 +71,11 @@ export default function ActionBoard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<string>('not_started');
-  const [view, setView] = useState<'board' | 'inbox'>('board');
+  const [view, setView] = useState<'board' | 'inbox' | 'completed'>('board');
   const [detail, setDetail] = useState<ActionItemDetail | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [fAssignee, setFAssignee] = useState<string | null>(null);  // person_id, UNASSIGNED, or null=all
+  const [fAge, setFAge] = useState<AgeBand | 'all'>('all');
 
   const load = useCallback(() => {
     if (!id) return;
@@ -63,12 +92,37 @@ export default function ActionBoard() {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
+  // distinct assignees present on the board, for the assignee filter chips
+  const assigneeOptions = useMemo(() => {
+    const seen = new Map<string, string>();  // key(person_id|name) -> label
+    for (const it of items) {
+      if (it.assignee) seen.set(it.assignee_person_id ?? it.assignee, it.assignee);
+    }
+    return Array.from(seen, ([key, label]) => ({ key, label }));
+  }, [items]);
+
+  const matchesFilters = useCallback((it: ActionItemOut) => {
+    if (fAssignee === UNASSIGNED && it.assignee) return false;
+    if (fAssignee && fAssignee !== UNASSIGNED && (it.assignee_person_id ?? it.assignee) !== fAssignee) return false;
+    if (fAge !== 'all' && ageBand(daysInStatus(it)) !== fAge) return false;
+    return true;
+  }, [fAssignee, fAge]);
+
+  const filtersOn = fAssignee !== null || fAge !== 'all';
+
   const byStatus = useMemo(() => {
     const m: Record<string, ActionItemOut[]> = {};
     for (const c of COLUMNS) m[c.key] = [];
-    for (const it of items) (m[it.status] ?? (m[it.status] = [])).push(it);
+    for (const it of items) { if (matchesFilters(it)) (m[it.status] ?? (m[it.status] = [])).push(it); }
     return m;
-  }, [items]);
+  }, [items, matchesFilters]);
+
+  // Completed, newest-completed first — the column shows the latest 5, the rest live in the table
+  const completedSorted = useMemo(() => {
+    const ts = (it: ActionItemOut) => new Date(it.completed_at ?? it.created_at).getTime();
+    return (byStatus['completed'] ?? []).slice().sort((a, b) => ts(b) - ts(a));
+  }, [byStatus]);
+  const COMPLETED_ON_BOARD = 5;
 
   const move = async (itemId: string, status: string) => {
     if (!id) return;
@@ -85,9 +139,12 @@ export default function ActionBoard() {
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to open'); }
   };
 
-  const card = (it: ActionItemOut) => (
+  const card = (it: ActionItemOut) => {
+    const days = daysInStatus(it);
+    const age = ageColor(days);
+    return (
     <DragItem key={it.id} id={it.id} disabled={!canEdit}>
-      <Pressable onPress={() => openDetail(it.id)} style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}>
+      <Pressable onPress={() => openDetail(it.id)} style={({ pressed }) => [styles.card, { borderLeftColor: age, borderLeftWidth: 4 }, pressed && { opacity: 0.85 }]}>
         <View style={styles.cardTop}>
           <View style={styles.cardChips}>
             <View style={[styles.roleChip, { backgroundColor: ROLE_COLOR[it.owner_role] ?? colors.border }]}>
@@ -95,7 +152,12 @@ export default function ActionBoard() {
             </View>
             {it.assignee ? <Text style={styles.assignee}>→ {it.assignee}</Text> : null}
           </View>
-          <View style={[styles.prioDot, { backgroundColor: PRIO_COLOR[it.priority] ?? colors.border }]} />
+          <View style={styles.cardTopRight}>
+            <View style={[styles.ageBadge, { backgroundColor: age }]}>
+              <Text style={styles.ageBadgeTx}>{days}d</Text>
+            </View>
+            <View style={[styles.prioDot, { backgroundColor: PRIO_COLOR[it.priority] ?? colors.border }]} />
+          </View>
         </View>
         <Text style={styles.cardTitle}>{it.title}</Text>
         {it.last_update ? (
@@ -106,19 +168,28 @@ export default function ActionBoard() {
         {it.due_date ? <Text style={styles.cardDue}>Due {fmtISTDate(it.due_date)}</Text> : null}
       </Pressable>
     </DragItem>
-  );
+    );
+  };
 
   const column = (c: (typeof COLUMNS)[number]) => {
-    const list = byStatus[c.key] ?? [];
+    const isCompleted = c.key === 'completed';
+    const full = isCompleted ? completedSorted : (byStatus[c.key] ?? []);
+    const list = isCompleted ? full.slice(0, COMPLETED_ON_BOARD) : full;
+    const hidden = full.length - list.length;
     return (
       <DropZone onDropId={canEdit ? (itemId) => move(itemId, c.key) : () => {}} style={{ flex: isPhone ? undefined : 1 }}>
         <View style={[styles.col, isPhone && styles.colPhone]}>
           <View style={styles.colHead}>
             <Text style={styles.colTitle}>{c.label}</Text>
-            <View style={styles.countPill}><Text style={styles.countTx}>{list.length}</Text></View>
+            <View style={styles.countPill}><Text style={styles.countTx}>{full.length}</Text></View>
           </View>
-          {list.length === 0 && <Text style={styles.empty}>—</Text>}
+          {full.length === 0 && <Text style={styles.empty}>—</Text>}
           {list.map(card)}
+          {isCompleted && (
+            <Pressable onPress={() => setView('completed')} style={styles.viewAll}>
+              <Text style={styles.viewAllTx}>{hidden > 0 ? `View all ${full.length} completed →` : 'View completed list →'}</Text>
+            </Pressable>
+          )}
         </View>
       </DropZone>
     );
@@ -149,6 +220,36 @@ export default function ActionBoard() {
         </Pressable>
       </View>
 
+      {view !== 'inbox' && (
+        <View style={styles.filterBar}>
+          <View style={styles.filterGroup}>
+            <Text style={styles.filterLabel}>Assignee</Text>
+            <View style={styles.chipRow}>
+              <FilterChip label="All" on={fAssignee === null} onPress={() => setFAssignee(null)} />
+              <FilterChip label="Unassigned" on={fAssignee === UNASSIGNED} onPress={() => setFAssignee(UNASSIGNED)} />
+              {assigneeOptions.map((a) => (
+                <FilterChip key={a.key} label={a.label} on={fAssignee === a.key} onPress={() => setFAssignee(fAssignee === a.key ? null : a.key)} />
+              ))}
+            </View>
+          </View>
+          <View style={styles.filterGroup}>
+            <Text style={styles.filterLabel}>Aging</Text>
+            <View style={styles.chipRow}>
+              {AGE_FILTERS.map((a) => (
+                <FilterChip key={a.key} label={a.label} on={fAge === a.key}
+                  dot={a.key === 'all' ? undefined : AGE_BAND_COLOR[a.key]}
+                  onPress={() => setFAge(fAge === a.key ? 'all' : (a.key as AgeBand))} />
+              ))}
+            </View>
+          </View>
+          {filtersOn && (
+            <Pressable onPress={() => { setFAssignee(null); setFAge('all'); }} style={styles.clearBtn}>
+              <Text style={styles.clearTx}>Clear ✕</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+
       {loading ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : view === 'inbox' ? (
@@ -161,6 +262,33 @@ export default function ActionBoard() {
               {card(it)}
             </View>
           ))}
+        </View>
+      ) : view === 'completed' ? (
+        <View style={styles.tableWrap}>
+          <Pressable onPress={() => setView('board')} style={styles.backLink}><Text style={styles.backLinkTx}>← Back to board</Text></Pressable>
+          <Text style={styles.inboxHint}>All completed items ({completedSorted.length}).</Text>
+          {completedSorted.length === 0 ? (
+            <Card><Text style={styles.empty}>Nothing completed yet.</Text></Card>
+          ) : (
+            <View style={styles.table}>
+              <View style={[styles.tr, styles.trHead]}>
+                <Text style={[styles.th, styles.colItem]}>Item</Text>
+                {!isPhone && <Text style={[styles.th, styles.colOwner]}>Owner</Text>}
+                {!isPhone && <Text style={[styles.th, styles.colWho]}>Assignee</Text>}
+                <Text style={[styles.th, styles.colWho]}>Closed by</Text>
+                <Text style={[styles.th, styles.colWhen]}>Closed on</Text>
+              </View>
+              {completedSorted.map((it) => (
+                <Pressable key={it.id} onPress={() => openDetail(it.id)} style={({ pressed }) => [styles.tr, pressed && { opacity: 0.7 }]}>
+                  <Text style={[styles.td, styles.colItem]} numberOfLines={2}>{it.title}</Text>
+                  {!isPhone && <Text style={[styles.td, styles.colOwner]}>{it.owner_role}{it.assignee ? '' : ''}</Text>}
+                  {!isPhone && <Text style={[styles.td, styles.colWho]} numberOfLines={1}>{it.assignee ?? '—'}</Text>}
+                  <Text style={[styles.td, styles.colWho]} numberOfLines={1}>{it.completed_by ?? '—'}</Text>
+                  <Text style={[styles.td, styles.colWhen]}>{it.completed_at ? fmtISTDate(it.completed_at) : '—'}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
       ) : isPhone ? (
         <>
@@ -188,7 +316,7 @@ export default function ActionBoard() {
         <DetailModal
           societyId={id} item={detail} members={members} canManage={canManage}
           onClose={() => setDetail(null)}
-          onChanged={(d) => { setDetail(d); load(); }}
+          onChanged={() => { setDetail(null); load(); }}  /* update posted → close the popup */
           onDeleted={() => { setDetail(null); load(); }}
         />
       )}
@@ -259,7 +387,8 @@ function DetailModal({ societyId, item, members, canManage, onClose, onChanged, 
         note: note.trim() || null, owner_role: owner, status,
         assignee: assignee?.name ?? undefined, assignee_person_id: assignee?.person_id ?? undefined,
       });
-      setNote(''); setOwner(null); setStatus(null); setAssignee(null); onChanged(d);
+      setNote(''); setOwner(null); setStatus(null); setAssignee(null);
+      onChanged(d);  // parent closes the popup and refreshes the board
     } catch (e) { setErr(e instanceof Error ? e.message : 'Update failed'); }
     finally { setBusy(false); }
   };
@@ -303,7 +432,10 @@ function DetailModal({ societyId, item, members, canManage, onClose, onChanged, 
       <Text style={styles.miniLabel}>{(owner ?? item.owner_role) === 'MC' ? 'Assign to office bearer (optional)' : 'Assign to person (optional)'}</Text>
       <PersonPicker members={members} ownerRole={owner ?? item.owner_role} value={assignee} onPick={(m) => setAssignee(assignee?.person_id === m.person_id ? null : m)} />
       <Text style={styles.miniLabel}>Move to (optional)</Text>
-      <ChipRow options={COLUMNS.map((c) => c.key)} value={status} onPick={(v) => setStatus(status === v ? null : v)} labelMap={Object.fromEntries(COLUMNS.map((c) => [c.key, c.label]))} />
+      <ChipRow options={COLUMNS.map((c) => c.key)} value={status}
+        onPick={(v) => { const next = status === v ? null : v; setStatus(next); if (next === 'awaiting_mc_approval') setOwner('MC'); }}
+        labelMap={Object.fromEntries(COLUMNS.map((c) => [c.key, c.label]))} />
+      {status === 'awaiting_mc_approval' ? <Text style={styles.ruleHint}>Awaiting MC Approval is owned by MC — pick the office bearer above.</Text> : null}
       <ErrorText>{err}</ErrorText>
       <View style={styles.modalActions}>
         {canManage ? <Button title="Delete" variant="ghost" onPress={remove} /> : <View />}
@@ -319,8 +451,13 @@ function Overlay({ title, children, onClose }: { title: string; children: React.
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.sheetHead}>
+            <Text style={[styles.sheetTitle, { flex: 1 }]}>{title}</Text>
+            <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8} accessibilityLabel="Close">
+              <Text style={styles.closeTx}>✕</Text>
+            </Pressable>
+          </View>
           <ScrollView>
-            <Text style={styles.sheetTitle}>{title}</Text>
             {children}
           </ScrollView>
         </Pressable>
@@ -348,6 +485,14 @@ function PersonPicker({ members, ownerRole, value, onPick }: {
         );
       })}
     </ScrollView>
+  );
+}
+function FilterChip({ label, on, onPress, dot }: { label: string; on: boolean; onPress: () => void; dot?: string }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.fChip, on && styles.fChipOn]}>
+      {dot ? <View style={[styles.fDot, { backgroundColor: dot }]} /> : null}
+      <Text style={[styles.fChipTx, on && styles.fChipTxOn]}>{label}</Text>
+    </Pressable>
   );
 }
 function ChipRow({ options, value, onPick, colorMap, labelMap }: {
@@ -384,6 +529,9 @@ const styles = StyleSheet.create({
   empty: { color: colors.textMuted, fontSize: 12, textAlign: 'center', paddingVertical: spacing(1) },
   card: { backgroundColor: colors.panelElevated ?? '#16202c', borderRadius: 8, borderWidth: 1, borderColor: colors.border, padding: spacing(1.25), marginBottom: spacing(1), gap: spacing(0.5) },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  cardTopRight: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.75) },
+  ageBadge: { borderRadius: 999, paddingHorizontal: spacing(0.75), paddingVertical: 1, minWidth: 22, alignItems: 'center' },
+  ageBadgeTx: { color: '#0b1016', fontSize: 10, fontWeight: '800' },
   roleChip: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },
   roleChipTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
   prioDot: { width: 10, height: 10, borderRadius: 5 },
@@ -399,7 +547,10 @@ const styles = StyleSheet.create({
   // modal
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: spacing(2) },
   sheet: { backgroundColor: colors.panel ?? '#0f1722', borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: spacing(2.5), width: '100%', maxWidth: 560, maxHeight: '88%' },
-  sheetTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: '800', marginBottom: spacing(1.5) },
+  sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing(1), marginBottom: spacing(1.5) },
+  sheetTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: '800' },
+  closeBtn: { width: 28, height: 28, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border },
+  closeTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '800', lineHeight: 16 },
   input: { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.textPrimary, paddingHorizontal: spacing(1.25), paddingVertical: spacing(1), fontSize: 14 },
   miniLabel: { color: colors.textMuted, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: spacing(0.5), marginTop: spacing(0.5) },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75) },
@@ -440,4 +591,31 @@ const styles = StyleSheet.create({
   pickName: { color: colors.textPrimary, fontSize: 13, fontWeight: '600', flex: 1 },
   pickNameOn: { color: colors.accentText },
   pickRole: { color: colors.textMuted, fontSize: 11 },
+  ruleHint: { color: colors.warning, fontSize: 11, marginTop: spacing(0.5), fontStyle: 'italic' },
+  // completed "view all" link + table
+  viewAll: { paddingVertical: spacing(1), alignItems: 'center' },
+  viewAllTx: { color: colors.accent, fontSize: 12, fontWeight: '700' },
+  tableWrap: { marginTop: spacing(2), gap: spacing(1) },
+  backLink: { alignSelf: 'flex-start', paddingVertical: spacing(0.5) },
+  backLinkTx: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  table: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden' },
+  tr: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingHorizontal: spacing(1.5), paddingVertical: spacing(1.25), borderBottomWidth: 1, borderBottomColor: colors.border },
+  trHead: { backgroundColor: colors.panelElevated },
+  th: { color: colors.textMuted, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
+  td: { color: colors.textPrimary, fontSize: 13 },
+  colItem: { flex: 3 },
+  colOwner: { flex: 1 },
+  colWho: { flex: 1.5 },
+  colWhen: { flex: 1.3, textAlign: 'right' },
+  // filter bar
+  filterBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: spacing(2), marginTop: spacing(1.5), paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), backgroundColor: colors.panel, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
+  filterGroup: { gap: spacing(0.5) },
+  filterLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
+  fChip: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.5), borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
+  fChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  fChipTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  fChipTxOn: { color: colors.accentText, fontWeight: '800' },
+  fDot: { width: 8, height: 8, borderRadius: 4 },
+  clearBtn: { alignSelf: 'center', paddingHorizontal: spacing(1), paddingVertical: spacing(0.5) },
+  clearTx: { color: colors.negative, fontSize: 12, fontWeight: '700' },
 });
