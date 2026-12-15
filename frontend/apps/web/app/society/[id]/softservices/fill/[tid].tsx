@@ -26,7 +26,8 @@ function pickFiles(): Promise<File[]> {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    (input as any).capture = 'environment';
+    // No `capture` attr: mobile then offers both the camera AND the gallery/files
+    // ("Take Photo" / "Photo Library" / "Choose File"), instead of forcing the camera.
     input.multiple = true;
     input.onchange = () => resolve(Array.from(input.files ?? []));
     input.click();
