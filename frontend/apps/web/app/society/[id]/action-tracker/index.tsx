@@ -76,6 +76,7 @@ export default function ActionBoard() {
   const [showCreate, setShowCreate] = useState(false);
   const [fAssignee, setFAssignee] = useState<string | null>(null);  // person_id, UNASSIGNED, or null=all
   const [fAge, setFAge] = useState<AgeBand | 'all'>('all');
+  const [fCategory, setFCategory] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -101,14 +102,21 @@ export default function ActionBoard() {
     return Array.from(seen, ([key, label]) => ({ key, label }));
   }, [items]);
 
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of items) { if (it.category) set.add(it.category); }
+    return Array.from(set).sort();
+  }, [items]);
+
   const matchesFilters = useCallback((it: ActionItemOut) => {
     if (fAssignee === UNASSIGNED && it.assignee) return false;
     if (fAssignee && fAssignee !== UNASSIGNED && (it.assignee_person_id ?? it.assignee) !== fAssignee) return false;
     if (fAge !== 'all' && ageBand(daysInStatus(it)) !== fAge) return false;
+    if (fCategory && it.category !== fCategory) return false;
     return true;
-  }, [fAssignee, fAge]);
+  }, [fAssignee, fAge, fCategory]);
 
-  const filtersOn = fAssignee !== null || fAge !== 'all';
+  const filtersOn = fAssignee !== null || fAge !== 'all' || fCategory !== null;
 
   const byStatus = useMemo(() => {
     const m: Record<string, ActionItemOut[]> = {};
@@ -159,6 +167,7 @@ export default function ActionBoard() {
             <View style={[styles.prioDot, { backgroundColor: PRIO_COLOR[it.priority] ?? colors.border }]} />
           </View>
         </View>
+        {it.category ? <Text style={styles.catTag} numberOfLines={1}>{it.category}</Text> : null}
         <Text style={styles.cardTitle}>{it.title}</Text>
         {it.last_update ? (
           <Text style={styles.cardUpdate} numberOfLines={2}>
@@ -242,8 +251,19 @@ export default function ActionBoard() {
               ))}
             </View>
           </View>
+          {categoryOptions.length > 0 && (
+            <View style={styles.filterGroup}>
+              <Text style={styles.filterLabel}>Category</Text>
+              <View style={styles.chipRow}>
+                <FilterChip label="All" on={fCategory === null} onPress={() => setFCategory(null)} />
+                {categoryOptions.map((c) => (
+                  <FilterChip key={c} label={c} on={fCategory === c} onPress={() => setFCategory(fCategory === c ? null : c)} />
+                ))}
+              </View>
+            </View>
+          )}
           {filtersOn && (
-            <Pressable onPress={() => { setFAssignee(null); setFAge('all'); }} style={styles.clearBtn}>
+            <Pressable onPress={() => { setFAssignee(null); setFAge('all'); setFCategory(null); }} style={styles.clearBtn}>
               <Text style={styles.clearTx}>Clear ✕</Text>
             </Pressable>
           )}
@@ -330,6 +350,7 @@ function CreateModal({ societyId, members, onClose, onCreated }: { societyId: st
   const [desc, setDesc] = useState('');
   const [owner, setOwner] = useState<string>('FM');
   const [assignee, setAssignee] = useState<MemberOut | null>(null);
+  const [category, setCategory] = useState('');
   const [priority, setPriority] = useState<string>('med');
   const [due, setDue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -342,6 +363,7 @@ function CreateModal({ societyId, members, onClose, onCreated }: { societyId: st
       await api.admin.createActionItem(societyId, {
         title: title.trim(), description: desc.trim() || null, owner_role: owner,
         assignee: assignee?.name ?? null, assignee_person_id: assignee?.person_id ?? null,
+        category: category.trim() || null,
         priority, due_date: due.trim() || null,
       });
       onCreated();
@@ -356,6 +378,7 @@ function CreateModal({ societyId, members, onClose, onCreated }: { societyId: st
       <Labeled label={owner === 'MC' ? 'Assign to office bearer' : 'Assign to (optional)'}>
         <PersonPicker members={members} ownerRole={owner} value={assignee} onPick={setAssignee} />
       </Labeled>
+      <Labeled label="Category / area"><TextInput value={category} onChangeText={setCategory} placeholder="e.g. Electrical, Fire, Swimming Pool" placeholderTextColor={colors.textMuted} style={styles.input} /></Labeled>
       <Labeled label="Priority"><ChipRow options={PRIORITIES} value={priority} onPick={setPriority} colorMap={PRIO_COLOR} /></Labeled>
       <Labeled label="Due date (YYYY-MM-DD)"><TextInput value={due} onChangeText={setDue} placeholder="optional" placeholderTextColor={colors.textMuted} style={styles.input} /></Labeled>
       <ErrorText>{err}</ErrorText>
@@ -404,6 +427,7 @@ function DetailModal({ societyId, item, members, canManage, onClose, onChanged, 
       <View style={styles.detailMeta}>
         <View style={[styles.roleChip, { backgroundColor: ROLE_COLOR[item.owner_role] ?? colors.border }]}><Text style={styles.roleChipTx}>{item.owner_role}</Text></View>
         <Text style={styles.metaTx}>{statusLabel(item.status)}</Text>
+        {item.category ? <Text style={styles.metaTx}>· {item.category}</Text> : null}
         {item.assignee ? <Text style={styles.metaTx}>· {item.assignee}</Text> : null}
         <Text style={styles.metaTx}>· {item.priority}</Text>
         {item.due_date ? <Text style={styles.metaTx}>· due {fmtISTDate(item.due_date)}</Text> : null}
@@ -535,6 +559,7 @@ const styles = StyleSheet.create({
   roleChip: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },
   roleChipTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
   prioDot: { width: 10, height: 10, borderRadius: 5 },
+  catTag: { color: colors.textMuted, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
   cardTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   cardUpdate: { color: colors.textSecondary, fontSize: 12, fontStyle: 'italic' },
   cardDue: { color: colors.textMuted, fontSize: 11 },

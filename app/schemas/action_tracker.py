@@ -14,6 +14,7 @@ class ActionItemCreate(BaseModel):
     owner_role: str = "FM"
     assignee: str | None = None
     assignee_person_id: UUID | None = None
+    category: str | None = None
     priority: str = "med"
     due_date: date | None = None
     status: str = "not_started"
@@ -24,6 +25,7 @@ class ActionItemUpdate(BaseModel):
     description: str | None = None
     priority: str | None = None
     due_date: date | None = None
+    category: str | None = None
     assignee: str | None = None
     assignee_person_id: UUID | None = None
 
@@ -73,6 +75,7 @@ class ActionItemOut(BaseModel):
     due_date: date | None
     raised_by: str | None
     display_order: int
+    category: str | None
     status_since: datetime | None
     last_update: str | None
     last_update_by: str | None

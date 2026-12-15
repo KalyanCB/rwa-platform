@@ -74,7 +74,8 @@ def _item_out(it: ActionItem) -> ActionItemOut:
         id=it.id, title=it.title, description=it.description, status=it.status,
         owner_role=it.owner_role, assignee=it.assignee, assignee_person_id=it.assignee_person_id,
         priority=it.priority, due_date=it.due_date, raised_by=it.raised_by,
-        display_order=it.display_order, status_since=it.status_since,
+        display_order=it.display_order, category=(it.attrs or {}).get("category"),
+        status_since=it.status_since,
         last_update=it.last_update, last_update_by=it.last_update_by,
         last_update_at=it.last_update_at, completed_at=it.completed_at, completed_by=it.completed_by,
         created_at=it.created_at,
@@ -197,6 +198,7 @@ def create_item(society_id: UUID, payload: ActionItemCreate,
             assignee_person_id=payload.assignee_person_id, priority=payload.priority,
             due_date=payload.due_date, raised_by=actor,
             status_since=datetime.now(timezone.utc),
+            attrs={"category": payload.category} if payload.category else {},
         )
         _enforce_mc_lane(it)  # awaiting-MC items must be owned by MC
         db.add(it)
@@ -212,7 +214,16 @@ def create_item(society_id: UUID, payload: ActionItemCreate,
 def edit_item(society_id: UUID, item_id: UUID, payload: ActionItemUpdate) -> ActionItemDetail:
     with tenant_session(society_id) as db:
         it = _get(db, item_id)
-        for k, v in payload.model_dump(exclude_unset=True).items():
+        data = payload.model_dump(exclude_unset=True)
+        if "category" in data:
+            cat = data.pop("category")
+            attrs = dict(it.attrs or {})
+            if cat:
+                attrs["category"] = cat
+            else:
+                attrs.pop("category", None)
+            it.attrs = attrs
+        for k, v in data.items():
             setattr(it, k, v)
         db.flush()
         return _detail(db, it)

@@ -938,6 +938,7 @@ export interface ActionItemOut {
   due_date: string | null;
   raised_by: string | null;
   display_order: number;
+  category: string | null;       // work area (Electrical, Fire, Swimming Pool…)
   status_since: string | null;   // when it entered its current status (drives aging colour)
   last_update: string | null;
   last_update_by: string | null;
@@ -955,6 +956,7 @@ export interface ActionItemCreate {
   owner_role?: string;
   assignee?: string | null;
   assignee_person_id?: string | null;
+  category?: string | null;
   priority?: string;
   due_date?: string | null;
   status?: string;
