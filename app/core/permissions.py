@@ -19,5 +19,5 @@ DEFAULT_MANAGEMENT: list[str] = [f"{code}:view" for code, _, _ in RESOURCES if c
 DEFAULT_STAFF: list[str] = ["assets:view", "readings:view", "readings:submit"]
 
 COMMITTEE_ROLES = ["President", "Vice President", "Secretary", "Joint Secretary", "Treasurer", "Joint Treasurer", "MC Member"]
-MANAGEMENT_ROLES = ["CRM", "FM", "AFM", "Clubhouse Executive", "HelpDesk Executive", "Accountant", "Project Supervisor"]
+MANAGEMENT_ROLES = ["CRM", "FM", "AFM", "Security Officer", "Clubhouse Executive", "HelpDesk Executive", "Accountant", "Project Supervisor"]
 STAFF_ROLES = ["Housekeeping", "Security", "Garden", "MEP"]

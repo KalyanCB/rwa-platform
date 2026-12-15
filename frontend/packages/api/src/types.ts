@@ -502,6 +502,46 @@ export interface ReadingEntry {
 }
 export interface ReadingLogSubmit { taken_at: string; reader?: string | null; status?: string; notes?: string | null; entries: ReadingEntry[]; }
 
+export interface ExecDashboard {
+  as_of: string;
+  health: 'green' | 'amber' | 'red';
+  health_reasons: string[];
+  attention: { awaiting_mc: number; overdue_actions: number; water_provisional: boolean; round_missing: boolean };
+  water: {
+    today_consumption_kl: number | null;
+    today_provisional: boolean;
+    round_missing: boolean;
+    main_stock_kl: number;
+    main_capacity_kl: number;
+    main_pct: number | null;
+    fire_stock_kl: number;
+    fire_capacity_kl: number;
+    days_of_cover: number | null;
+    avg_daily_kl: number | null;
+    received_total: number;
+    received_tanker: number;
+    received_manjeera: number;
+    received_borewell: number;
+    tanker_count: number;
+    quality: { tds_min: number; tds_max: number; ph_min: number; ph_max: number } | null;
+    trend: { day: string; consumption_kl: number }[];
+    stock_by_service: {
+      service: string; current_kl: number; capacity_kl: number;
+      tanks: { name: string; current_kl: number; capacity_kl: number; pct: number | null }[];
+    }[];
+  };
+  actions: {
+    not_started: number;
+    in_progress: number;
+    awaiting_mc: number;
+    completed_total: number;
+    open_total: number;
+    overdue: number;
+    age_bands: { green: number; yellow: number; orange: number; red: number };
+    awaiting_mc_items: { id: string; title: string; owner_role: string; days: number }[];
+    recent_completed: { id: string; title: string; completed_at: string | null; completed_by: string | null }[];
+  };
+}
 export interface InletCorrect {
   value?: number | null;
   taken_at?: string | null;

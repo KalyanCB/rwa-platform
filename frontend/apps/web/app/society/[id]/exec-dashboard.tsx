@@ -1,0 +1,290 @@
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import {
+  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
+} from 'react-native';
+
+import type { ExecDashboard, SocietyResponse } from '@rwa/api';
+
+import { api } from '../../../src/api';
+import { Card, ErrorText } from '../../../src/components';
+import { useAuthStore } from '../../../src/store';
+import { colors, radius, spacing } from '../../../src/theme';
+
+const HEALTH = {
+  green: { c: colors.positive, label: 'Estate healthy' },
+  amber: { c: colors.warning, label: 'Needs attention' },
+  red: { c: colors.negative, label: 'Action required' },
+} as const;
+const BAND = { green: '#3dba7a', yellow: '#d4a017', orange: '#e08a2e', red: '#e05252' };
+const SRC = { tanker: colors.warning, manjeera: colors.accent, borewell: colors.positive };
+const kl = (v: number | null | undefined, d = 0) => (v == null ? '—' : `${Number(v).toLocaleString(undefined, { maximumFractionDigits: d })}`);
+
+export default function ExecDashboardScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const me = useAuthStore((s) => s.me);
+  const { width } = useWindowDimensions();
+  const isPhone = width < 760;
+
+  const [society, setSociety] = useState<SocietyResponse | null>(null);
+  const [d, setD] = useState<ExecDashboard | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (!id) return;
+    setLoading(true);
+    Promise.all([api.admin.getSociety(id), api.admin.execDashboard(id)])
+      .then(([s, dash]) => { setSociety(s); setD(dash); })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .finally(() => setLoading(false));
+  }, [id]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const who = me?.role || me?.tier || '';
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.head}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.greet}>{greet}{who ? `, ${who}` : ''}</Text>
+          <Text style={styles.sub}>{society?.name ?? '…'} · executive view</Text>
+        </View>
+        <Pressable onPress={() => id && router.push(`/society/${id}`)} style={styles.consoleBtn}>
+          <Text style={styles.consoleTx}>Console</Text>
+        </Pressable>
+      </View>
+
+      <ErrorText>{error}</ErrorText>
+      {loading || !d ? (
+        <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(5) }} />
+      ) : (
+        <>
+          <HealthBand d={d} />
+          {isPhone ? (
+            <>
+              <Collapsible title="Water" icon="💧" summary={<WaterSummary d={d} />}>
+                <WaterFull d={d} id={id!} router={router} />
+              </Collapsible>
+              <Collapsible title="Action tracker" icon="✔" summary={<ActionsSummary d={d} />}>
+                <ActionsFull d={d} id={id!} router={router} />
+              </Collapsible>
+            </>
+          ) : (
+            <View style={styles.grid}>
+              <Card style={styles.col}><SectionHead title="Water" />
+                <WaterSummary d={d} /><View style={styles.sep} /><WaterFull d={d} id={id!} router={router} />
+              </Card>
+              <Card style={styles.col}><SectionHead title="Action tracker" />
+                <ActionsSummary d={d} /><View style={styles.sep} /><ActionsFull d={d} id={id!} router={router} />
+              </Card>
+            </View>
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+function HealthBand({ d }: { d: ExecDashboard }) {
+  const h = HEALTH[d.health];
+  return (
+    <View style={[styles.healthBand, { borderColor: h.c }]}>
+      <View style={styles.healthHead}>
+        <View style={[styles.dot, { backgroundColor: h.c }]} />
+        <Text style={[styles.healthLabel, { color: h.c }]}>{h.label}</Text>
+      </View>
+      <View style={styles.reasons}>
+        {(d.health_reasons ?? []).map((r, i) => <Text key={i} style={styles.reason}>· {r}</Text>)}
+      </View>
+    </View>
+  );
+}
+
+function SectionHead({ title }: { title: string }) {
+  return <Text style={styles.secHead}>{title}</Text>;
+}
+
+function Collapsible({ title, icon, summary, children }: {
+  title: string; icon: string; summary: React.ReactNode; children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card style={styles.collapse}>
+      <Pressable onPress={() => setOpen((o) => !o)} style={styles.collapseHead}>
+        <Text style={styles.collapseTitle}>{icon}  {title}</Text>
+        <Text style={styles.chevron}>{open ? '▴ Less' : '▾ Expand'}</Text>
+      </Pressable>
+      {summary}
+      {open && <><View style={styles.sep} />{children}</>}
+    </Card>
+  );
+}
+
+function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statVal}>{value}{unit ? <Text style={styles.statUnit}> {unit}</Text> : null}</Text>
+    </View>
+  );
+}
+
+function WaterSummary({ d }: { d: ExecDashboard }) {
+  const w = d.water;
+  return (
+    <View style={styles.statRow}>
+      <Stat label="Today used" value={kl(w.today_consumption_kl)} unit="KL" />
+      <Stat label={`Main stock${w.main_pct != null ? ` (${w.main_pct}%)` : ''}`} value={kl(w.main_stock_kl)} unit="KL" />
+      <Stat label="Days cover" value={w.days_of_cover == null ? '—' : String(w.days_of_cover)} unit="d" />
+    </View>
+  );
+}
+
+function WaterFull({ d, id, router }: { d: ExecDashboard; id: string; router: ReturnType<typeof useRouter> }) {
+  const w = d.water;
+  const trend = w.trend ?? []; const maxT = Math.max(1, ...trend.map((t) => t.consumption_kl));
+  return (
+    <View>
+      <Text style={styles.line}>Received today: <Text style={styles.strong}>{kl(w.received_total)} KL</Text> · tanker {kl(w.received_tanker)} · manjeera {kl(w.received_manjeera)} · borewell {kl(w.received_borewell)}</Text>
+      {w.tanker_count > 0 && (
+        <Text style={styles.line}>{w.tanker_count} tanker{w.tanker_count === 1 ? '' : 's'}{w.quality ? ` · TDS ${kl(w.quality.tds_min)}–${kl(w.quality.tds_max)} · pH ${w.quality.ph_min}–${w.quality.ph_max}` : ''}</Text>
+      )}
+      {w.today_provisional && <Text style={styles.warn}>⚠ {w.round_missing ? "Today's 6:30 round not logged" : 'Reading still provisional'}</Text>}
+
+      <Text style={styles.miniHead}>Last {trend.length} days (KL/day)</Text>
+      <View style={styles.trend}>
+        {trend.map((t, i) => (
+          <View key={i} style={styles.trendCol}>
+            <View style={[styles.trendBar, { height: Math.max(4, (t.consumption_kl / maxT) * 46), backgroundColor: i === trend.length - 1 ? colors.accent : '#85B7EB' }]} />
+            <Text style={styles.trendLbl}>{t.day.slice(8)}</Text>
+          </View>
+        ))}
+      </View>
+
+      <Text style={styles.miniHead}>Stock by service</Text>
+      {(w.stock_by_service ?? []).map((s) => {
+        const pct = s.capacity_kl ? Math.min(100, Math.round((s.current_kl / s.capacity_kl) * 100)) : 0;
+        return (
+          <View key={s.service} style={styles.svcRow}>
+            <Text style={styles.svcName}>{s.service}</Text>
+            <View style={styles.svcBarWrap}><View style={[styles.svcBar, { width: `${pct}%` }]} /></View>
+            <Text style={styles.svcVal}>{kl(s.current_kl)}/{kl(s.capacity_kl)}</Text>
+          </View>
+        );
+      })}
+      <Pressable onPress={() => router.push(`/society/${id}/water/dashboard`)}><Text style={styles.openLink}>Open Water dashboard →</Text></Pressable>
+    </View>
+  );
+}
+
+function ActionsSummary({ d }: { d: ExecDashboard }) {
+  const a = d.actions;
+  return (
+    <View style={styles.statRow}>
+      <Stat label="Open" value={String(a.open_total)} />
+      <Stat label="Awaiting MC" value={String(a.awaiting_mc)} />
+      <Stat label="Completed" value={String(a.completed_total)} />
+    </View>
+  );
+}
+
+function ActionsFull({ d, id, router }: { d: ExecDashboard; id: string; router: ReturnType<typeof useRouter> }) {
+  const a = d.actions;
+  const bandsTotal = Math.max(1, a.age_bands.green + a.age_bands.yellow + a.age_bands.orange + a.age_bands.red);
+  return (
+    <View>
+      <View style={styles.countsRow}>
+        <CountPill n={a.not_started} label="Not started" />
+        <CountPill n={a.in_progress} label="In progress" />
+        <CountPill n={a.awaiting_mc} label="Awaiting MC" warn />
+        <CountPill n={a.completed_total} label="Completed" />
+      </View>
+
+      <Text style={styles.miniHead}>Open items by age</Text>
+      <View style={styles.ageBar}>
+        {(['green', 'yellow', 'orange', 'red'] as const).map((k) => a.age_bands[k] > 0 && (
+          <View key={k} style={{ width: `${(a.age_bands[k] / bandsTotal) * 100}%`, backgroundColor: BAND[k] }} />
+        ))}
+      </View>
+      <Text style={styles.ageLegend}>≤2d {a.age_bands.green} · 3–4d {a.age_bands.yellow} · 5–7d {a.age_bands.orange} · &gt;7d {a.age_bands.red}</Text>
+
+      <Text style={styles.miniHead}>Awaiting MC approval</Text>
+      {(a.awaiting_mc_items ?? []).length === 0 ? <Text style={styles.muted}>None</Text> :
+        (a.awaiting_mc_items ?? []).map((it) => (
+          <Text key={it.id} style={styles.listItem} numberOfLines={1}>· {it.title} <Text style={styles.age}>{it.days}d</Text></Text>
+        ))}
+
+      <Text style={styles.miniHead}>Recently completed</Text>
+      {(a.recent_completed ?? []).length === 0 ? <Text style={styles.muted}>None</Text> :
+        (a.recent_completed ?? []).map((it) => (
+          <Text key={it.id} style={styles.listItem} numberOfLines={1}>✓ {it.title}</Text>
+        ))}
+      <Pressable onPress={() => router.push(`/society/${id}/action-tracker`)}><Text style={styles.openLink}>Open Action Board →</Text></Pressable>
+    </View>
+  );
+}
+
+function CountPill({ n, label, warn }: { n: number; label: string; warn?: boolean }) {
+  return (
+    <View style={[styles.pill, warn && n > 0 && styles.pillWarn]}>
+      <Text style={[styles.pillN, warn && n > 0 && { color: colors.warning }]}>{n}</Text>
+      <Text style={styles.pillL}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: spacing(3), maxWidth: 1040, width: '100%', alignSelf: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing(2) },
+  greet: { color: colors.textPrimary, fontSize: 22, fontWeight: '700' },
+  sub: { color: colors.textSecondary, fontSize: 13, marginTop: 2, textTransform: 'capitalize' },
+  consoleBtn: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.75) },
+  consoleTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  healthBand: { borderWidth: 1, borderRadius: 12, padding: spacing(1.75), marginBottom: spacing(2) },
+  healthHead: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  healthLabel: { fontSize: 15, fontWeight: '800' },
+  reasons: { marginTop: spacing(0.75), gap: 2 },
+  reason: { color: colors.textSecondary, fontSize: 13 },
+  grid: { flexDirection: 'row', gap: spacing(2) },
+  col: { flex: 1, padding: spacing(2) },
+  secHead: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: spacing(1) },
+  sep: { height: 1, backgroundColor: colors.border, marginVertical: spacing(1.5) },
+  collapse: { padding: spacing(2), marginBottom: spacing(1.5) },
+  collapseHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing(1.25) },
+  collapseTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '800' },
+  chevron: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  statRow: { flexDirection: 'row', gap: spacing(1) },
+  stat: { flex: 1, backgroundColor: colors.panelElevated, borderRadius: radius.sm, padding: spacing(1.25) },
+  statLabel: { color: colors.textSecondary, fontSize: 11 },
+  statVal: { color: colors.textPrimary, fontSize: 20, fontWeight: '700', marginTop: 2 },
+  statUnit: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+  line: { color: colors.textSecondary, fontSize: 13, marginBottom: spacing(0.5) },
+  strong: { color: colors.textPrimary, fontWeight: '700' },
+  warn: { color: colors.warning, fontSize: 12, marginTop: spacing(0.5) },
+  miniHead: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: spacing(1.5), marginBottom: spacing(0.75) },
+  trend: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing(0.75), height: 60 },
+  trendCol: { flex: 1, alignItems: 'center' },
+  trendBar: { width: '70%', borderRadius: 3 },
+  trendLbl: { color: colors.textMuted, fontSize: 9, marginTop: 2 },
+  svcRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginBottom: spacing(0.75) },
+  svcName: { color: colors.textSecondary, fontSize: 12, width: 78, textTransform: 'capitalize' },
+  svcBarWrap: { flex: 1, height: 8, backgroundColor: colors.panelElevated, borderRadius: 4, overflow: 'hidden' },
+  svcBar: { height: 8, backgroundColor: colors.accent, borderRadius: 4 },
+  svcVal: { color: colors.textSecondary, fontSize: 11, width: 86, textAlign: 'right' },
+  openLink: { color: colors.accent, fontSize: 13, fontWeight: '700', marginTop: spacing(1.5) },
+  countsRow: { flexDirection: 'row', gap: spacing(0.75) },
+  pill: { flex: 1, backgroundColor: colors.panelElevated, borderRadius: radius.sm, padding: spacing(1), alignItems: 'center' },
+  pillWarn: { backgroundColor: 'rgba(212,160,23,0.15)' },
+  pillN: { color: colors.textPrimary, fontSize: 18, fontWeight: '700' },
+  pillL: { color: colors.textSecondary, fontSize: 10, marginTop: 2, textAlign: 'center' },
+  ageBar: { flexDirection: 'row', height: 16, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.panelElevated },
+  ageLegend: { color: colors.textSecondary, fontSize: 11, marginTop: spacing(0.5) },
+  listItem: { color: colors.textPrimary, fontSize: 13, marginBottom: 3 },
+  age: { color: colors.textMuted, fontSize: 11 },
+  muted: { color: colors.textMuted, fontSize: 13 },
+});

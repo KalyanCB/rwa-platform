@@ -88,7 +88,7 @@ def require_water_view(request: Request, principal: Principal = Depends(get_prin
 
 # Facility hierarchy for the close/finalize action: Admin » MC (committee) » AFM » MEP.
 # "AFM and above" = AFM, FM, committee, platform_admin (not MEP / other staff).
-CLOSE_DAY_ROLES = {"AFM", "FM"}
+CLOSE_DAY_ROLES = {"AFM", "Security Officer", "FM"}
 
 
 def require_close_day(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -101,8 +101,19 @@ def require_close_day(request: Request, principal: Principal = Depends(get_princ
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM and above required")
 
 
+# Executive dashboard (default home for the leadership + operations chain).
+def require_exec_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """View the executive dashboard — App Admin, Committee (MC), or management (FM/CRM/AFM)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier in ("committee", "management"):
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="executive dashboard access required")
+
+
 # Correcting a captured inlet / tanker reading (append-only supersede): FM, AFM, CRM, MC.
-INLET_CORRECT_ROLES = {"AFM", "FM", "CRM", "MC"}
+INLET_CORRECT_ROLES = {"AFM", "Security Officer", "FM", "CRM", "MC"}
 
 
 def require_inlet_correct(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -117,8 +128,8 @@ def require_inlet_correct(request: Request, principal: Principal = Depends(get_p
 
 # Soft Services (housekeeping) hierarchy: HK Supervisor » AFM » FM (» Committee » App Admin).
 # HK Supervisor runs a checklist round; AFM and above verify it and manage templates.
-SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "FM"}
-SOFTSERVICE_VERIFY_ROLES = {"AFM", "FM"}
+SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "Security Officer", "FM"}
+SOFTSERVICE_VERIFY_ROLES = {"AFM", "Security Officer", "FM"}
 
 
 def require_softservice_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -155,7 +166,7 @@ def require_softservice_verify(request: Request, principal: Principal = Depends(
 # Flat model: any of these roles (plus committee/admin) can view, create, move across any
 # column (anyone can close), reassign and comment. Deleting an item (drops its timeline) is
 # restricted to CRM and above.
-ACTION_ROLES = {"AFM", "FM", "CRM", "MC"}
+ACTION_ROLES = {"AFM", "Security Officer", "FM", "CRM", "MC"}
 ACTION_MANAGE_ROLES = {"CRM", "MC"}
 
 

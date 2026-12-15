@@ -16,7 +16,7 @@ export default function SoftServicesHome() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
-  const canVerify = privileged || ['AFM', 'FM'].includes(me?.role ?? '');
+  const canVerify = privileged || ['AFM', 'Security Officer', 'FM'].includes(me?.role ?? '');
   const canFill = canVerify || me?.role === 'HK Supervisor';
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);

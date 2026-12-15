@@ -57,6 +57,7 @@ import type {
   ReadingCreate,
   InletTodayOut,
   InletCorrect,
+  ExecDashboard,
   PublicSociety,
   UploadResult,
   ClusterCreate,
@@ -205,6 +206,7 @@ export interface RwaApi {
     waterMorningClose: (societyId: string, body: MorningClosePayload) => Promise<MorningCloseOut>;
     // water inlets (metered: manjeera | borewell | tanker)
     inletsToday: (societyId: string, date?: string) => Promise<InletTodayOut>;
+    execDashboard: (societyId: string) => Promise<ExecDashboard>;
     inletHistory: (societyId: string, params?: { from?: string; to?: string; source?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
     correctInlet: (societyId: string, readingId: string, body: InletCorrect) => Promise<ReadingOut>;
     addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
@@ -392,6 +394,7 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       createReading: (societyId, body) => client.post<ReadingOut>(`${s(societyId)}/readings`, body),
       inletsToday: (societyId, date) =>
         client.get<InletTodayOut>(`${s(societyId)}/reading-inlets/today${date ? `?date=${date}` : ''}`),
+      execDashboard: (societyId) => client.get<ExecDashboard>(`${s(societyId)}/exec-dashboard`),
       inletHistory: (societyId, params) => {
         const q = new URLSearchParams();
         if (params?.from) q.set('from', params.from);

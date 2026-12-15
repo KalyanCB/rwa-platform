@@ -44,7 +44,7 @@ export default function MorningCloseScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const canClose = me?.kind === 'platform_admin' || me?.tier === 'committee'
-    || me?.role === 'AFM' || me?.role === 'FM';
+    || me?.role === 'AFM' || me?.role === 'Security Officer' || me?.role === 'FM';
 
   useEffect(() => {
     if (!id) return;

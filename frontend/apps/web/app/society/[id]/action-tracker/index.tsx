@@ -77,6 +77,7 @@ export default function ActionBoard() {
   const [fAssignee, setFAssignee] = useState<string | null>(null);  // person_id, UNASSIGNED, or null=all
   const [fAge, setFAge] = useState<AgeBand | 'all'>('all');
   const [fCategory, setFCategory] = useState<string | null>(null);
+  const [openFilter, setOpenFilter] = useState<string | null>(null);  // which facet dropdown is open
 
   const load = useCallback(() => {
     if (!id) return;
@@ -231,39 +232,40 @@ export default function ActionBoard() {
 
       {view !== 'inbox' && (
         <View style={styles.filterBar}>
-          <View style={styles.filterGroup}>
-            <Text style={styles.filterLabel}>Assignee</Text>
-            <View style={styles.chipRow}>
-              <FilterChip label="All" on={fAssignee === null} onPress={() => setFAssignee(null)} />
-              <FilterChip label="Unassigned" on={fAssignee === UNASSIGNED} onPress={() => setFAssignee(UNASSIGNED)} />
-              {assigneeOptions.map((a) => (
-                <FilterChip key={a.key} label={a.label} on={fAssignee === a.key} onPress={() => setFAssignee(fAssignee === a.key ? null : a.key)} />
-              ))}
-            </View>
-          </View>
-          <View style={styles.filterGroup}>
-            <Text style={styles.filterLabel}>Aging</Text>
-            <View style={styles.chipRow}>
-              {AGE_FILTERS.map((a) => (
-                <FilterChip key={a.key} label={a.label} on={fAge === a.key}
-                  dot={a.key === 'all' ? undefined : AGE_BAND_COLOR[a.key]}
-                  onPress={() => setFAge(fAge === a.key ? 'all' : (a.key as AgeBand))} />
-              ))}
-            </View>
-          </View>
+          <FilterDropdown
+            label="Assignee"
+            selectedLabel={fAssignee === null ? null : fAssignee === UNASSIGNED ? 'Unassigned'
+              : (assigneeOptions.find((a) => a.key === fAssignee)?.label ?? 'Selected')}
+            open={openFilter === 'assignee'}
+            onToggle={() => setOpenFilter(openFilter === 'assignee' ? null : 'assignee')}
+            options={[{ key: null, label: 'All' }, { key: UNASSIGNED, label: 'Unassigned' },
+              ...assigneeOptions.map((a) => ({ key: a.key as string | null, label: a.label }))]}
+            selectedKey={fAssignee}
+            onSelect={(k) => { setFAssignee(k); setOpenFilter(null); }}
+          />
+          <FilterDropdown
+            label="Aging"
+            selectedLabel={fAge === 'all' ? null : (AGE_FILTERS.find((a) => a.key === fAge)?.label ?? null)}
+            open={openFilter === 'aging'}
+            onToggle={() => setOpenFilter(openFilter === 'aging' ? null : 'aging')}
+            options={AGE_FILTERS.map((a) => ({ key: a.key === 'all' ? null : a.key, label: a.label,
+              dot: a.key === 'all' ? undefined : AGE_BAND_COLOR[a.key as AgeBand] }))}
+            selectedKey={fAge === 'all' ? null : fAge}
+            onSelect={(k) => { setFAge((k as AgeBand) ?? 'all'); setOpenFilter(null); }}
+          />
           {categoryOptions.length > 0 && (
-            <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>Category</Text>
-              <View style={styles.chipRow}>
-                <FilterChip label="All" on={fCategory === null} onPress={() => setFCategory(null)} />
-                {categoryOptions.map((c) => (
-                  <FilterChip key={c} label={c} on={fCategory === c} onPress={() => setFCategory(fCategory === c ? null : c)} />
-                ))}
-              </View>
-            </View>
+            <FilterDropdown
+              label="Category"
+              selectedLabel={fCategory}
+              open={openFilter === 'category'}
+              onToggle={() => setOpenFilter(openFilter === 'category' ? null : 'category')}
+              options={[{ key: null, label: 'All' }, ...categoryOptions.map((c) => ({ key: c as string | null, label: c }))]}
+              selectedKey={fCategory}
+              onSelect={(k) => { setFCategory(k); setOpenFilter(null); }}
+            />
           )}
           {filtersOn && (
-            <Pressable onPress={() => { setFAssignee(null); setFAge('all'); setFCategory(null); }} style={styles.clearBtn}>
+            <Pressable onPress={() => { setFAssignee(null); setFAge('all'); setFCategory(null); setOpenFilter(null); }} style={styles.clearBtn}>
               <Text style={styles.clearTx}>Clear ✕</Text>
             </Pressable>
           )}
@@ -511,12 +513,38 @@ function PersonPicker({ members, ownerRole, value, onPick }: {
     </ScrollView>
   );
 }
-function FilterChip({ label, on, onPress, dot }: { label: string; on: boolean; onPress: () => void; dot?: string }) {
+type DropOpt = { key: string | null; label: string; dot?: string };
+function FilterDropdown({ label, selectedLabel, open, onToggle, options, selectedKey, onSelect }: {
+  label: string; selectedLabel: string | null; open: boolean; onToggle: () => void;
+  options: DropOpt[]; selectedKey: string | null; onSelect: (k: string | null) => void;
+}) {
+  const active = selectedLabel != null;
   return (
-    <Pressable onPress={onPress} style={[styles.fChip, on && styles.fChipOn]}>
-      {dot ? <View style={[styles.fDot, { backgroundColor: dot }]} /> : null}
-      <Text style={[styles.fChipTx, on && styles.fChipTxOn]}>{label}</Text>
-    </Pressable>
+    <View style={styles.dropWrap}>
+      <Pressable onPress={onToggle} style={[styles.dropBtn, active && styles.dropBtnActive]}>
+        <Text style={[styles.dropBtnTx, active && styles.dropBtnTxActive]} numberOfLines={1}>
+          {label}{active ? `: ${selectedLabel}` : ''}
+        </Text>
+        <Text style={[styles.dropCaret, active && styles.dropBtnTxActive]}>{open ? '▴' : '▾'}</Text>
+      </Pressable>
+      {open && (
+        <View style={styles.dropMenu}>
+          <ScrollView style={{ maxHeight: 260 }} keyboardShouldPersistTaps="handled">
+            {options.map((o) => {
+              const on = selectedKey === o.key;
+              return (
+                <Pressable key={o.key ?? '__all__'} onPress={() => onSelect(o.key)}
+                  style={[styles.dropItem, on && styles.dropItemOn]}>
+                  {o.dot ? <View style={[styles.fDot, { backgroundColor: o.dot }]} /> : null}
+                  <Text style={[styles.dropItemTx, on && styles.dropItemTxOn]} numberOfLines={1}>{o.label}</Text>
+                  {on ? <Text style={styles.dropCheck}>✓</Text> : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+    </View>
   );
 }
 function ChipRow({ options, value, onPick, colorMap, labelMap }: {
@@ -633,14 +661,21 @@ const styles = StyleSheet.create({
   colWho: { flex: 1.5 },
   colWhen: { flex: 1.3, textAlign: 'right' },
   // filter bar
-  filterBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: spacing(2), marginTop: spacing(1.5), paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), backgroundColor: colors.panel, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
-  filterGroup: { gap: spacing(0.5) },
-  filterLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
-  fChip: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.5), borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
-  fChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  fChipTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-  fChipTxOn: { color: colors.accentText, fontWeight: '800' },
+  filterBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing(1), marginTop: spacing(1.5), zIndex: 50 },
   fDot: { width: 8, height: 8, borderRadius: 4 },
   clearBtn: { alignSelf: 'center', paddingHorizontal: spacing(1), paddingVertical: spacing(0.5) },
   clearTx: { color: colors.negative, fontSize: 12, fontWeight: '700' },
+  // facet dropdowns
+  dropWrap: { position: 'relative', zIndex: 20 },
+  dropBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.75), borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.75), backgroundColor: colors.panel, maxWidth: 240 },
+  dropBtnActive: { borderColor: colors.accent, backgroundColor: 'rgba(90,160,235,0.12)' },
+  dropBtnTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  dropBtnTxActive: { color: colors.accent, fontWeight: '800' },
+  dropCaret: { color: colors.textMuted, fontSize: 11 },
+  dropMenu: { position: 'absolute', top: '100%', left: 0, marginTop: spacing(0.5), minWidth: 180, backgroundColor: colors.panelElevated, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingVertical: spacing(0.5), zIndex: 100, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  dropItem: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.75), paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.75) },
+  dropItemOn: { backgroundColor: 'rgba(90,160,235,0.12)' },
+  dropItemTx: { color: colors.textPrimary, fontSize: 13, flex: 1 },
+  dropItemTxOn: { color: colors.accent, fontWeight: '700' },
+  dropCheck: { color: colors.accent, fontSize: 13, fontWeight: '800' },
 });

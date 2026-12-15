@@ -6,6 +6,7 @@ import type { SocietyResponse } from '@rwa/api';
 
 import { api } from '../src/api';
 import { Button, Card, ErrorText } from '../src/components';
+import { useAuthStore } from '../src/store';
 import { tenantSlug } from '../src/tenant';
 import { colors, spacing } from '../src/theme';
 
@@ -28,7 +29,12 @@ export default function SocietiesScreen() {
     api
       .resolveTenant(slug)
       .then((t) => {
-        if (active) router.replace(`/society/${t.id}`);
+        if (!active) return;
+        // MC (committee) + management land on the executive dashboard by default;
+        // everyone else drops into the society console.
+        const me = useAuthStore.getState().me;
+        const toDash = me?.kind === 'member' && (me.tier === 'committee' || me.tier === 'management');
+        router.replace(toDash ? `/society/${t.id}/exec-dashboard` : `/society/${t.id}`);
       })
       .catch((e: unknown) => {
         if (active) {

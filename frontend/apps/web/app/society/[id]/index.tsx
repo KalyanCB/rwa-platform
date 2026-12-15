@@ -21,6 +21,7 @@ type MenuItem = {
   privilegedOnly?: boolean; // committee / platform-admin only
   hk?: boolean;             // Soft Services — HK Supervisor / AFM / FM (+ privileged)
   action?: boolean;         // Action Board — AFM / FM / CRM / MC (+ privileged)
+  exec?: boolean;           // Executive Dashboard — committee (MC) + management
 };
 
 export default function TenantViewScreen() {
@@ -45,6 +46,7 @@ export default function TenantViewScreen() {
 
   // ── Full tenant console (platform admin / committee) ──────────────────────
   const adminItems: MenuItem[] = [
+    { key: 'exec', title: 'Executive Dashboard', desc: 'Estate at a glance — water, actions & approvals', href: `/society/${id}/exec-dashboard`, exec: true },
     { key: 'clusters', title: 'Manage Clusters', desc: 'Towers, clubhouse, podium — sub-clusters & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
     { key: 'amc', title: 'Manage AMC', desc: 'Contracts covering assets · warranty · PPM', href: `/society/${id}/contracts`, perm: 'amc:view' },
     { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
@@ -61,6 +63,7 @@ export default function TenantViewScreen() {
 
   // ── Focused workspace (management / staff) — task-first, gated by permission ──
   const memberItems: MenuItem[] = [
+    { key: 'exec', title: 'Executive Dashboard', desc: 'Estate at a glance — water, actions & approvals', href: `/society/${id}/exec-dashboard`, exec: true },
     { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
@@ -74,8 +77,9 @@ export default function TenantViewScreen() {
   const items = (privileged ? adminItems : memberItems).filter((it) => {
     if (it.soon) return privileged; // "coming soon" tiles only clutter the focused view
     if (it.privilegedOnly) return privileged;
-    if (it.hk) return privileged || ['HK Supervisor', 'AFM', 'FM'].includes(me?.role ?? '');
-    if (it.action) return privileged || ['AFM', 'FM', 'CRM', 'MC'].includes(me?.role ?? '');
+    if (it.hk) return privileged || ['HK Supervisor', 'AFM', 'Security Officer', 'FM'].includes(me?.role ?? '');
+    if (it.action) return privileged || ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'].includes(me?.role ?? '');
+    if (it.exec) return privileged || me?.tier === 'management';
     return can(it.perm);
   });
 

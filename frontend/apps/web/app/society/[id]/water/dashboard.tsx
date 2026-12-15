@@ -217,7 +217,7 @@ export default function WaterDashboardScreen() {
   const isPhone = width < 640;
   // AFM and above (AFM, FM, Committee, App Admin) may close/finalize a day.
   const canClose = me?.kind === 'platform_admin' || me?.tier === 'committee'
-    || me?.role === 'AFM' || me?.role === 'FM';
+    || me?.role === 'AFM' || me?.role === 'Security Officer' || me?.role === 'FM';
 
   const load = useCallback(() => {
     if (!id) return () => {};

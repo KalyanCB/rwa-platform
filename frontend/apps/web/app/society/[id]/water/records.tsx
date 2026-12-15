@@ -22,7 +22,7 @@ export default function RecordsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
-  const canEdit = privileged || ['AFM', 'FM', 'CRM'].includes(me?.role ?? '');
+  const canEdit = privileged || ['AFM', 'Security Officer', 'FM', 'CRM'].includes(me?.role ?? '');
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [rows, setRows] = useState<ReadingOut[]>([]);

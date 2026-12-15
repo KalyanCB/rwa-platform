@@ -14,7 +14,7 @@ const CATEGORIES = ['committee', 'management', 'staff'] as const;
 const CAT_LABEL: Record<string, string> = { committee: 'Committee', management: 'Management', staff: 'Staff' };
 const ROLES: Record<string, string[]> = {
   committee: ['President', 'Vice President', 'Secretary', 'Joint Secretary', 'Treasurer', 'Joint Treasurer', 'MC Member'],
-  management: ['CRM', 'FM', 'AFM', 'Clubhouse Executive', 'HelpDesk Executive', 'Accountant', 'Project Supervisor'],
+  management: ['CRM', 'FM', 'AFM', 'Security Officer', 'Clubhouse Executive', 'HelpDesk Executive', 'Accountant', 'Project Supervisor'],
   staff: ['Housekeeping', 'Security', 'Garden', 'MEP'],
 };
 const AGENCIES = ['association', 'facilities', 'security', 'garden', 'other'] as const;
