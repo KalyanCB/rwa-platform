@@ -3,12 +3,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 
-from app.auth.deps import PlatformAdminPrincipal, require_platform_admin
+from app.auth.deps import Principal, PlatformAdminPrincipal, get_principal, require_platform_admin
 from app.core.permissions import ALL_PERMISSIONS
-from app.core.security import create_access_token, decode_token, verify_password
+from app.core.security import create_access_token, decode_token, hash_password, verify_password
 from app.db.session import admin_session
 from app.models import Membership, Person, PlatformAdmin, Role, RolePermission
-from app.schemas.auth import AdminLoginRequest, AdminMe, Me, MemberLoginRequest, TokenResponse
+from app.schemas.auth import (
+    AdminLoginRequest, AdminMe, ChangePinRequest, Me, MemberLoginRequest, TokenResponse,
+)
 
 router = APIRouter()
 _bearer = HTTPBearer(auto_error=True)
@@ -54,6 +56,25 @@ def member_login(req: MemberLoginRequest) -> TokenResponse:
             "tier": match.tier, "member_role": match.role, "mobile": person.phone,
         })
     return TokenResponse(access_token=token)
+
+
+@router.post("/member/change-pin", status_code=204)
+def change_member_pin(payload: ChangePinRequest, principal: Principal = Depends(get_principal)) -> None:
+    """A logged-in member resets their own login PIN — must supply the current PIN."""
+    if principal.kind != "member" or not principal.membership_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="members only")
+    if payload.new_pin == payload.current_pin:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="new PIN must differ from the current one")
+    import datetime as _dt
+    from uuid import UUID as _UUID
+    with admin_session() as db:
+        m = db.get(Membership, _UUID(str(principal.membership_id)))
+        if m is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="membership not found")
+        if not verify_password(payload.current_pin, m.pin_hash or ""):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="current PIN is incorrect")
+        m.pin_hash = hash_password(payload.new_pin)
+        m.pin_set_at = _dt.datetime.now(_dt.timezone.utc)
 
 
 @router.get("/me", response_model=Me)

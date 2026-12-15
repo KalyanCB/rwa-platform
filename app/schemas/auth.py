@@ -29,6 +29,12 @@ class SetPinRequest(BaseModel):
     pin: str = Field(min_length=4, max_length=12)
 
 
+class ChangePinRequest(BaseModel):
+    """A logged-in member resets their own login PIN (must know the current one)."""
+    current_pin: str = Field(min_length=4, max_length=12)
+    new_pin: str = Field(min_length=4, max_length=12)
+
+
 class Me(BaseModel):
     """The authenticated principal — either the platform admin or a society member."""
     kind: str  # platform_admin | member

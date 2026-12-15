@@ -105,6 +105,7 @@ export interface RwaApi {
   auth: {
     adminLogin: (body: AdminLoginRequest) => Promise<TokenResponse>;
     memberLogin: (body: MemberLoginRequest) => Promise<TokenResponse>;
+    changePin: (body: { current_pin: string; new_pin: string }) => Promise<void>;
     me: () => Promise<AdminMe>;
     whoami: () => Promise<Me>;
   };
@@ -246,6 +247,7 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
     auth: {
       adminLogin: (body) => client.post<TokenResponse>('/auth/admin/login', body),
       memberLogin: (body) => client.post<TokenResponse>('/auth/member/login', body),
+      changePin: (body) => client.post<void>('/auth/member/change-pin', body),
       me: () => client.get<AdminMe>('/auth/admin/me'),
       whoami: () => client.get<Me>('/auth/me'),
     },
