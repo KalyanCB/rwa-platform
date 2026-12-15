@@ -117,6 +117,7 @@ function ChangePinModal({ onClose }: { onClose: () => void }) {
               <TextInput value={confirm} onChangeText={setConfirm} secureTextEntry keyboardType="number-pad"
                 placeholder="re-enter new PIN" placeholderTextColor={colors.textMuted} style={pinStyles.input} />
               {err && <Text style={pinStyles.err}>{err}</Text>}
+              <Text style={pinStyles.hint}>Forgot your current PIN? Contact your MC or admin to reset it.</Text>
               <View style={pinStyles.actions}>
                 <Pressable onPress={onClose} style={pinStyles.ghostBtn}><Text style={pinStyles.ghostTx}>Cancel</Text></Pressable>
                 <Pressable onPress={save} disabled={busy} style={[pinStyles.primaryBtn, busy && { opacity: 0.6 }]}>
@@ -140,6 +141,7 @@ const pinStyles = StyleSheet.create({
   lbl: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: spacing(1.25), marginBottom: spacing(0.5) },
   input: { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.textPrimary, paddingHorizontal: spacing(1.25), paddingVertical: spacing(1), fontSize: 15 },
   err: { color: colors.negative, fontSize: 13, marginTop: spacing(1) },
+  hint: { color: colors.textMuted, fontSize: 12, marginTop: spacing(1.5), fontStyle: 'italic' },
   okMsg: { color: colors.positive, fontSize: 14, marginVertical: spacing(2), lineHeight: 20 },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing(2) },
   ghostBtn: { paddingVertical: spacing(1), paddingHorizontal: spacing(2) },
