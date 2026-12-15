@@ -175,3 +175,17 @@ class ReadingCreate(BaseModel):
     reader: str | None = None
     supersedes: UUID | None = None   # id of the reading this one corrects
     notes: str | None = None
+
+
+# ── Inlet / tanker record correction (append-only supersede) ───────────────────
+class InletCorrect(BaseModel):
+    """Edit a captured inlet/tanker reading. Any field left None keeps the old value;
+    the correction is saved as a new reading that supersedes the original."""
+    value: Decimal | None = None      # meter 'end' reading (volume is recomputed = value − start)
+    taken_at: datetime | None = None
+    reader: str | None = None
+    supplier: str | None = None
+    tds: float | None = None
+    ph: float | None = None
+    tanker_no: str | None = None
+    reason: str | None = None         # why the correction was made (kept on the new reading's notes)

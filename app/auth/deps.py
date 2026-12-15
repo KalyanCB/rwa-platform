@@ -101,6 +101,20 @@ def require_close_day(request: Request, principal: Principal = Depends(get_princ
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM and above required")
 
 
+# Correcting a captured inlet / tanker reading (append-only supersede): FM, AFM, CRM, MC.
+INLET_CORRECT_ROLES = {"AFM", "FM", "CRM", "MC"}
+
+
+def require_inlet_correct(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Edit/correct an inlet or tanker record — App Admin, Committee (MC), or AFM/FM/CRM."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in INLET_CORRECT_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM/MC required")
+
+
 # Soft Services (housekeeping) hierarchy: HK Supervisor » AFM » FM (» Committee » App Admin).
 # HK Supervisor runs a checklist round; AFM and above verify it and manage templates.
 SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "FM"}

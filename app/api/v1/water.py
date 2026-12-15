@@ -109,16 +109,33 @@ def _levels_at(db, ids: list[UUID], at: datetime | None) -> dict[UUID, dict]:
 
 
 def _inflows(db, t0: datetime, t1: datetime) -> dict[str, Decimal]:
-    """Water received in (t0, t1] by source, from inlet readings' attrs.volume."""
+    """Water received in (t0, t1] by source, from inlet readings' attrs.volume.
+
+    A reading's stored `volume` is (end − start). The very first reading on a meter — or
+    any reading captured before its start could be chained — has a null volume, which a plain
+    SUM silently drops (the water goes into the tanks but is never credited as inflow). To
+    avoid that, a null volume is reconstructed from the previous non-superseded reading on the
+    same meter (its value), or failing that from the reading's own stored `start`. When the
+    stored volume is present it is used unchanged, so this never alters correct data."""
     rows = db.execute(
         text(
             """
-            SELECT lower(r.attrs->>'source_type') AS src,
-                   COALESCE(SUM((r.attrs->>'volume')::numeric), 0) AS vol
-            FROM readings r
-            WHERE r.superseded_by IS NULL AND r.attrs ? 'source_type'
-              AND r.taken_at > :t0 AND r.taken_at <= :t1
-            GROUP BY 1
+            WITH seq AS (
+                SELECT lower(r.attrs->>'source_type')                       AS src,
+                       r.taken_at,
+                       r.value,
+                       (r.attrs->>'volume')::numeric                        AS vol,
+                       (r.attrs->>'start')::numeric                         AS start,
+                       LAG(r.value) OVER (PARTITION BY r.template_item_id
+                                          ORDER BY r.taken_at)              AS prev_val
+                FROM readings r
+                WHERE r.superseded_by IS NULL AND r.attrs ? 'source_type'
+            )
+            SELECT src,
+                   COALESCE(SUM(COALESCE(vol, value - COALESCE(prev_val, start))), 0) AS vol
+            FROM seq
+            WHERE taken_at > :t0 AND taken_at <= :t1
+            GROUP BY src
             """
         ),
         {"t0": t0, "t1": t1},

@@ -75,6 +75,7 @@ export type {
   ReadingOut,
   ReadingCreate,
   InletTodayOut,
+  InletCorrect,
   InletTodayTemplate,
   InletTodayItem,
   InletSupplier,

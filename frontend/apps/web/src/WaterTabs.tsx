@@ -6,7 +6,7 @@ import { api } from './api';
 import { useAuthStore } from './store';
 import { colors, spacing } from './theme';
 
-export type WaterTab = 'dashboard' | 'inlets' | 'tanks' | 'template';
+export type WaterTab = 'dashboard' | 'inlets' | 'records' | 'tanks' | 'template';
 
 type Tpl = { tid: string; label: string };
 
@@ -61,6 +61,7 @@ export function WaterTabs({ id, active, activeTid }: { id: string; active: Water
         {canReadings && tpls.map((t) =>
           tab(t.tid, t.label, active === 'template' && activeTid === t.tid, `/society/${id}/readings/capture/${t.tid}`))}
         {canWater && tab('inlets', 'Inlets', active === 'inlets', `/society/${id}/water/inlets`)}
+        {canWater && tab('records', 'Records', active === 'records', `/society/${id}/water/records`)}
         {canWater && tab('tanks', 'Tanks', active === 'tanks', `/society/${id}/water`)}
       </ScrollView>
     </View>

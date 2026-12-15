@@ -56,6 +56,7 @@ import type {
   ReadingOut,
   ReadingCreate,
   InletTodayOut,
+  InletCorrect,
   PublicSociety,
   UploadResult,
   ClusterCreate,
@@ -203,6 +204,8 @@ export interface RwaApi {
     waterMorningClose: (societyId: string, body: MorningClosePayload) => Promise<MorningCloseOut>;
     // water inlets (metered: manjeera | borewell | tanker)
     inletsToday: (societyId: string, date?: string) => Promise<InletTodayOut>;
+    inletHistory: (societyId: string, params?: { from?: string; to?: string; source?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
+    correctInlet: (societyId: string, readingId: string, body: InletCorrect) => Promise<ReadingOut>;
     addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
     uploadReadingPhoto: (societyId: string, file: Blob) => Promise<UploadResult>;
     fetchReadingPhoto: (societyId: string, key: string) => Promise<Blob>;
@@ -387,6 +390,17 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       createReading: (societyId, body) => client.post<ReadingOut>(`${s(societyId)}/readings`, body),
       inletsToday: (societyId, date) =>
         client.get<InletTodayOut>(`${s(societyId)}/reading-inlets/today${date ? `?date=${date}` : ''}`),
+      inletHistory: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.from) q.set('from', params.from);
+        if (params?.to) q.set('to', params.to);
+        if (params?.source) q.set('source', params.source);
+        if (params?.includeSuperseded) q.set('include_superseded', 'true');
+        const qs = q.toString();
+        return client.get<ReadingOut[]>(`${s(societyId)}/reading-inlets/history${qs ? `?${qs}` : ''}`);
+      },
+      correctInlet: (societyId, readingId, body) =>
+        client.post<ReadingOut>(`${s(societyId)}/reading-inlets/${readingId}/correct`, body),
       addReadingSupplier: (societyId, templateId, name) =>
         client.post<ReadingTemplateOut>(`${s(societyId)}/reading-templates/${templateId}/suppliers`, { name }),
       uploadReadingPhoto: (societyId, file) => {

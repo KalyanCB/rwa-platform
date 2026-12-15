@@ -502,6 +502,16 @@ export interface ReadingEntry {
 }
 export interface ReadingLogSubmit { taken_at: string; reader?: string | null; status?: string; notes?: string | null; entries: ReadingEntry[]; }
 
+export interface InletCorrect {
+  value?: number | null;
+  taken_at?: string | null;
+  reader?: string | null;
+  supplier?: string | null;
+  tds?: number | null;
+  ph?: number | null;
+  tanker_no?: string | null;
+  reason?: string | null;
+}
 export interface ReadingOut {
   id: string;
   log_id: string | null;

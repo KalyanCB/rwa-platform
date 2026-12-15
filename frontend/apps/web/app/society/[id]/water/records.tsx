@@ -1,0 +1,259 @@
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+
+import type { ReadingOut, SocietyResponse } from '@rwa/api';
+
+import { api } from '../../../../src/api';
+import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { WaterTabs } from '../../../../src/WaterTabs';
+import { Button, Card, ErrorText } from '../../../../src/components';
+import { fmtISTDate, fmtISTTime } from '../../../../src/datetime';
+import { useAuthStore } from '../../../../src/store';
+import { colors, radius, spacing } from '../../../../src/theme';
+
+const SRC_COLOR: Record<string, string> = { manjeera: colors.accent, borewell: colors.positive, tanker: colors.warning };
+const SOURCES = ['all', 'manjeera', 'borewell', 'tanker'] as const;
+const num = (v: unknown) => (v == null || v === '' ? '—' : Number(v).toLocaleString());
+
+export default function RecordsScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useAuthStore((s) => s.me);
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const canEdit = privileged || ['AFM', 'FM', 'CRM'].includes(me?.role ?? '');
+
+  const [society, setSociety] = useState<SocietyResponse | null>(null);
+  const [rows, setRows] = useState<ReadingOut[]>([]);
+  const [source, setSource] = useState<(typeof SOURCES)[number]>('all');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [edit, setEdit] = useState<ReadingOut | null>(null);
+
+  const load = useCallback(() => {
+    if (!id) return;
+    setLoading(true);
+    Promise.all([
+      api.admin.getSociety(id),
+      api.admin.inletHistory(id, {
+        source: source === 'all' ? undefined : source,
+        from: from.trim() || undefined, to: to.trim() || undefined,
+      }),
+    ])
+      .then(([soc, rs]) => { setSociety(soc); setRows(rs); })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .finally(() => setLoading(false));
+  }, [id, source, from, to]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <Breadcrumb items={[
+        { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
+        { label: 'Water', href: `/society/${id}/water` }, { label: 'Records' },
+      ]} />
+      {id && <WaterTabs id={id} active="records" />}
+      <Text style={styles.title}>Inlet & Tanker Records</Text>
+      <Text style={styles.subtitle}>Every captured inlet reading & tanker delivery. {canEdit ? 'Tap a record to correct it.' : 'Read-only.'}</Text>
+      <ErrorText>{error}</ErrorText>
+
+      {/* filters */}
+      <View style={styles.filters}>
+        <View style={styles.chipRow}>
+          {SOURCES.map((s) => (
+            <Pressable key={s} onPress={() => setSource(s)} style={[styles.chip, source === s && styles.chipOn]}>
+              {s !== 'all' && <View style={[styles.dot, { backgroundColor: SRC_COLOR[s] }]} />}
+              <Text style={[styles.chipTx, source === s && styles.chipTxOn]}>{s === 'all' ? 'All sources' : s}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={styles.dateRow}>
+          <TextInput value={from} onChangeText={setFrom} placeholder="From YYYY-MM-DD" placeholderTextColor={colors.textMuted} style={styles.dateInput} />
+          <TextInput value={to} onChangeText={setTo} placeholder="To YYYY-MM-DD" placeholderTextColor={colors.textMuted} style={styles.dateInput} />
+          <Button title="Apply" onPress={load} />
+        </View>
+      </View>
+
+      {loading ? (
+        <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
+      ) : rows.length === 0 ? (
+        <Card><Text style={styles.empty}>No records for this filter.</Text></Card>
+      ) : (
+        <View style={styles.table}>
+          <View style={[styles.tr, styles.trHead]}>
+            <Text style={[styles.th, styles.cWhen]}>When</Text>
+            <Text style={[styles.th, styles.cSrc]}>Source</Text>
+            <Text style={[styles.th, styles.cWho]}>Supplier / meter</Text>
+            <Text style={[styles.th, styles.cNum]}>Vol</Text>
+            <Text style={[styles.th, styles.cNum]}>TDS/pH</Text>
+            <Text style={[styles.th, styles.cPh]}>📷</Text>
+          </View>
+          {rows.map((r) => {
+            const a = r.attrs ?? {};
+            const src = String(a.source_type ?? '—');
+            return (
+              <Pressable key={r.id} onPress={() => canEdit && setEdit(r)} style={({ pressed }) => [styles.tr, pressed && canEdit && { opacity: 0.7 }]}>
+                <View style={styles.cWhen}>
+                  <Text style={styles.tdMain}>{fmtISTDate(r.taken_at)}</Text>
+                  <Text style={styles.tdSub}>{fmtISTTime(r.taken_at)}</Text>
+                </View>
+                <Text style={[styles.td, styles.cSrc, { color: SRC_COLOR[src] ?? colors.textSecondary, fontWeight: '700', textTransform: 'capitalize' }]}>{src}</Text>
+                <View style={styles.cWho}>
+                  <Text style={styles.tdMain} numberOfLines={1}>{a.supplier ? String(a.supplier) : r.subject_label}</Text>
+                  <Text style={styles.tdSub}>meter {num(r.value)} {r.unit}</Text>
+                </View>
+                <Text style={[styles.td, styles.cNum]}>{num(a.volume)}</Text>
+                <Text style={[styles.td, styles.cNum]}>{src === 'tanker' ? `${num(a.tds)}/${num(a.ph)}` : '—'}</Text>
+                <Text style={[styles.td, styles.cPh]}>{r.photos?.length ?? 0}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      {edit && id && (
+        <EditModal societyId={id} rec={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />
+      )}
+    </ScrollView>
+  );
+}
+
+function EditModal({ societyId, rec, onClose, onSaved }: {
+  societyId: string; rec: ReadingOut; onClose: () => void; onSaved: () => void;
+}) {
+  const a = rec.attrs ?? {};
+  const isTanker = a.source_type === 'tanker';
+  const [value, setValue] = useState(rec.value != null ? String(rec.value) : '');
+  const [supplier, setSupplier] = useState(a.supplier ? String(a.supplier) : '');
+  const [tds, setTds] = useState(a.tds != null ? String(a.tds) : '');
+  const [ph, setPh] = useState(a.ph != null ? String(a.ph) : '');
+  const [tankerNo, setTankerNo] = useState(a.tanker_no ? String(a.tanker_no) : '');
+  const [reason, setReason] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let urls: string[] = [];
+    (async () => {
+      for (const key of rec.photos ?? []) {
+        try {
+          const blob = await api.admin.fetchReadingPhoto(societyId, key);
+          const u = URL.createObjectURL(blob);
+          urls = [...urls, u]; setPhotos((p) => [...p, u]);
+        } catch { /* ignore */ }
+      }
+    })();
+    return () => { urls.forEach((u) => URL.revokeObjectURL(u)); };
+  }, [rec.id]);
+
+  const save = async () => {
+    if (!reason.trim()) { setErr('Add a reason for the correction'); return; }
+    setBusy(true); setErr(null);
+    try {
+      await api.admin.correctInlet(societyId, rec.id, {
+        value: value.trim() === '' ? null : Number(value),
+        supplier: isTanker ? (supplier.trim() || null) : null,
+        tds: isTanker && tds.trim() !== '' ? Number(tds) : null,
+        ph: isTanker && ph.trim() !== '' ? Number(ph) : null,
+        tanker_no: isTanker ? (tankerNo.trim() || null) : null,
+        reason: reason.trim(),
+      });
+      onSaved();
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Save failed'); setBusy(false); }
+  };
+
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+          <ScrollView>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>Correct record</Text>
+              <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}><Text style={styles.closeTx}>✕</Text></Pressable>
+            </View>
+            <Text style={styles.sheetMeta}>{String(a.source_type ?? '')} · {fmtISTDate(rec.taken_at)} {fmtISTTime(rec.taken_at)}</Text>
+
+            {photos.length > 0 && (
+              <ScrollView horizontal style={{ marginVertical: spacing(1) }} showsHorizontalScrollIndicator={false}>
+                {photos.map((u) => <Image key={u} source={{ uri: u }} style={styles.thumb} />)}
+              </ScrollView>
+            )}
+
+            <Lbl t={`Meter reading (${rec.unit})`} />
+            <TextInput value={value} onChangeText={setValue} keyboardType="numeric" placeholder="meter value" placeholderTextColor={colors.textMuted} style={styles.input} />
+            <Text style={styles.hint}>Volume is recomputed as this minus the previous meter.</Text>
+
+            {isTanker && (
+              <>
+                <Lbl t="Supplier" />
+                <TextInput value={supplier} onChangeText={setSupplier} placeholder="supplier" placeholderTextColor={colors.textMuted} style={styles.input} />
+                <View style={styles.row2}>
+                  <View style={{ flex: 1 }}><Lbl t="TDS (ppm)" /><TextInput value={tds} onChangeText={setTds} keyboardType="numeric" placeholder="e.g. 180" placeholderTextColor={colors.textMuted} style={styles.input} /></View>
+                  <View style={{ flex: 1 }}><Lbl t="pH" /><TextInput value={ph} onChangeText={setPh} keyboardType="numeric" placeholder="e.g. 7.2" placeholderTextColor={colors.textMuted} style={styles.input} /></View>
+                </View>
+                <Lbl t="Tanker no." />
+                <TextInput value={tankerNo} onChangeText={setTankerNo} placeholder="optional" placeholderTextColor={colors.textMuted} style={styles.input} />
+              </>
+            )}
+
+            <Lbl t="Reason for correction (required)" />
+            <TextInput value={reason} onChangeText={setReason} placeholder="e.g. wrong supplier entered" placeholderTextColor={colors.textMuted} style={[styles.input, { height: 56 }]} multiline />
+            <ErrorText>{err}</ErrorText>
+            <View style={styles.actions}>
+              <Button title="Cancel" variant="ghost" onPress={onClose} />
+              <Button title={busy ? 'Saving…' : 'Save correction'} onPress={save} loading={busy} disabled={busy} />
+            </View>
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function Lbl({ t }: { t: string }) { return <Text style={styles.lbl}>{t}</Text>; }
+
+const styles = StyleSheet.create({
+  container: { padding: spacing(3), maxWidth: 980, width: '100%', alignSelf: 'center' },
+  title: { color: colors.textPrimary, fontSize: 24, fontWeight: '700' },
+  subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5), marginBottom: spacing(1.5) },
+  filters: { gap: spacing(1), marginBottom: spacing(1.5) },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75) },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.5), borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
+  chipTxOn: { color: colors.accentText, fontWeight: '800' },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  dateRow: { flexDirection: 'row', gap: spacing(1), alignItems: 'center', flexWrap: 'wrap' },
+  dateInput: { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.textPrimary, paddingHorizontal: spacing(1.25), paddingVertical: spacing(1), fontSize: 13, minWidth: 150 },
+  empty: { color: colors.textMuted, fontSize: 14, textAlign: 'center', paddingVertical: spacing(2) },
+  table: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden' },
+  tr: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingHorizontal: spacing(1.5), paddingVertical: spacing(1.25), borderBottomWidth: 1, borderBottomColor: colors.border },
+  trHead: { backgroundColor: colors.panelElevated },
+  th: { color: colors.textMuted, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
+  td: { color: colors.textPrimary, fontSize: 13 },
+  tdMain: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  tdSub: { color: colors.textMuted, fontSize: 11 },
+  cWhen: { width: 96 },
+  cSrc: { width: 78 },
+  cWho: { flex: 1 },
+  cNum: { width: 64, textAlign: 'right' },
+  cPh: { width: 34, textAlign: 'right', color: colors.textMuted },
+  // modal
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: spacing(2) },
+  sheet: { backgroundColor: colors.panel, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: spacing(2.5), width: '100%', maxWidth: 480, maxHeight: '88%' },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sheetTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: '800' },
+  sheetMeta: { color: colors.textSecondary, fontSize: 13, marginTop: 2, textTransform: 'capitalize' },
+  closeBtn: { width: 28, height: 28, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border },
+  closeTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '800' },
+  thumb: { width: 84, height: 84, borderRadius: radius.sm, backgroundColor: colors.panelElevated, marginRight: spacing(1) },
+  lbl: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: spacing(1), marginBottom: spacing(0.5) },
+  input: { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.textPrimary, paddingHorizontal: spacing(1.25), paddingVertical: spacing(1), fontSize: 14 },
+  hint: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontStyle: 'italic' },
+  row2: { flexDirection: 'row', gap: spacing(1) },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing(2) },
+});
