@@ -137,6 +137,44 @@ def require_softservice_verify(request: Request, principal: Principal = Depends(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM and above required")
 
 
+# Action Tracker — community action items juggled between AFM < FM < CRM < MC.
+# Flat model: any of these roles (plus committee/admin) can view, create, move across any
+# column (anyone can close), reassign and comment. Deleting an item (drops its timeline) is
+# restricted to CRM and above.
+ACTION_ROLES = {"AFM", "FM", "CRM", "MC"}
+ACTION_MANAGE_ROLES = {"CRM", "MC"}
+
+
+def require_action_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """View the action board — App Admin, Committee, or the AFM/FM/CRM/MC chain."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in ACTION_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="action-tracker access required")
+
+
+def require_action_edit(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Create / move / reassign / comment on an action item — any AFM/FM/CRM/MC (anyone can close)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in ACTION_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="action-tracker access required")
+
+
+def require_action_manage(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Delete an action item — CRM and above (Committee / App Admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in ACTION_MANAGE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CRM and above required")
+
+
 _METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}
 
 

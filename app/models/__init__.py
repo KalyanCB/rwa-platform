@@ -1,6 +1,7 @@
 """SQLAlchemy models. Import all here so Alembic's target_metadata sees them."""
 
 from app.models.access import ChangeRequest, Role, RolePermission
+from app.models.action_tracker import ActionItem, ActionItemEvent
 from app.models.assets import Asset, AssetAttribute, AssetType
 from app.models.leases import Lease
 from app.models.maintenance import AmcContract, AmcCoverage, ServiceEvent, ServiceSchedule
@@ -60,4 +61,6 @@ __all__ = [
     "ChecklistTask",
     "ChecklistSubmission",
     "ChecklistEntry",
+    "ActionItem",
+    "ActionItemEvent",
 ]

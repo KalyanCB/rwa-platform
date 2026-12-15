@@ -1,0 +1,291 @@
+"""Action Tracker (Action Board) API — a Kanban of community action items.
+
+Items move across status columns (not_started → in_progress → awaiting_mc_approval →
+completed) and are owned by a role (AFM<FM<CRM<MC) at any time. Every change — a
+comment, a status move, a reassignment — appends an action_item_event, giving each
+item one clear timeline; the latest update is denormalized onto the item for the card.
+Flat permissions: any AFM/FM/CRM/MC can create/move/reassign/comment (anyone can close);
+deleting is CRM and above.
+"""
+from datetime import datetime, timezone
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+
+from app.auth.deps import (
+    Principal,
+    get_principal,
+    require_action_edit,
+    require_action_manage,
+    require_action_view,
+)
+from app.db.session import admin_session, tenant_session
+from app.models import ActionItem, ActionItemEvent, Membership, Person
+from app.schemas.action_tracker import (
+    STATUSES,
+    OWNER_ROLES,
+    ActionItemCreate,
+    ActionItemDetail,
+    ActionItemOut,
+    ActionItemUpdate,
+    AssignPayload,
+    EventOut,
+    MovePayload,
+    UpdatePayload,
+)
+from app.schemas.members import MemberOut
+
+# category order for the picker (committee / office bearers first)
+_CAT_RANK = {"committee": 0, "management": 1, "staff": 2}
+
+router = APIRouter()
+
+
+def _actor(db, principal: Principal) -> str:
+    if principal.kind == "platform_admin":
+        return "App Admin"
+    if principal.person_id:
+        p = db.get(Person, principal.person_id)
+        if p and p.display_name:
+            return p.display_name
+    return principal.role or "member"
+
+
+def _validate_status(s: str | None) -> None:
+    if s is not None and s not in STATUSES:
+        raise HTTPException(status_code=422, detail=f"invalid status '{s}'")
+
+
+def _validate_owner(r: str | None) -> None:
+    if r is not None and r not in OWNER_ROLES:
+        raise HTTPException(status_code=422, detail=f"invalid owner_role '{r}'")
+
+
+def _get(db, aid: UUID) -> ActionItem:
+    it = db.get(ActionItem, aid)
+    if it is None:
+        raise HTTPException(status_code=404, detail="action item not found")
+    return it
+
+
+def _item_out(it: ActionItem) -> ActionItemOut:
+    return ActionItemOut(
+        id=it.id, title=it.title, description=it.description, status=it.status,
+        owner_role=it.owner_role, assignee=it.assignee, assignee_person_id=it.assignee_person_id,
+        priority=it.priority, due_date=it.due_date, raised_by=it.raised_by,
+        display_order=it.display_order, last_update=it.last_update, last_update_by=it.last_update_by,
+        last_update_at=it.last_update_at, completed_at=it.completed_at, completed_by=it.completed_by,
+        created_at=it.created_at,
+    )
+
+
+def _event_out(e: ActionItemEvent) -> EventOut:
+    return EventOut(
+        id=e.id, kind=e.kind, note=e.note, status_from=e.status_from, status_to=e.status_to,
+        owner_from=e.owner_from, owner_to=e.owner_to, actor=e.actor, created_at=e.created_at,
+    )
+
+
+def _detail(db, it: ActionItem) -> ActionItemDetail:
+    events = db.execute(
+        select(ActionItemEvent).where(ActionItemEvent.action_item_id == it.id)
+        .order_by(ActionItemEvent.created_at)
+    ).scalars().all()
+    base = _item_out(it)
+    return ActionItemDetail(**base.model_dump(), events=[_event_out(e) for e in events])
+
+
+def _log(db, society_id: UUID, it: ActionItem, actor: str, *, kind: str, note=None,
+         status_from=None, status_to=None, owner_from=None, owner_to=None) -> None:
+    db.add(ActionItemEvent(
+        society_id=society_id, action_item_id=it.id, kind=kind, note=note,
+        status_from=status_from, status_to=status_to, owner_from=owner_from, owner_to=owner_to,
+        actor=actor,
+    ))
+    if note:
+        it.last_update = note
+        it.last_update_by = actor
+        it.last_update_at = datetime.now(timezone.utc)
+
+
+# ── Board ─────────────────────────────────────────────────────────────────────
+@router.get("/societies/{society_id}/action-assignees", response_model=list[MemberOut],
+            dependencies=[Depends(require_action_view)])
+def list_assignees(society_id: UUID) -> list[MemberOut]:
+    """People an action item can be assigned to — the society's committee (office bearers:
+    President, Secretaries, VP, Treasurers, ECs), management (AFM/FM/CRM) and staff. Gated
+    by action-view (not the members directory permission) so FM/CRM can pick an assignee."""
+    with admin_session() as db:
+        rows = db.execute(
+            select(Membership, Person)
+            .join(Person, Person.id == Membership.person_id)
+            .where(Membership.society_id == society_id, Membership.status == "active")
+        ).all()
+        rows.sort(key=lambda r: (_CAT_RANK.get(r[0].tier, 3), (r[1].display_name or "").lower()))
+        return [
+            MemberOut(
+                id=m.id, person_id=p.id, name=p.display_name, phone=p.phone, email=p.email,
+                category=m.tier, role=m.role, department=m.department, agency=m.employer,
+                status=m.status, has_pin=m.pin_hash is not None,
+                active_from=m.active_from, active_to=m.active_to,
+            )
+            for m, p in rows
+        ]
+
+
+@router.get("/societies/{society_id}/action-items", response_model=list[ActionItemOut],
+            dependencies=[Depends(require_action_view)])
+def list_items(society_id: UUID, status: str | None = None, owner_role: str | None = None,
+               mine: bool = False, inbox: bool = False,
+               principal: Principal = Depends(get_principal)) -> list[ActionItemOut]:
+    """Board data. `inbox=true` returns this user's pending items — those assigned to them
+    personally (their login) that aren't completed — their personal action inbox."""
+    with tenant_session(society_id) as db:
+        q = select(ActionItem)
+        if status:
+            q = q.where(ActionItem.status == status)
+        if owner_role:
+            q = q.where(ActionItem.owner_role == owner_role)
+        if inbox and principal.person_id:
+            q = q.where(
+                ActionItem.assignee_person_id == principal.person_id,
+                ActionItem.status != "completed",
+            )
+        elif mine and principal.role:
+            q = q.where(ActionItem.owner_role == principal.role)
+        rows = db.execute(
+            q.order_by(ActionItem.display_order, ActionItem.created_at.desc())
+        ).scalars()
+        return [_item_out(it) for it in rows]
+
+
+@router.get("/societies/{society_id}/action-items/{item_id}", response_model=ActionItemDetail,
+            dependencies=[Depends(require_action_view)])
+def get_item(society_id: UUID, item_id: UUID) -> ActionItemDetail:
+    with tenant_session(society_id) as db:
+        return _detail(db, _get(db, item_id))
+
+
+# ── Create / edit ──────────────────────────────────────────────────────────────
+@router.post("/societies/{society_id}/action-items", response_model=ActionItemDetail, status_code=201,
+             dependencies=[Depends(require_action_edit)])
+def create_item(society_id: UUID, payload: ActionItemCreate,
+                principal: Principal = Depends(get_principal)) -> ActionItemDetail:
+    _validate_status(payload.status)
+    _validate_owner(payload.owner_role)
+    with tenant_session(society_id) as db:
+        actor = _actor(db, principal)
+        it = ActionItem(
+            society_id=society_id, title=payload.title, description=payload.description,
+            status=payload.status, owner_role=payload.owner_role, assignee=payload.assignee,
+            assignee_person_id=payload.assignee_person_id, priority=payload.priority,
+            due_date=payload.due_date, raised_by=actor,
+        )
+        db.add(it)
+        db.flush()
+        _log(db, society_id, it, actor, kind="created", note=f"Raised by {actor}",
+             status_to=it.status, owner_to=it.owner_role)
+        db.flush()
+        return _detail(db, it)
+
+
+@router.patch("/societies/{society_id}/action-items/{item_id}", response_model=ActionItemDetail,
+              dependencies=[Depends(require_action_edit)])
+def edit_item(society_id: UUID, item_id: UUID, payload: ActionItemUpdate) -> ActionItemDetail:
+    with tenant_session(society_id) as db:
+        it = _get(db, item_id)
+        for k, v in payload.model_dump(exclude_unset=True).items():
+            setattr(it, k, v)
+        db.flush()
+        return _detail(db, it)
+
+
+# ── Move (drag-drop a column) ───────────────────────────────────────────────────
+@router.post("/societies/{society_id}/action-items/{item_id}/move", response_model=ActionItemDetail,
+             dependencies=[Depends(require_action_edit)])
+def move_item(society_id: UUID, item_id: UUID, payload: MovePayload,
+              principal: Principal = Depends(get_principal)) -> ActionItemDetail:
+    _validate_status(payload.status)
+    with tenant_session(society_id) as db:
+        it = _get(db, item_id)
+        actor = _actor(db, principal)
+        old = it.status
+        if payload.status != old:
+            it.status = payload.status
+            if payload.status == "completed":
+                it.completed_at = datetime.now(timezone.utc)
+                it.completed_by = actor
+            else:
+                it.completed_at = None
+                it.completed_by = None
+            _log(db, society_id, it, actor, kind="status", note=payload.note,
+                 status_from=old, status_to=payload.status)
+        db.flush()
+        return _detail(db, it)
+
+
+# ── Assign / reassign role ──────────────────────────────────────────────────────
+@router.post("/societies/{society_id}/action-items/{item_id}/assign", response_model=ActionItemDetail,
+             dependencies=[Depends(require_action_edit)])
+def assign_item(society_id: UUID, item_id: UUID, payload: AssignPayload,
+                principal: Principal = Depends(get_principal)) -> ActionItemDetail:
+    _validate_owner(payload.owner_role)
+    with tenant_session(society_id) as db:
+        it = _get(db, item_id)
+        actor = _actor(db, principal)
+        old_owner = it.owner_role
+        if payload.owner_role and payload.owner_role != old_owner:
+            it.owner_role = payload.owner_role
+        if payload.assignee is not None:
+            it.assignee = payload.assignee
+        if payload.assignee_person_id is not None:
+            it.assignee_person_id = payload.assignee_person_id
+        _log(db, society_id, it, actor, kind="reassign", note=payload.note,
+             owner_from=old_owner, owner_to=it.owner_role)
+        db.flush()
+        return _detail(db, it)
+
+
+# ── Unified update (the popup composer: comment + optional reassign + status) ────
+@router.post("/societies/{society_id}/action-items/{item_id}/update", response_model=ActionItemDetail,
+             dependencies=[Depends(require_action_edit)])
+def post_update(society_id: UUID, item_id: UUID, payload: UpdatePayload,
+                principal: Principal = Depends(get_principal)) -> ActionItemDetail:
+    _validate_status(payload.status)
+    _validate_owner(payload.owner_role)
+    if not (payload.note or payload.status or payload.owner_role or payload.assignee is not None):
+        raise HTTPException(status_code=422, detail="nothing to post")
+    with tenant_session(society_id) as db:
+        it = _get(db, item_id)
+        actor = _actor(db, principal)
+        old_status, old_owner = it.status, it.owner_role
+        if payload.status and payload.status != old_status:
+            it.status = payload.status
+            if payload.status == "completed":
+                it.completed_at, it.completed_by = datetime.now(timezone.utc), actor
+            else:
+                it.completed_at, it.completed_by = None, None
+        if payload.owner_role and payload.owner_role != old_owner:
+            it.owner_role = payload.owner_role
+        if payload.assignee is not None:
+            it.assignee = payload.assignee
+        if payload.assignee_person_id is not None:
+            it.assignee_person_id = payload.assignee_person_id
+        _log(
+            db, society_id, it, actor, kind="update", note=payload.note,
+            status_from=old_status if it.status != old_status else None,
+            status_to=it.status if it.status != old_status else None,
+            owner_from=old_owner if it.owner_role != old_owner else None,
+            owner_to=it.owner_role if it.owner_role != old_owner else None,
+        )
+        db.flush()
+        return _detail(db, it)
+
+
+# ── Delete (CRM and above) ──────────────────────────────────────────────────────
+@router.delete("/societies/{society_id}/action-items/{item_id}", status_code=204,
+               dependencies=[Depends(require_action_manage)])
+def delete_item(society_id: UUID, item_id: UUID) -> None:
+    with tenant_session(society_id) as db:
+        db.delete(_get(db, item_id))

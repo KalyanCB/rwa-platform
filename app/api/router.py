@@ -1,8 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
-    access, admin, approvals, assets, auth, health, maintenance, members, public, readings,
-    softservices, uploads, water,
+    access, action_tracker, admin, approvals, assets, auth, health, maintenance, members, public,
+    readings, softservices, uploads, water,
 )
 
 api_router = APIRouter()
@@ -20,3 +20,4 @@ api_router.include_router(members.router, prefix="/admin", tags=["members"])
 api_router.include_router(access.router, prefix="/admin", tags=["access"])
 api_router.include_router(approvals.router, prefix="/admin", tags=["approvals"])
 api_router.include_router(softservices.router, prefix="/admin", tags=["softservices"])
+api_router.include_router(action_tracker.router, prefix="/admin", tags=["action-tracker"])

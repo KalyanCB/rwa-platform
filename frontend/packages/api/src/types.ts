@@ -913,3 +913,72 @@ export interface ChecklistSubmissionDetail extends ChecklistSubmissionOut {
 export interface ChecklistVerifyIn {
   verified_by?: string | null;
 }
+
+// ── Action Tracker (Action Board) ──────────────────────────────────────────────
+export interface ActionItemEventOut {
+  id: string;
+  kind: string;                 // created|update|status|reassign
+  note: string | null;
+  status_from: string | null;
+  status_to: string | null;
+  owner_from: string | null;
+  owner_to: string | null;
+  actor: string | null;
+  created_at: string;
+}
+export interface ActionItemOut {
+  id: string;
+  title: string;
+  description: string | null;
+  status: string;               // not_started|in_progress|awaiting_mc_approval|completed
+  owner_role: string;           // AFM|FM|CRM|MC
+  assignee: string | null;
+  assignee_person_id: string | null;
+  priority: string;             // low|med|high
+  due_date: string | null;
+  raised_by: string | null;
+  display_order: number;
+  last_update: string | null;
+  last_update_by: string | null;
+  last_update_at: string | null;
+  completed_at: string | null;
+  completed_by: string | null;
+  created_at: string;
+}
+export interface ActionItemDetail extends ActionItemOut {
+  events: ActionItemEventOut[];
+}
+export interface ActionItemCreate {
+  title: string;
+  description?: string | null;
+  owner_role?: string;
+  assignee?: string | null;
+  assignee_person_id?: string | null;
+  priority?: string;
+  due_date?: string | null;
+  status?: string;
+}
+export interface ActionItemEdit {
+  title?: string;
+  description?: string | null;
+  priority?: string;
+  due_date?: string | null;
+  assignee?: string | null;
+}
+export interface ActionMovePayload {
+  status: string;
+  note?: string | null;
+}
+export interface ActionAssignPayload {
+  owner_role?: string;
+  assignee?: string | null;
+  assignee_person_id?: string | null;
+  note?: string | null;
+}
+export interface ActionUpdatePayload {
+  note?: string | null;
+  owner_role?: string | null;
+  assignee?: string | null;
+  assignee_person_id?: string | null;
+  status?: string | null;
+}
