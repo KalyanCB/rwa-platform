@@ -1,0 +1,443 @@
+import { useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  useWindowDimensions, View,
+} from 'react-native';
+
+import type { ActionItemDetail, ActionItemOut, MemberOut, SocietyResponse } from '@rwa/api';
+
+import { api } from '../../../../src/api';
+import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { Button, Card, ErrorText } from '../../../../src/components';
+import { fmtIST, fmtISTDate } from '../../../../src/datetime';
+import { useAuthStore } from '../../../../src/store';
+import { colors, radius, spacing } from '../../../../src/theme';
+import { DragItem, DropZone } from '../../../../src/WebDnd';
+
+const COLUMNS = [
+  { key: 'not_started', label: 'Not Started' },
+  { key: 'in_progress', label: 'In Progress' },
+  { key: 'awaiting_mc_approval', label: 'Awaiting MC Approval' },
+  { key: 'completed', label: 'Completed' },
+] as const;
+const ROLES = ['AFM', 'FM', 'CRM', 'MC'] as const;
+const PRIORITIES = ['low', 'med', 'high'] as const;
+
+const ROLE_COLOR: Record<string, string> = { AFM: '#6c7a89', FM: '#3d8fd1', CRM: '#9b59b6', MC: '#3dba7a' };
+const PRIO_COLOR: Record<string, string> = { low: '#5c6d82', med: '#d4a017', high: '#e05252' };
+const statusLabel = (k: string) => COLUMNS.find((c) => c.key === k)?.label ?? k;
+
+export default function ActionBoard() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useAuthStore((s) => s.me);
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const canEdit = privileged || ROLES.includes((me?.role ?? '') as (typeof ROLES)[number]);
+  const canManage = privileged || ['CRM', 'MC'].includes(me?.role ?? '');
+  const { width } = useWindowDimensions();
+  const isPhone = width < 768;
+
+  const [society, setSociety] = useState<SocietyResponse | null>(null);
+  const [items, setItems] = useState<ActionItemOut[]>([]);
+  const [inbox, setInbox] = useState<ActionItemOut[]>([]);
+  const [members, setMembers] = useState<MemberOut[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<string>('not_started');
+  const [view, setView] = useState<'board' | 'inbox'>('board');
+  const [detail, setDetail] = useState<ActionItemDetail | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+
+  const load = useCallback(() => {
+    if (!id) return;
+    setLoading(true);
+    Promise.all([
+      api.admin.getSociety(id),
+      api.admin.listActionItems(id),
+      api.admin.listActionItems(id, { inbox: true }),
+      api.admin.listActionAssignees(id).catch(() => [] as MemberOut[]),
+    ])
+      .then(([soc, its, inb, mem]) => { setSociety(soc); setItems(its); setInbox(inb); setMembers(mem); })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .finally(() => setLoading(false));
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+
+  const byStatus = useMemo(() => {
+    const m: Record<string, ActionItemOut[]> = {};
+    for (const c of COLUMNS) m[c.key] = [];
+    for (const it of items) (m[it.status] ?? (m[it.status] = [])).push(it);
+    return m;
+  }, [items]);
+
+  const move = async (itemId: string, status: string) => {
+    if (!id) return;
+    const it = items.find((x) => x.id === itemId);
+    if (!it || it.status === status) return;
+    setItems((prev) => prev.map((x) => (x.id === itemId ? { ...x, status } : x)));  // optimistic
+    try { await api.admin.moveActionItem(id, itemId, { status }); load(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Move failed'); load(); }
+  };
+
+  const openDetail = async (itemId: string) => {
+    if (!id) return;
+    try { setDetail(await api.admin.getActionItem(id, itemId)); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Failed to open'); }
+  };
+
+  const card = (it: ActionItemOut) => (
+    <DragItem key={it.id} id={it.id} disabled={!canEdit}>
+      <Pressable onPress={() => openDetail(it.id)} style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}>
+        <View style={styles.cardTop}>
+          <View style={styles.cardChips}>
+            <View style={[styles.roleChip, { backgroundColor: ROLE_COLOR[it.owner_role] ?? colors.border }]}>
+              <Text style={styles.roleChipTx}>{it.owner_role}</Text>
+            </View>
+            {it.assignee ? <Text style={styles.assignee}>→ {it.assignee}</Text> : null}
+          </View>
+          <View style={[styles.prioDot, { backgroundColor: PRIO_COLOR[it.priority] ?? colors.border }]} />
+        </View>
+        <Text style={styles.cardTitle}>{it.title}</Text>
+        {it.last_update ? (
+          <Text style={styles.cardUpdate} numberOfLines={2}>
+            “{it.last_update}”{it.last_update_by ? ` — ${it.last_update_by}` : ''}
+          </Text>
+        ) : null}
+        {it.due_date ? <Text style={styles.cardDue}>Due {fmtISTDate(it.due_date)}</Text> : null}
+      </Pressable>
+    </DragItem>
+  );
+
+  const column = (c: (typeof COLUMNS)[number]) => {
+    const list = byStatus[c.key] ?? [];
+    return (
+      <DropZone onDropId={canEdit ? (itemId) => move(itemId, c.key) : () => {}} style={{ flex: isPhone ? undefined : 1 }}>
+        <View style={[styles.col, isPhone && styles.colPhone]}>
+          <View style={styles.colHead}>
+            <Text style={styles.colTitle}>{c.label}</Text>
+            <View style={styles.countPill}><Text style={styles.countTx}>{list.length}</Text></View>
+          </View>
+          {list.length === 0 && <Text style={styles.empty}>—</Text>}
+          {list.map(card)}
+        </View>
+      </DropZone>
+    );
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <Breadcrumb items={[
+        { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
+        { label: 'Action Board' },
+      ]} />
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Action Board</Text>
+          <Text style={styles.subtitle}>Track action items across AFM · FM · CRM · MC — drag a card, or tap to update.</Text>
+        </View>
+        {canEdit && <Button title="+ New item" onPress={() => setShowCreate(true)} />}
+      </View>
+      <ErrorText>{error}</ErrorText>
+
+      <View style={styles.viewToggle}>
+        <Pressable onPress={() => setView('board')} style={[styles.vtBtn, view === 'board' && styles.vtOn]}>
+          <Text style={[styles.vtTx, view === 'board' && styles.vtTxOn]}>Board</Text>
+        </Pressable>
+        <Pressable onPress={() => setView('inbox')} style={[styles.vtBtn, view === 'inbox' && styles.vtOn]}>
+          <Text style={[styles.vtTx, view === 'inbox' && styles.vtTxOn]}>My Inbox</Text>
+          {inbox.length > 0 && <View style={styles.inboxBadge}><Text style={styles.inboxBadgeTx}>{inbox.length}</Text></View>}
+        </Pressable>
+      </View>
+
+      {loading ? (
+        <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
+      ) : view === 'inbox' ? (
+        <View style={styles.inboxList}>
+          <Text style={styles.inboxHint}>Pending items assigned to you.</Text>
+          {inbox.length === 0 && <Card><Text style={styles.empty}>Your inbox is clear 🎉</Text></Card>}
+          {inbox.map((it) => (
+            <View key={it.id} style={styles.inboxItemWrap}>
+              <View style={[styles.inboxStatusTag]}><Text style={styles.inboxStatusTx}>{statusLabel(it.status)}</Text></View>
+              {card(it)}
+            </View>
+          ))}
+        </View>
+      ) : isPhone ? (
+        <>
+          <View style={styles.tabs}>
+            {COLUMNS.map((c) => {
+              const on = tab === c.key;
+              return (
+                <Pressable key={c.key} onPress={() => setTab(c.key)} style={[styles.tab, on && styles.tabOn]}>
+                  <Text style={[styles.tabTx, on && styles.tabTxOn]} numberOfLines={1}>{c.label}</Text>
+                  <Text style={[styles.tabCount, on && styles.tabTxOn]}>{(byStatus[c.key] ?? []).length}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {column(COLUMNS.find((c) => c.key === tab)!)}
+        </>
+      ) : (
+        <View style={styles.board}>{COLUMNS.map((c) => <React.Fragment key={c.key}>{column(c)}</React.Fragment>)}</View>
+      )}
+
+      {showCreate && id && (
+        <CreateModal societyId={id} members={members} onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); }} />
+      )}
+      {detail && id && (
+        <DetailModal
+          societyId={id} item={detail} members={members} canManage={canManage}
+          onClose={() => setDetail(null)}
+          onChanged={(d) => { setDetail(d); load(); }}
+          onDeleted={() => { setDetail(null); load(); }}
+        />
+      )}
+    </ScrollView>
+  );
+}
+
+// ── Create ───────────────────────────────────────────────────────────────────
+function CreateModal({ societyId, members, onClose, onCreated }: { societyId: string; members: MemberOut[]; onClose: () => void; onCreated: () => void }) {
+  const [title, setTitle] = useState('');
+  const [desc, setDesc] = useState('');
+  const [owner, setOwner] = useState<string>('FM');
+  const [assignee, setAssignee] = useState<MemberOut | null>(null);
+  const [priority, setPriority] = useState<string>('med');
+  const [due, setDue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!title.trim()) { setErr('Title is required'); return; }
+    setBusy(true); setErr(null);
+    try {
+      await api.admin.createActionItem(societyId, {
+        title: title.trim(), description: desc.trim() || null, owner_role: owner,
+        assignee: assignee?.name ?? null, assignee_person_id: assignee?.person_id ?? null,
+        priority, due_date: due.trim() || null,
+      });
+      onCreated();
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Create failed'); setBusy(false); }
+  };
+
+  return (
+    <Overlay onClose={onClose} title="New action item">
+      <Labeled label="Title"><TextInput value={title} onChangeText={setTitle} placeholder="e.g. Lift AMC renewal" placeholderTextColor={colors.textMuted} style={styles.input} /></Labeled>
+      <Labeled label="Description"><TextInput value={desc} onChangeText={setDesc} placeholder="Optional" placeholderTextColor={colors.textMuted} style={[styles.input, { height: 64 }]} multiline /></Labeled>
+      <Labeled label="Owner role"><ChipRow options={ROLES} value={owner} onPick={setOwner} colorMap={ROLE_COLOR} /></Labeled>
+      <Labeled label={owner === 'MC' ? 'Assign to office bearer' : 'Assign to (optional)'}>
+        <PersonPicker members={members} ownerRole={owner} value={assignee} onPick={setAssignee} />
+      </Labeled>
+      <Labeled label="Priority"><ChipRow options={PRIORITIES} value={priority} onPick={setPriority} colorMap={PRIO_COLOR} /></Labeled>
+      <Labeled label="Due date (YYYY-MM-DD)"><TextInput value={due} onChangeText={setDue} placeholder="optional" placeholderTextColor={colors.textMuted} style={styles.input} /></Labeled>
+      <ErrorText>{err}</ErrorText>
+      <View style={styles.modalActions}>
+        <Button title="Cancel" variant="ghost" onPress={onClose} />
+        <Button title={busy ? 'Creating…' : 'Create'} onPress={submit} loading={busy} disabled={busy} />
+      </View>
+    </Overlay>
+  );
+}
+
+// ── Detail + timeline + composer ───────────────────────────────────────────────
+function DetailModal({ societyId, item, members, canManage, onClose, onChanged, onDeleted }: {
+  societyId: string; item: ActionItemDetail; members: MemberOut[]; canManage: boolean;
+  onClose: () => void; onChanged: (d: ActionItemDetail) => void; onDeleted: () => void;
+}) {
+  const [note, setNote] = useState('');
+  const [owner, setOwner] = useState<string | null>(null);
+  const [assignee, setAssignee] = useState<MemberOut | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const post = async () => {
+    if (!note.trim() && !owner && !status && !assignee) { setErr('Add an update, reassign, or move it'); return; }
+    setBusy(true); setErr(null);
+    try {
+      const d = await api.admin.postActionUpdate(societyId, item.id, {
+        note: note.trim() || null, owner_role: owner, status,
+        assignee: assignee?.name ?? undefined, assignee_person_id: assignee?.person_id ?? undefined,
+      });
+      setNote(''); setOwner(null); setStatus(null); setAssignee(null); onChanged(d);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Update failed'); }
+    finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (typeof window !== 'undefined' && !window.confirm('Delete this item and its whole timeline?')) return;
+    try { await api.admin.deleteActionItem(societyId, item.id); onDeleted(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Delete failed'); }
+  };
+
+  return (
+    <Overlay onClose={onClose} title={item.title}>
+      <View style={styles.detailMeta}>
+        <View style={[styles.roleChip, { backgroundColor: ROLE_COLOR[item.owner_role] ?? colors.border }]}><Text style={styles.roleChipTx}>{item.owner_role}</Text></View>
+        <Text style={styles.metaTx}>{statusLabel(item.status)}</Text>
+        {item.assignee ? <Text style={styles.metaTx}>· {item.assignee}</Text> : null}
+        <Text style={styles.metaTx}>· {item.priority}</Text>
+        {item.due_date ? <Text style={styles.metaTx}>· due {fmtISTDate(item.due_date)}</Text> : null}
+      </View>
+      {item.description ? <Text style={styles.detailDesc}>{item.description}</Text> : null}
+
+      <Text style={styles.sectionLabel}>Timeline</Text>
+      <View style={styles.timeline}>
+        {item.events.map((e) => (
+          <View key={e.id} style={styles.event}>
+            <View style={styles.eventDot} />
+            <View style={{ flex: 1 }}>
+              {e.note ? <Text style={styles.eventNote}>{e.note}</Text> : null}
+              {e.owner_from && e.owner_to && e.owner_from !== e.owner_to ? <Text style={styles.eventMeta}>reassigned {e.owner_from} → {e.owner_to}</Text> : null}
+              {e.status_from && e.status_to && e.status_from !== e.status_to ? <Text style={styles.eventMeta}>moved {statusLabel(e.status_from)} → {statusLabel(e.status_to)}</Text> : null}
+              <Text style={styles.eventWhen}>{e.actor ?? '—'} · {fmtIST(e.created_at)}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+
+      <Text style={styles.sectionLabel}>Add update</Text>
+      <TextInput value={note} onChangeText={setNote} placeholder="e.g. Working on gathering quotes" placeholderTextColor={colors.textMuted} style={[styles.input, { height: 60 }]} multiline />
+      <Text style={styles.miniLabel}>Reassign to role (optional)</Text>
+      <ChipRow options={ROLES} value={owner} onPick={(v) => setOwner(owner === v ? null : v)} colorMap={ROLE_COLOR} />
+      <Text style={styles.miniLabel}>{(owner ?? item.owner_role) === 'MC' ? 'Assign to office bearer (optional)' : 'Assign to person (optional)'}</Text>
+      <PersonPicker members={members} ownerRole={owner ?? item.owner_role} value={assignee} onPick={(m) => setAssignee(assignee?.person_id === m.person_id ? null : m)} />
+      <Text style={styles.miniLabel}>Move to (optional)</Text>
+      <ChipRow options={COLUMNS.map((c) => c.key)} value={status} onPick={(v) => setStatus(status === v ? null : v)} labelMap={Object.fromEntries(COLUMNS.map((c) => [c.key, c.label]))} />
+      <ErrorText>{err}</ErrorText>
+      <View style={styles.modalActions}>
+        {canManage ? <Button title="Delete" variant="ghost" onPress={remove} /> : <View />}
+        <Button title={busy ? 'Posting…' : 'Post update'} onPress={post} loading={busy} disabled={busy} />
+      </View>
+    </Overlay>
+  );
+}
+
+// ── small UI helpers ───────────────────────────────────────────────────────────
+function Overlay({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+          <ScrollView>
+            <Text style={styles.sheetTitle}>{title}</Text>
+            {children}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
+  return <View style={{ marginBottom: spacing(1.5) }}><Text style={styles.miniLabel}>{label}</Text>{children}</View>;
+}
+function PersonPicker({ members, ownerRole, value, onPick }: {
+  members: MemberOut[]; ownerRole: string; value: MemberOut | null; onPick: (m: MemberOut) => void;
+}) {
+  const list = members.filter((m) => m.status === 'active' && (ownerRole === 'MC' ? m.category === 'committee' : true));
+  if (list.length === 0) return <Text style={styles.pickerEmpty}>No members available to assign.</Text>;
+  return (
+    <ScrollView style={styles.picker} nestedScrollEnabled showsVerticalScrollIndicator>
+      {list.map((m) => {
+        const on = value?.person_id === m.person_id;
+        return (
+          <Pressable key={m.id} onPress={() => onPick(m)} style={[styles.pickRow, on && styles.pickRowOn]}>
+            <Text style={[styles.pickName, on && styles.pickNameOn]} numberOfLines={1}>{m.name}</Text>
+            {m.role ? <Text style={styles.pickRole}>{m.role}</Text> : null}
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+function ChipRow({ options, value, onPick, colorMap, labelMap }: {
+  options: readonly string[]; value: string | null; onPick: (v: string) => void;
+  colorMap?: Record<string, string>; labelMap?: Record<string, string>;
+}) {
+  return (
+    <View style={styles.chipRow}>
+      {options.map((o) => {
+        const on = value === o;
+        return (
+          <Pressable key={o} onPress={() => onPick(o)}
+            style={[styles.chip, on && { backgroundColor: colorMap?.[o] ?? colors.accent, borderColor: colorMap?.[o] ?? colors.accent }]}>
+            <Text style={[styles.chipTx, on && styles.chipTxOn]}>{labelMap?.[o] ?? o}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: spacing(3), maxWidth: 1200, width: '100%', alignSelf: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(2), marginBottom: spacing(1) },
+  title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
+  subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
+  board: { flexDirection: 'row', gap: spacing(1.5), alignItems: 'flex-start', marginTop: spacing(1) },
+  col: { backgroundColor: colors.panel ?? '#0f1722', borderRadius: 10, padding: spacing(1.25), gap: spacing(1), minHeight: 120 },
+  colPhone: { marginTop: spacing(1.5) },
+  colHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing(0.5) },
+  colTitle: { color: colors.textPrimary, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4, flex: 1 },
+  countPill: { backgroundColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1), minWidth: 22, alignItems: 'center' },
+  countTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  empty: { color: colors.textMuted, fontSize: 12, textAlign: 'center', paddingVertical: spacing(1) },
+  card: { backgroundColor: colors.panelElevated ?? '#16202c', borderRadius: 8, borderWidth: 1, borderColor: colors.border, padding: spacing(1.25), marginBottom: spacing(1), gap: spacing(0.5) },
+  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  roleChip: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },
+  roleChipTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
+  prioDot: { width: 10, height: 10, borderRadius: 5 },
+  cardTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  cardUpdate: { color: colors.textSecondary, fontSize: 12, fontStyle: 'italic' },
+  cardDue: { color: colors.textMuted, fontSize: 11 },
+  tabs: { flexDirection: 'row', gap: spacing(0.5), marginTop: spacing(1), borderBottomWidth: 1, borderBottomColor: colors.border },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: spacing(1), borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  tabOn: { borderBottomColor: colors.accent },
+  tabTx: { color: colors.textSecondary, fontSize: 11, fontWeight: '600', textAlign: 'center' },
+  tabTxOn: { color: colors.accent, fontWeight: '800' },
+  tabCount: { color: colors.textMuted, fontSize: 11 },
+  // modal
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: spacing(2) },
+  sheet: { backgroundColor: colors.panel ?? '#0f1722', borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: spacing(2.5), width: '100%', maxWidth: 560, maxHeight: '88%' },
+  sheetTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: '800', marginBottom: spacing(1.5) },
+  input: { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.textPrimary, paddingHorizontal: spacing(1.25), paddingVertical: spacing(1), fontSize: 14 },
+  miniLabel: { color: colors.textMuted, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: spacing(0.5), marginTop: spacing(0.5) },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75) },
+  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
+  chipTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  chipTxOn: { color: '#0b1016', fontWeight: '800' },
+  modalActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing(2), gap: spacing(1) },
+  detailMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.75), flexWrap: 'wrap' },
+  metaTx: { color: colors.textSecondary, fontSize: 13 },
+  detailDesc: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(1) },
+  sectionLabel: { color: colors.textPrimary, fontSize: 13, fontWeight: '800', marginTop: spacing(2), marginBottom: spacing(1), textTransform: 'uppercase', letterSpacing: 0.4 },
+  timeline: { gap: spacing(1.25) },
+  event: { flexDirection: 'row', gap: spacing(1) },
+  eventDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, marginTop: 5 },
+  eventNote: { color: colors.textPrimary, fontSize: 13 },
+  eventMeta: { color: colors.textSecondary, fontSize: 12 },
+  eventWhen: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
+  // view toggle + inbox
+  viewToggle: { flexDirection: 'row', gap: spacing(0.5), marginTop: spacing(1.5) },
+  vtBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.75), paddingHorizontal: spacing(1.75), paddingVertical: spacing(1), borderRadius: 999, borderWidth: 1, borderColor: colors.border },
+  vtOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  vtTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  vtTxOn: { color: colors.accentText },
+  inboxBadge: { backgroundColor: colors.negative, borderRadius: 999, minWidth: 18, paddingHorizontal: 5, alignItems: 'center' },
+  inboxBadgeTx: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  inboxList: { marginTop: spacing(2), maxWidth: 560, gap: spacing(1) },
+  inboxHint: { color: colors.textMuted, fontSize: 12, marginBottom: spacing(0.5) },
+  inboxItemWrap: { gap: spacing(0.5) },
+  inboxStatusTag: { alignSelf: 'flex-start', backgroundColor: colors.panelElevated, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },
+  inboxStatusTx: { color: colors.textSecondary, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
+  cardChips: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.75), flex: 1, flexWrap: 'wrap' },
+  assignee: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
+  // person picker
+  picker: { maxHeight: 150, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
+  pickerEmpty: { color: colors.textMuted, fontSize: 12, fontStyle: 'italic' },
+  pickRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing(1.25), paddingVertical: spacing(1), borderBottomWidth: 1, borderBottomColor: colors.border },
+  pickRowOn: { backgroundColor: colors.accent },
+  pickName: { color: colors.textPrimary, fontSize: 13, fontWeight: '600', flex: 1 },
+  pickNameOn: { color: colors.accentText },
+  pickRole: { color: colors.textMuted, fontSize: 11 },
+});

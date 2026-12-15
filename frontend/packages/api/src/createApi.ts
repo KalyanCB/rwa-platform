@@ -90,6 +90,13 @@ import type {
   ChecklistSubmissionDetail,
   ChecklistSubmissionCreate,
   ChecklistVerifyIn,
+  ActionItemOut,
+  ActionItemDetail,
+  ActionItemCreate,
+  ActionItemEdit,
+  ActionMovePayload,
+  ActionAssignPayload,
+  ActionUpdatePayload,
 } from './types';
 
 export interface RwaApi {
@@ -215,6 +222,16 @@ export interface RwaApi {
     getChecklistSubmission: (societyId: string, submissionId: string) => Promise<ChecklistSubmissionDetail>;
     submitChecklist: (societyId: string, templateId: string, body: ChecklistSubmissionCreate) => Promise<ChecklistSubmissionDetail>;
     verifyChecklistSubmission: (societyId: string, submissionId: string, body: ChecklistVerifyIn) => Promise<ChecklistSubmissionDetail>;
+    // Action Tracker (Action Board)
+    listActionAssignees: (societyId: string) => Promise<MemberOut[]>;
+    listActionItems: (societyId: string, params?: { status?: string; ownerRole?: string; mine?: boolean; inbox?: boolean }) => Promise<ActionItemOut[]>;
+    getActionItem: (societyId: string, itemId: string) => Promise<ActionItemDetail>;
+    createActionItem: (societyId: string, body: ActionItemCreate) => Promise<ActionItemDetail>;
+    editActionItem: (societyId: string, itemId: string, body: ActionItemEdit) => Promise<ActionItemDetail>;
+    moveActionItem: (societyId: string, itemId: string, body: ActionMovePayload) => Promise<ActionItemDetail>;
+    assignActionItem: (societyId: string, itemId: string, body: ActionAssignPayload) => Promise<ActionItemDetail>;
+    postActionUpdate: (societyId: string, itemId: string, body: ActionUpdatePayload) => Promise<ActionItemDetail>;
+    deleteActionItem: (societyId: string, itemId: string) => Promise<void>;
   };
 }
 
@@ -415,6 +432,31 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-templates/${templateId}/submissions`, body),
       verifyChecklistSubmission: (societyId, submissionId, body) =>
         client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-submissions/${submissionId}/verify`, body),
+      // Action Tracker (Action Board)
+      listActionAssignees: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/action-assignees`),
+      listActionItems: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.status) q.set('status', params.status);
+        if (params?.ownerRole) q.set('owner_role', params.ownerRole);
+        if (params?.mine) q.set('mine', 'true');
+        if (params?.inbox) q.set('inbox', 'true');
+        const qs = q.toString();
+        return client.get<ActionItemOut[]>(`${s(societyId)}/action-items${qs ? `?${qs}` : ''}`);
+      },
+      getActionItem: (societyId, itemId) =>
+        client.get<ActionItemDetail>(`${s(societyId)}/action-items/${itemId}`),
+      createActionItem: (societyId, body) =>
+        client.post<ActionItemDetail>(`${s(societyId)}/action-items`, body),
+      editActionItem: (societyId, itemId, body) =>
+        client.patch<ActionItemDetail>(`${s(societyId)}/action-items/${itemId}`, body),
+      moveActionItem: (societyId, itemId, body) =>
+        client.post<ActionItemDetail>(`${s(societyId)}/action-items/${itemId}/move`, body),
+      assignActionItem: (societyId, itemId, body) =>
+        client.post<ActionItemDetail>(`${s(societyId)}/action-items/${itemId}/assign`, body),
+      postActionUpdate: (societyId, itemId, body) =>
+        client.post<ActionItemDetail>(`${s(societyId)}/action-items/${itemId}/update`, body),
+      deleteActionItem: (societyId, itemId) =>
+        client.del<void>(`${s(societyId)}/action-items/${itemId}`),
     },
   };
 }
