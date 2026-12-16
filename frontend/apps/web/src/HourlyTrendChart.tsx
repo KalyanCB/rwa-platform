@@ -33,7 +33,9 @@ export function HourlyTrendChart({ hours, peak, height = 100 }: {
   if (!hasData) {
     return <Text style={styles.empty}>No hourly readings in the last 24 h yet — log the hourly round to build the trend.</Text>;
   }
-  const active = sel != null ? hours[sel] : null;
+  // Newest first: "now" (today) on the left, running back to ~24 h ago (yesterday).
+  const ordered = [...hours].reverse();
+  const active = sel != null ? ordered[sel] : null;
   return (
     <View>
       {/* tooltip line — fixed height so the layout never jumps */}
@@ -51,12 +53,12 @@ export function HourlyTrendChart({ hours, peak, height = 100 }: {
       </View>
 
       <View style={[styles.chart, { height }]}>
-        {hours.map((h, i) => {
+        {ordered.map((h, i) => {
           const on = h.consumption_kl > 0;
           const bh = on ? Math.max(3, (h.consumption_kl / max) * barMax) : 0;
           const isSel = sel === i;
-          const isLast = i === hours.length - 1;
-          const xlabel = isLast ? 'now' : (i % 6 === 0 ? fmtHour(h.label) : '');
+          const isNow = i === 0;
+          const xlabel = isNow ? 'now' : (i % 6 === 0 ? fmtHour(h.label) : '');
           return (
             <Pressable
               key={h.hour}
@@ -80,11 +82,13 @@ export function HourlyTrendChart({ hours, peak, height = 100 }: {
                   opacity: sel == null || isSel ? 1 : 0.45,
                 }]} />
               </View>
-              <Text style={[styles.xlabel, isLast && styles.xlabelNow]} numberOfLines={1}>{xlabel}</Text>
+              <Text style={[styles.xlabel, isNow && styles.xlabelNow]} numberOfLines={1}>{xlabel}</Text>
             </Pressable>
           );
         })}
       </View>
+
+      <Text style={styles.dirCaption}>◀ now (today) · 24 h ago (yesterday) ▶</Text>
 
       <View style={styles.legend}>
         <View style={styles.legItem}><View style={[styles.swatch, { backgroundColor: colors.accent }]} /><Text style={styles.legTx}>consumption</Text></View>
@@ -110,6 +114,7 @@ const styles = StyleSheet.create({
   inflowDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#3dd6c4', marginBottom: 2 },
   xlabel: { color: colors.textMuted, fontSize: 9, marginTop: 3, height: X_ROW },
   xlabelNow: { color: colors.accent, fontWeight: '800' },
+  dirCaption: { color: colors.textMuted, fontSize: 10, marginTop: 4 },
   legend: { flexDirection: 'row', gap: spacing(1.5), marginTop: spacing(1), flexWrap: 'wrap' },
   legItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   swatch: { width: 10, height: 10, borderRadius: 2 },
