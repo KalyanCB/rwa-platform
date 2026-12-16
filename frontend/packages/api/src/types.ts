@@ -889,6 +889,7 @@ export interface ChecklistSectionOut {
 export interface ChecklistTemplateOut {
   id: string;
   name: string;
+  kind: string;                 // checklist | staff
   area: string;
   description: string | null;
   active: boolean;
@@ -902,6 +903,7 @@ export interface ChecklistTemplateDetail extends ChecklistTemplateOut {
 }
 export interface ChecklistTemplateCreate {
   name: string;
+  kind?: string;
   area?: string;
   description?: string | null;
   active?: boolean;
@@ -909,6 +911,7 @@ export interface ChecklistTemplateCreate {
 }
 export interface ChecklistTemplateUpdate {
   name?: string;
+  kind?: string;
   area?: string;
   description?: string | null;
   active?: boolean;
@@ -918,12 +921,14 @@ export interface ChecklistTaskCreate {
   text: string;
   requires_photo?: boolean;
   display_order?: number;
+  attrs?: Record<string, unknown>;
 }
 export interface ChecklistTaskUpdate {
   text?: string;
   requires_photo?: boolean;
   active?: boolean;
   display_order?: number;
+  attrs?: Record<string, unknown>;
 }
 export interface ChecklistSectionCreate {
   name: string;
@@ -1089,6 +1094,65 @@ export interface ChecklistObservationUpdateIn {
   photos?: string[];
   assigned_to?: string | null;
   actor?: string | null;
+}
+// Staff Deployments — daily sheet filled against a 'staff' template
+export interface StaffLineIn {
+  task_id?: string | null;
+  section_id?: string | null;
+  area_label: string;
+  tower_label?: string | null;
+  shift?: string | null;            // security: morning | evening
+  male_count?: number;
+  female_count?: number;
+  equipment?: string | null;
+  deep_clean?: boolean;
+  display_order?: number;
+}
+export interface StaffLineOut {
+  id: string;
+  task_id: string | null;
+  section_id: string | null;
+  area_label: string;
+  tower_label: string | null;
+  shift: string | null;
+  male_count: number;
+  female_count: number;
+  total: number;
+  equipment: string | null;
+  deep_clean: boolean;
+  display_order: number;
+}
+export interface StaffDeploymentSaveIn {
+  notes?: string | null;
+  actor?: string | null;
+  lines: StaffLineIn[];
+}
+export interface StaffDeploymentOut {
+  id: string;
+  template_id: string;
+  template_name: string | null;
+  deploy_date: string;
+  notes: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  lines: StaffLineOut[];
+  total_staff: number;
+  total_male: number;
+  total_female: number;
+}
+export interface DeepCleanTowerStatus {
+  tower_label: string;
+  last_deep_clean: string | null;
+  days_ago: number | null;
+  compliant: boolean;
+}
+export interface StaffInsightsOut {
+  as_of: string;
+  window_days: number;
+  towers: DeepCleanTowerStatus[];
+  overdue_count: number;
 }
 // AFM/FM live coverage board
 export interface ChecklistCoverageCell {

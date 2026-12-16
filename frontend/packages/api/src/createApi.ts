@@ -80,6 +80,9 @@ import type {
   UnitBrief,
   UnitUpdate,
   ChecklistTemplateOut,
+  StaffDeploymentOut,
+  StaffDeploymentSaveIn,
+  StaffInsightsOut,
   ChecklistTemplateDetail,
   ChecklistTemplateCreate,
   ChecklistTemplateUpdate,
@@ -225,7 +228,7 @@ export interface RwaApi {
     uploadReadingPhoto: (societyId: string, file: Blob) => Promise<UploadResult>;
     fetchReadingPhoto: (societyId: string, key: string) => Promise<Blob>;
     // Soft Services (housekeeping) checklists
-    listChecklistTemplates: (societyId: string, area?: string) => Promise<ChecklistTemplateOut[]>;
+    listChecklistTemplates: (societyId: string, area?: string, kind?: string) => Promise<ChecklistTemplateOut[]>;
     getChecklistTemplate: (societyId: string, templateId: string) => Promise<ChecklistTemplateDetail>;
     createChecklistTemplate: (societyId: string, body: ChecklistTemplateCreate) => Promise<ChecklistTemplateDetail>;
     updateChecklistTemplate: (societyId: string, templateId: string, body: ChecklistTemplateUpdate) => Promise<ChecklistTemplateOut>;
@@ -251,6 +254,10 @@ export interface RwaApi {
     verifyChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationVerifyIn) => Promise<ChecklistObservationOut>;
     getChecklistObservation: (societyId: string, obsId: string) => Promise<ChecklistObservationDetail>;
     updateChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationUpdateIn) => Promise<ChecklistObservationDetail>;
+    // Staff Deployments (daily sheet against a 'staff' template)
+    getStaffDeployment: (societyId: string, templateId: string, day?: string) => Promise<StaffDeploymentOut>;
+    saveStaffDeployment: (societyId: string, templateId: string, body: StaffDeploymentSaveIn, day?: string) => Promise<StaffDeploymentOut>;
+    getStaffInsights: (societyId: string, templateId: string, params?: { day?: string; windowDays?: number }) => Promise<StaffInsightsOut>;
     // Action Tracker (Action Board)
     listActionAssignees: (societyId: string) => Promise<MemberOut[]>;
     listActionItems: (societyId: string, params?: { status?: string; ownerRole?: string; mine?: boolean; inbox?: boolean }) => Promise<ActionItemOut[]>;
@@ -441,8 +448,13 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       fetchReadingPhoto: (societyId, key) =>
         client.getBlob(`${s(societyId)}/reading-uploads/${key}`),
       // Soft Services (housekeeping) checklists
-      listChecklistTemplates: (societyId, area) =>
-        client.get<ChecklistTemplateOut[]>(`${s(societyId)}/checklist-templates${area ? `?area=${encodeURIComponent(area)}` : ''}`),
+      listChecklistTemplates: (societyId, area, kind) => {
+        const q = new URLSearchParams();
+        if (area) q.set('area', area);
+        if (kind) q.set('kind', kind);
+        const qs = q.toString();
+        return client.get<ChecklistTemplateOut[]>(`${s(societyId)}/checklist-templates${qs ? `?${qs}` : ''}`);
+      },
       getChecklistTemplate: (societyId, templateId) =>
         client.get<ChecklistTemplateDetail>(`${s(societyId)}/checklist-templates/${templateId}`),
       createChecklistTemplate: (societyId, body) =>
@@ -509,6 +521,18 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.get<ChecklistObservationDetail>(`${s(societyId)}/checklist-observations/${obsId}`),
       updateChecklistObservation: (societyId, obsId, body) =>
         client.post<ChecklistObservationDetail>(`${s(societyId)}/checklist-observations/${obsId}/update`, body),
+      // Staff Deployments
+      getStaffDeployment: (societyId, templateId, day) =>
+        client.get<StaffDeploymentOut>(`${s(societyId)}/staff-deployments/${templateId}${day ? `?day=${encodeURIComponent(day)}` : ''}`),
+      saveStaffDeployment: (societyId, templateId, body, day) =>
+        client.put<StaffDeploymentOut>(`${s(societyId)}/staff-deployments/${templateId}${day ? `?day=${encodeURIComponent(day)}` : ''}`, body),
+      getStaffInsights: (societyId, templateId, params) => {
+        const q = new URLSearchParams();
+        if (params?.day) q.set('day', params.day);
+        if (params?.windowDays != null) q.set('window_days', String(params.windowDays));
+        const qs = q.toString();
+        return client.get<StaffInsightsOut>(`${s(societyId)}/staff-deployments/${templateId}/insights${qs ? `?${qs}` : ''}`);
+      },
       // Action Tracker (Action Board)
       listActionAssignees: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/action-assignees`),
       listActionItems: (societyId, params) => {

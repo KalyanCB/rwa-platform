@@ -66,11 +66,14 @@ export default function EditChecklist() {
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
         { label: 'Soft Services', href: `/society/${id}/softservices` }, { label: 'Edit' },
       ]} />
-      <Text style={styles.title}>Edit checklist</Text>
+      <Text style={styles.title}>{tpl.kind === 'staff' ? 'Edit staff layout' : 'Edit checklist'}</Text>
+      {tpl.kind === 'staff' && (
+        <Text style={styles.staffHint}>Sections are departments (e.g. Housekeeping, Security — name a section “Security” to get morning/evening shifts in the daily sheet). Rows are the areas/posts staff get deployed to.</Text>
+      )}
       <ErrorText>{error}</ErrorText>
 
       <Card style={{ marginBottom: spacing(2) }}>
-        <Field label="Checklist name" value={name} onChangeText={setName} placeholder="e.g. Common Area HK Round" />
+        <Field label={tpl.kind === 'staff' ? 'Layout name' : 'Checklist name'} value={name} onChangeText={setName} placeholder={tpl.kind === 'staff' ? 'e.g. Daily Staff Deployment' : 'e.g. Common Area HK Round'} />
         <Field label="Description" value={desc} onChangeText={setDesc} placeholder="Optional" />
         <Button title="Save" onPress={saveMeta} disabled={busy} />
       </Card>
@@ -89,22 +92,24 @@ export default function EditChecklist() {
           ))}
           <View style={styles.addTaskRow}>
             <View style={{ flex: 1 }}>
-              <Field label="" value={newTask[sec.id] ?? ''} onChangeText={(t) => setNewTask((m) => ({ ...m, [sec.id]: t }))} placeholder="New task…" />
+              <Field label="" value={newTask[sec.id] ?? ''} onChangeText={(t) => setNewTask((m) => ({ ...m, [sec.id]: t }))} placeholder={tpl.kind === 'staff' ? 'New row — area / post…' : 'New task…'} />
             </View>
           </View>
           <View style={styles.addTaskCtrls}>
-            <Pressable onPress={() => setPhotoFlag((m) => ({ ...m, [sec.id]: !m[sec.id] }))} style={styles.chkBox}>
-              <View style={[styles.box, photoFlag[sec.id] && styles.boxOn]}>{photoFlag[sec.id] && <Text style={styles.tick}>✓</Text>}</View>
-              <Text style={styles.chkLabel}>Requires photo</Text>
-            </Pressable>
-            <Button title="Add task" variant="ghost" onPress={() => addTask(sec.id)} disabled={busy} />
+            {tpl.kind === 'staff' ? <View /> : (
+              <Pressable onPress={() => setPhotoFlag((m) => ({ ...m, [sec.id]: !m[sec.id] }))} style={styles.chkBox}>
+                <View style={[styles.box, photoFlag[sec.id] && styles.boxOn]}>{photoFlag[sec.id] && <Text style={styles.tick}>✓</Text>}</View>
+                <Text style={styles.chkLabel}>Requires photo</Text>
+              </Pressable>
+            )}
+            <Button title={tpl.kind === 'staff' ? 'Add row' : 'Add task'} variant="ghost" onPress={() => addTask(sec.id)} disabled={busy} />
           </View>
         </Card>
       ))}
 
       <Card style={{ marginBottom: spacing(2) }}>
-        <Field label="New section" value={newSection} onChangeText={setNewSection} placeholder="e.g. Podium, Basement 1" />
-        <Button title="Add section" onPress={addSection} disabled={busy} />
+        <Field label={tpl.kind === 'staff' ? 'New department' : 'New section'} value={newSection} onChangeText={setNewSection} placeholder={tpl.kind === 'staff' ? 'e.g. Housekeeping, Security' : 'e.g. Podium, Basement 1'} />
+        <Button title={tpl.kind === 'staff' ? 'Add department' : 'Add section'} onPress={addSection} disabled={busy} />
       </Card>
 
       <Button title="Done" variant="ghost" onPress={() => router.replace(`/society/${id}/softservices`)} />
@@ -116,6 +121,7 @@ export default function EditChecklist() {
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 820, width: '100%', alignSelf: 'center' },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800', marginBottom: spacing(1) },
+  staffHint: { color: colors.textMuted, fontSize: 12.5, marginBottom: spacing(1.5), lineHeight: 18 },
   secCard: { marginBottom: spacing(1.5) },
   secHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing(1) },
   secName: { color: colors.accent, fontSize: 15, fontWeight: '800' },
