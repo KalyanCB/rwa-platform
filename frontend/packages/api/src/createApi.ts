@@ -255,8 +255,8 @@ export interface RwaApi {
     getChecklistObservation: (societyId: string, obsId: string) => Promise<ChecklistObservationDetail>;
     updateChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationUpdateIn) => Promise<ChecklistObservationDetail>;
     // Staff Deployments (daily sheet against a 'staff' template)
-    getStaffDeployment: (societyId: string, templateId: string, day?: string) => Promise<StaffDeploymentOut>;
-    saveStaffDeployment: (societyId: string, templateId: string, body: StaffDeploymentSaveIn, day?: string) => Promise<StaffDeploymentOut>;
+    getStaffDeployment: (societyId: string, templateId: string, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
+    saveStaffDeployment: (societyId: string, templateId: string, body: StaffDeploymentSaveIn, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
     getStaffInsights: (societyId: string, templateId: string, params?: { day?: string; windowDays?: number }) => Promise<StaffInsightsOut>;
     // Action Tracker (Action Board)
     listActionAssignees: (societyId: string) => Promise<MemberOut[]>;
@@ -522,10 +522,20 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       updateChecklistObservation: (societyId, obsId, body) =>
         client.post<ChecklistObservationDetail>(`${s(societyId)}/checklist-observations/${obsId}/update`, body),
       // Staff Deployments
-      getStaffDeployment: (societyId, templateId, day) =>
-        client.get<StaffDeploymentOut>(`${s(societyId)}/staff-deployments/${templateId}${day ? `?day=${encodeURIComponent(day)}` : ''}`),
-      saveStaffDeployment: (societyId, templateId, body, day) =>
-        client.put<StaffDeploymentOut>(`${s(societyId)}/staff-deployments/${templateId}${day ? `?day=${encodeURIComponent(day)}` : ''}`, body),
+      getStaffDeployment: (societyId, templateId, day, shift) => {
+        const q = new URLSearchParams();
+        if (day) q.set('day', day);
+        if (shift) q.set('shift', shift);
+        const qs = q.toString();
+        return client.get<StaffDeploymentOut>(`${s(societyId)}/staff-deployments/${templateId}${qs ? `?${qs}` : ''}`);
+      },
+      saveStaffDeployment: (societyId, templateId, body, day, shift) => {
+        const q = new URLSearchParams();
+        if (day) q.set('day', day);
+        if (shift) q.set('shift', shift);
+        const qs = q.toString();
+        return client.put<StaffDeploymentOut>(`${s(societyId)}/staff-deployments/${templateId}${qs ? `?${qs}` : ''}`, body);
+      },
       getStaffInsights: (societyId, templateId, params) => {
         const q = new URLSearchParams();
         if (params?.day) q.set('day', params.day);

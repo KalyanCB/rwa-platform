@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -13,6 +13,7 @@ import { useAuthStore } from '../../../../../src/store';
 import { colors, radius, spacing } from '../../../../../src/theme';
 
 const SHIFTS = ['morning', 'evening'] as const;
+type Shift = (typeof SHIFTS)[number];
 const isSecurity = (name: string, attrs: Record<string, unknown> | undefined) =>
   !!(attrs && attrs.shift) || /secur|guard/i.test(name);
 
@@ -22,7 +23,6 @@ const digits = (s: string) => s.replace(/[^0-9]/g, '');
 const n = (s: string) => parseInt(s || '0', 10) || 0;
 
 export default function StaffFill() {
-  const router = useRouter();
   const { id, tid } = useLocalSearchParams<{ id: string; tid: string }>();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
@@ -33,31 +33,41 @@ export default function StaffFill() {
   const [cells, setCells] = useState<Record<string, Cell>>({});
   const [notes, setNotes] = useState('');
   const [insights, setInsights] = useState<StaffInsightsOut | null>(null);
-  const [deployDate, setDeployDate] = useState<string>('');
+  const [deployDate, setDeployDate] = useState('');
+  const [shift, setShift] = useState<Shift>('morning');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // key per row (+shift for security): taskId|shift
-  const ck = (taskId: string, shift?: string) => `${taskId}|${shift ?? ''}`;
+  // A template with a Security department is filled once per shift (morning/evening).
+  const shiftMode = useMemo(() => !!tpl?.sections.some((s) => isSecurity(s.name, s.attrs)), [tpl]);
+  const effShift = shiftMode ? shift : '';
 
-  const load = useCallback(() => {
+  // Load the template + insights once.
+  useEffect(() => {
     if (!id || !tid) return;
     setLoading(true);
     Promise.all([
       api.admin.getSociety(id),
       api.admin.getChecklistTemplate(id, tid),
-      api.admin.getStaffDeployment(id, tid),
       api.admin.getStaffInsights(id, tid).catch(() => null),
     ])
-      .then(([soc, t, dep, ins]) => {
-        setSociety(soc); setTpl(t); setNotes(dep.notes ?? ''); setDeployDate(dep.deploy_date);
-        setInsights(ins);
+      .then(([soc, t, ins]) => { setSociety(soc); setTpl(t); setInsights(ins); })
+      .catch((e: unknown) => { setError(e instanceof Error ? e.message : 'Failed to load'); setLoading(false); });
+  }, [id, tid]);
+
+  // Load the deployment sheet for the current shift (reloads when shift changes).
+  const loadDeployment = useCallback((sh: string) => {
+    if (!id || !tid) return;
+    setLoading(true); setError(null);
+    api.admin.getStaffDeployment(id, tid, undefined, sh)
+      .then((dep) => {
+        setNotes(dep.notes ?? ''); setDeployDate(dep.deploy_date);
         const next: Record<string, Cell> = {};
         for (const ln of dep.lines) {
           if (!ln.task_id) continue;
-          next[ck(ln.task_id, ln.shift ?? undefined)] = {
+          next[ln.task_id] = {
             male: ln.male_count ? String(ln.male_count) : '',
             female: ln.female_count ? String(ln.female_count) : '',
             equipment: ln.equipment ?? '',
@@ -66,10 +76,11 @@ export default function StaffFill() {
         }
         setCells(next);
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load sheet'))
       .finally(() => setLoading(false));
   }, [id, tid]);
-  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => { if (tpl) loadDeployment(effShift); }, [tpl, effShift, loadDeployment]);
 
   const setCell = (key: string, patch: Partial<Cell>) =>
     setCells((c) => ({ ...c, [key]: { ...(c[key] ?? emptyCell()), ...patch } }));
@@ -87,39 +98,47 @@ export default function StaffFill() {
       const lines: StaffLineIn[] = [];
       let order = 0;
       for (const sec of tpl.sections) {
-        const sec_security = isSecurity(sec.name, sec.attrs);
         for (const task of sec.tasks) {
-          const shifts = sec_security ? SHIFTS : [undefined];
-          for (const sh of shifts) {
-            const c = cells[ck(task.id, sh)];
-            if (!c) continue;
-            const male = n(c.male), female = n(c.female);
-            if (male === 0 && female === 0 && !c.deep_clean && !c.equipment.trim()) continue;
-            lines.push({
-              task_id: task.id, section_id: sec.id, area_label: task.text,
-              tower_label: sec_security ? null : task.text,
-              shift: sh ?? null, male_count: male, female_count: female,
-              equipment: c.equipment.trim() || null, deep_clean: c.deep_clean, display_order: order++,
-            });
-          }
+          const c = cells[task.id];
+          if (!c) continue;
+          const male = n(c.male), female = n(c.female);
+          const hasEquip = !shiftMode && !!c.equipment.trim();
+          const hasDeep = !shiftMode && c.deep_clean;
+          if (male === 0 && female === 0 && !hasEquip && !hasDeep) continue;
+          lines.push({
+            task_id: task.id, section_id: sec.id, area_label: task.text,
+            tower_label: shiftMode ? null : task.text,
+            shift: shiftMode ? shift : null, male_count: male, female_count: female,
+            equipment: hasEquip ? c.equipment.trim() : null, deep_clean: hasDeep, display_order: order++,
+          });
         }
       }
-      await api.admin.saveStaffDeployment(id, tid, { notes: notes.trim() || null, actor: me?.name ?? null, lines });
-      const ins = await api.admin.getStaffInsights(id, tid).catch(() => null);
-      setInsights(ins);
+      await api.admin.saveStaffDeployment(id, tid, { notes: notes.trim() || null, actor: me?.name ?? null, lines }, undefined, effShift);
+      if (!shiftMode) setInsights(await api.admin.getStaffInsights(id, tid).catch(() => null));
       setSavedAt(new Date().toLocaleTimeString());
     } catch (e) { setError(e instanceof Error ? e.message : 'Save failed'); }
     finally { setSaving(false); }
   };
 
-  const numInput = (key: string, field: 'male' | 'female', placeholder: string, fill = false) => (
+  const numInput = (key: string, field: 'male' | 'female') => (
     <TextInput
       editable={canEdit}
       value={cells[key]?.[field] ?? ''}
       onChangeText={(v) => setCell(key, { [field]: digits(v) })}
-      placeholder={placeholder} placeholderTextColor={colors.textMuted}
-      keyboardType="number-pad" style={[styles.num, fill && styles.numFill]}
+      placeholder="0" placeholderTextColor={colors.textMuted}
+      keyboardType="number-pad" style={styles.num}
     />
+  );
+
+  const countsRow = (key: string) => (
+    <View style={styles.countsRow}>
+      <View style={styles.countField}><Text style={styles.countLabel}>Male</Text>{numInput(key, 'male')}</View>
+      <View style={styles.countField}><Text style={styles.countLabel}>Female</Text>{numInput(key, 'female')}</View>
+      <View style={styles.countField}>
+        <Text style={styles.countLabel}>Total</Text>
+        <Text style={styles.rowTotal}>{n(cells[key]?.male ?? '') + n(cells[key]?.female ?? '')}</Text>
+      </View>
+    </View>
   );
 
   return (
@@ -131,12 +150,31 @@ export default function StaffFill() {
       <View style={styles.titleRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{tpl?.name ?? 'Staff Deployment'}</Text>
-          <Text style={styles.subtitle}>Daily staff deployment{deployDate ? ` · ${deployDate}` : ''}. Fill the headcount per area/post.</Text>
+          <Text style={styles.subtitle}>
+            Daily staff deployment{deployDate ? ` · ${deployDate}` : ''}
+            {shiftMode ? ` · ${shift === 'morning' ? 'Morning' : 'Evening'} shift` : ''}.
+          </Text>
         </View>
         {canEdit && <Button title={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving || loading} />}
       </View>
       <ErrorText>{error}</ErrorText>
       {savedAt && <Text style={styles.saved}>Saved at {savedAt}</Text>}
+
+      {/* shift selector — the sheet is filled once per shift */}
+      {shiftMode && (
+        <>
+          <View style={styles.shiftBar}>
+            {SHIFTS.map((sh) => (
+              <Pressable key={sh} onPress={() => setShift(sh)} style={[styles.shiftBtn, shift === sh && styles.shiftBtnOn]}>
+                <Text style={[styles.shiftBtnTx, shift === sh && styles.shiftBtnTxOn]}>
+                  {sh === 'morning' ? '🌅 Morning' : '🌆 Evening'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.shiftHint}>Fill and Save each shift separately — Morning and Evening are two sheets.</Text>
+        </>
+      )}
 
       {/* totals */}
       <Card style={styles.totals}>
@@ -145,8 +183,8 @@ export default function StaffFill() {
         <View style={styles.totCell}><Text style={styles.totNum}>{totals.female}</Text><Text style={styles.totLabel}>Female</Text></View>
       </Card>
 
-      {/* deep-clean compliance */}
-      {insights && insights.towers.length > 0 && (
+      {/* deep-clean compliance (housekeeping only) */}
+      {!shiftMode && insights && insights.towers.length > 0 && (
         <Card style={styles.insight}>
           <Text style={styles.insightHead}>
             Deep-clean (last {insights.window_days}d){insights.overdue_count ? ` · ${insights.overdue_count} overdue` : ' · all on track'}
@@ -162,65 +200,39 @@ export default function StaffFill() {
       )}
 
       {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} /> : (
-        tpl?.sections.length ? tpl.sections.map((sec) => {
-          const sec_security = isSecurity(sec.name, sec.attrs);
-          return (
-            <View key={sec.id} style={styles.section}>
-              <Text style={styles.secHead}>{sec.name}{sec_security ? '  · by shift' : ''}</Text>
-              {sec.tasks.length === 0 && <Text style={styles.muted}>No rows — add them in the form builder.</Text>}
-              {sec.tasks.map((task) => sec_security ? (
-                <Card key={task.id} style={styles.row}>
-                  <Text style={styles.rowName}>{task.text}</Text>
-                  {SHIFTS.map((sh) => (
-                    <View key={sh} style={styles.shiftRow}>
-                      <Text style={styles.shiftLabel}>{sh === 'morning' ? '🌅 Morning' : '🌆 Evening'}</Text>
-                      {numInput(ck(task.id, sh), 'male', 'M')}
-                      {numInput(ck(task.id, sh), 'female', 'F')}
-                    </View>
-                  ))}
-                </Card>
-              ) : (
-                <Card key={task.id} style={styles.row}>
-                  <Text style={styles.rowName}>{task.text}</Text>
-                  {/* 1) deployed count — Male / Female / Total */}
-                  <View style={styles.countsRow}>
-                    <View style={styles.countField}>
-                      <Text style={styles.countLabel}>Male</Text>
-                      {numInput(ck(task.id), 'male', '0', true)}
-                    </View>
-                    <View style={styles.countField}>
-                      <Text style={styles.countLabel}>Female</Text>
-                      {numInput(ck(task.id), 'female', '0', true)}
-                    </View>
-                    <View style={styles.countField}>
-                      <Text style={styles.countLabel}>Total</Text>
-                      <Text style={styles.rowTotal}>{n(cells[ck(task.id)]?.male ?? '') + n(cells[ck(task.id)]?.female ?? '')}</Text>
-                    </View>
-                  </View>
-                  {/* 2) machine / equipment info */}
-                  <TextInput
-                    editable={canEdit}
-                    value={cells[ck(task.id)]?.equipment ?? ''}
-                    onChangeText={(v) => setCell(ck(task.id), { equipment: v })}
-                    placeholder="Machine / equipment info (e.g. Auto scrubber)" placeholderTextColor={colors.textMuted}
-                    style={styles.equipFull}
-                  />
-                  {/* 3) deep-clean toggle */}
-                  <Pressable
-                    disabled={!canEdit}
-                    onPress={() => setCell(ck(task.id), { deep_clean: !(cells[ck(task.id)]?.deep_clean) })}
-                    style={[styles.dcToggleFull, cells[ck(task.id)]?.deep_clean && styles.dcToggleOn]}
-                  >
-                    <Text style={[styles.dcToggleTx, cells[ck(task.id)]?.deep_clean && styles.dcToggleTxOn]}>
-                      {cells[ck(task.id)]?.deep_clean ? '✓ Deep clean scheduled' : 'Mark deep clean'}
-                    </Text>
-                  </Pressable>
-                </Card>
-              ))}
-            </View>
-          );
-        }) : (
-          <Card><Text style={styles.muted}>This layout has no departments/rows yet. {privileged ? 'Add them in the form builder.' : 'Ask MC/management to set it up.'}</Text></Card>
+        tpl?.sections.length ? tpl.sections.map((sec) => (
+          <View key={sec.id} style={styles.section}>
+            <Text style={styles.secHead}>{sec.name}</Text>
+            {sec.tasks.length === 0 && <Text style={styles.muted}>No rows — add them in Build Forms.</Text>}
+            {sec.tasks.map((task) => (
+              <Card key={task.id} style={styles.row}>
+                <Text style={styles.rowName}>{task.text}</Text>
+                {countsRow(task.id)}
+                {!shiftMode && (
+                  <>
+                    <TextInput
+                      editable={canEdit}
+                      value={cells[task.id]?.equipment ?? ''}
+                      onChangeText={(v) => setCell(task.id, { equipment: v })}
+                      placeholder="Machine / equipment info (e.g. Auto scrubber)" placeholderTextColor={colors.textMuted}
+                      style={styles.equipFull}
+                    />
+                    <Pressable
+                      disabled={!canEdit}
+                      onPress={() => setCell(task.id, { deep_clean: !(cells[task.id]?.deep_clean) })}
+                      style={[styles.dcToggleFull, cells[task.id]?.deep_clean && styles.dcToggleOn]}
+                    >
+                      <Text style={[styles.dcToggleTx, cells[task.id]?.deep_clean && styles.dcToggleTxOn]}>
+                        {cells[task.id]?.deep_clean ? '✓ Deep clean scheduled' : 'Mark deep clean'}
+                      </Text>
+                    </Pressable>
+                  </>
+                )}
+              </Card>
+            ))}
+          </View>
+        )) : (
+          <Card><Text style={styles.muted}>This layout has no departments/rows yet. {privileged ? 'Add them in Build Forms.' : 'Ask MC/management to set it up.'}</Text></Card>
         )
       )}
 
@@ -230,7 +242,7 @@ export default function StaffFill() {
         value={notes} onChangeText={setNotes} multiline
         placeholder="Day notes (optional)" placeholderTextColor={colors.textMuted} style={styles.notes}
       />
-      {canEdit && <Button title={saving ? 'Saving…' : 'Save deployment'} onPress={save} disabled={saving || loading} />}
+      {canEdit && <Button title={saving ? 'Saving…' : `Save ${shiftMode ? (shift === 'morning' ? 'Morning' : 'Evening') + ' shift' : 'deployment'}`} onPress={save} disabled={saving || loading} />}
       <View style={{ height: spacing(6) }} />
     </ScrollView>
   );
@@ -242,6 +254,12 @@ const styles = StyleSheet.create({
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
   subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
   saved: { color: colors.positive, fontSize: 12, marginBottom: spacing(1) },
+  shiftBar: { flexDirection: 'row', gap: spacing(1), marginTop: spacing(1) },
+  shiftBtn: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(1), alignItems: 'center' },
+  shiftBtnOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  shiftBtnTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
+  shiftBtnTxOn: { color: '#0b1016' },
+  shiftHint: { color: colors.textMuted, fontSize: 12, marginTop: spacing(0.5), marginBottom: spacing(0.5) },
   totals: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: spacing(1.5), marginVertical: spacing(1) },
   totCell: { alignItems: 'center' },
   totNum: { color: colors.textPrimary, fontSize: 26, fontWeight: '800' },
@@ -262,10 +280,7 @@ const styles = StyleSheet.create({
   countField: { flex: 1 },
   countLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginBottom: 2 },
   rowTotal: { color: colors.textPrimary, fontSize: 18, fontWeight: '800', paddingVertical: spacing(0.5), textAlign: 'center' },
-  shiftRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginTop: spacing(0.75) },
-  shiftLabel: { color: colors.textSecondary, fontSize: 13, flex: 1 },
-  num: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, color: colors.textPrimary, backgroundColor: colors.inputBg, width: 64, textAlign: 'center', paddingVertical: spacing(0.75), fontSize: 16 },
-  numFill: { width: '100%' },
+  num: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, color: colors.textPrimary, backgroundColor: colors.inputBg, width: '100%', textAlign: 'center', paddingVertical: spacing(0.75), fontSize: 16 },
   equipFull: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, color: colors.textPrimary, backgroundColor: colors.inputBg, paddingHorizontal: spacing(1), paddingVertical: spacing(0.85), fontSize: 13, marginTop: spacing(1) },
   dcToggleFull: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(1), alignItems: 'center', marginTop: spacing(0.75) },
   dcToggleOn: { backgroundColor: colors.accent, borderColor: colors.accent },

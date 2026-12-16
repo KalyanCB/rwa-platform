@@ -341,6 +341,7 @@ class StaffDeploymentOut(BaseModel):
     template_id: UUID
     template_name: str | None = None
     deploy_date: date
+    shift: str = ""
     notes: str | None = None
     created_by: str | None = None
     updated_by: str | None = None

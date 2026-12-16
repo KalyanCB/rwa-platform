@@ -1132,6 +1132,7 @@ export interface StaffDeploymentOut {
   template_id: string;
   template_name: string | null;
   deploy_date: string;
+  shift: string;
   notes: string | null;
   created_by: string | null;
   updated_by: string | null;

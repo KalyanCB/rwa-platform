@@ -755,19 +755,21 @@ def _staff_out(db, dep: StaffDeployment) -> StaffDeploymentOut:
     tf = sum(ln.female_count or 0 for ln in lines)
     return StaffDeploymentOut(
         id=dep.id, template_id=dep.template_id, template_name=tpl.name if tpl else None,
-        deploy_date=dep.deploy_date, notes=dep.notes, created_by=dep.created_by,
+        deploy_date=dep.deploy_date, shift=dep.shift or "", notes=dep.notes, created_by=dep.created_by,
         updated_by=dep.updated_by, created_at=dep.created_at, updated_at=dep.updated_at,
         lines=[_staff_line_out(ln) for ln in lines], total_staff=tm + tf, total_male=tm, total_female=tf,
     )
 
 
-def _get_or_create_deployment(db, society_id, template_id, day, actor=None) -> StaffDeployment:
+def _get_or_create_deployment(db, society_id, template_id, day, shift="", actor=None) -> StaffDeployment:
     dep = db.execute(
         select(StaffDeployment).where(
-            StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day)
+            StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day,
+            StaffDeployment.shift == (shift or ""))
     ).scalar_one_or_none()
     if dep is None:
-        dep = StaffDeployment(society_id=society_id, template_id=template_id, deploy_date=day, created_by=actor)
+        dep = StaffDeployment(society_id=society_id, template_id=template_id, deploy_date=day,
+                              shift=shift or "", created_by=actor)
         db.add(dep)
         db.flush()
     return dep
@@ -775,20 +777,21 @@ def _get_or_create_deployment(db, society_id, template_id, day, actor=None) -> S
 
 @router.get("/societies/{society_id}/staff-deployments/{template_id}", response_model=StaffDeploymentOut,
             dependencies=[Depends(require_staff_assign)])
-def get_staff_deployment(society_id: UUID, template_id: UUID, day: date | None = None) -> StaffDeploymentOut:
+def get_staff_deployment(society_id: UUID, template_id: UUID, day: date | None = None,
+                         shift: str = "") -> StaffDeploymentOut:
     with tenant_session(society_id) as db:
         _get(db, ChecklistTemplate, template_id, "template")
-        dep = _get_or_create_deployment(db, society_id, template_id, day or _ist_today())
+        dep = _get_or_create_deployment(db, society_id, template_id, day or _ist_today(), shift)
         return _staff_out(db, dep)
 
 
 @router.put("/societies/{society_id}/staff-deployments/{template_id}", response_model=StaffDeploymentOut,
             dependencies=[Depends(require_staff_assign)])
 def save_staff_deployment(society_id: UUID, template_id: UUID, payload: StaffDeploymentSaveIn,
-                          day: date | None = None) -> StaffDeploymentOut:
+                          day: date | None = None, shift: str = "") -> StaffDeploymentOut:
     with tenant_session(society_id) as db:
         _get(db, ChecklistTemplate, template_id, "template")
-        dep = _get_or_create_deployment(db, society_id, template_id, day or _ist_today(), actor=payload.actor)
+        dep = _get_or_create_deployment(db, society_id, template_id, day or _ist_today(), shift, actor=payload.actor)
         dep.notes = payload.notes
         dep.updated_by = payload.actor
         # Full upsert of the sheet: replace every line.
@@ -800,7 +803,7 @@ def save_staff_deployment(society_id: UUID, template_id: UUID, payload: StaffDep
         for i, ln in enumerate(payload.lines):
             db.add(StaffDeploymentLine(
                 society_id=society_id, deployment_id=dep.id, task_id=ln.task_id, section_id=ln.section_id,
-                area_label=ln.area_label, tower_label=ln.tower_label, shift=ln.shift,
+                area_label=ln.area_label, tower_label=ln.tower_label, shift=ln.shift or (shift or None),
                 male_count=ln.male_count, female_count=ln.female_count, equipment=ln.equipment,
                 deep_clean=ln.deep_clean, display_order=ln.display_order or i,
             ))

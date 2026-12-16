@@ -182,13 +182,16 @@ class StaffDeployment(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMi
 
     __tablename__ = "staff_deployments"
     __table_args__ = (
-        UniqueConstraint("society_id", "deploy_date", "template_id", name="uq_staff_deployment_day"),
+        UniqueConstraint("society_id", "deploy_date", "template_id", "shift", name="uq_staff_deployment_day"),
     )
 
     template_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="CASCADE"), nullable=False
     )
     deploy_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Sheet-level shift for departments run per shift (Security: morning|evening). Empty for
+    # single-fill departments (Housekeeping). The sheet is filled once per shift.
+    shift: Mapped[str] = mapped_column(String(12), nullable=False, default="")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
