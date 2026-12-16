@@ -16,17 +16,19 @@ export type MenuItem = {
   hk?: boolean; // Soft Services — HK Supervisor / AFM / Security Officer / FM / CRM / MC (+ privileged)
   action?: boolean; // Action Board — AFM / Security Officer / FM / CRM / MC (+ privileged)
   exec?: boolean; // Executive Dashboard — committee (MC) + management
+  finance?: boolean; // Payments & Procurement — FM / AFM / CRM / Accountant / MC (+ privileged)
 };
 
 const HK_ROLES = ['HK Supervisor', 'AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
 const ACTION_ROLES = ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
+const FINANCE_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant', 'Security Officer'];
 
 // One glyph per section — shared between the console tiles and the hamburger menu.
 const SECTION_ICONS: Record<string, IconName> = {
   exec: 'trending-up', clusters: 'layers', amc: 'file-text', water: 'droplet',
   softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
   members: 'users', access: 'lock', approvals: 'check-circle', leases: 'key',
-  compliance: 'shield', config: 'settings',
+  compliance: 'shield', config: 'settings', payments: 'file-text',
 };
 
 /** The role-filtered console menu for a society, derived entirely from `me`. */
@@ -43,6 +45,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
+    { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },
     { key: 'assets', title: 'Manage Assets', desc: 'Every asset across the society — tree by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
     { key: 'readings', title: 'Readings', desc: 'Templates · take reading · logs (tanks, meters, panels)', href: `/society/${id}/readings`, perm: 'readings:view' },
     { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
@@ -58,6 +61,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
+    { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },
     { key: 'readings', title: 'All Readings & Reports', desc: 'Every reading template (meters, panels, pumps) and the logs', href: `/society/${id}/readings`, perm: 'readings:view' },
     { key: 'assets', title: 'Assets', desc: 'Equipment directory, by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
     { key: 'amc', title: 'AMC Contracts', desc: 'Contracts, warranty & PPM schedules', href: `/society/${id}/contracts`, perm: 'amc:view' },
@@ -71,6 +75,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
       if (it.privilegedOnly) return privileged;
       if (it.hk) return privileged || HK_ROLES.includes(role);
       if (it.action) return privileged || ACTION_ROLES.includes(role);
+      if (it.finance) return privileged || me?.tier === 'management' || FINANCE_ROLES.includes(role);
       if (it.exec) return privileged || me?.tier === 'management';
       return can(it.perm);
     })

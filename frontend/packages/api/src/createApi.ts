@@ -110,6 +110,11 @@ import type {
   FloorConfirmIn,
   ServiceContractOut,
   ServiceContractIn,
+  WorkflowDefinitionOut,
+  WorkflowDefinitionIn,
+  PaymentRequestOut,
+  PaymentRequestCreate,
+  StageActionIn,
   ActionItemOut,
   ActionItemDetail,
   ActionItemCreate,
@@ -269,6 +274,15 @@ export interface RwaApi {
     listServiceContracts: (societyId: string) => Promise<ServiceContractOut[]>;
     upsertServiceContract: (societyId: string, body: ServiceContractIn) => Promise<ServiceContractOut>;
     deleteServiceContract: (societyId: string, department: string) => Promise<void>;
+    // Payments & Procurement — workflow config + requests
+    listPaymentWorkflows: (societyId: string) => Promise<WorkflowDefinitionOut[]>;
+    seedPaymentWorkflows: (societyId: string) => Promise<WorkflowDefinitionOut[]>;
+    upsertPaymentWorkflow: (societyId: string, body: WorkflowDefinitionIn) => Promise<WorkflowDefinitionOut>;
+    deletePaymentWorkflow: (societyId: string, code: string) => Promise<void>;
+    listPaymentRequests: (societyId: string, params?: { status?: string; workflowCode?: string; department?: string }) => Promise<PaymentRequestOut[]>;
+    getPaymentRequest: (societyId: string, requestId: string) => Promise<PaymentRequestOut>;
+    createPaymentRequest: (societyId: string, body: PaymentRequestCreate) => Promise<PaymentRequestOut>;
+    actOnPaymentRequest: (societyId: string, requestId: string, body: StageActionIn) => Promise<PaymentRequestOut>;
     // Action Tracker (Action Board)
     listActionAssignees: (societyId: string) => Promise<MemberOut[]>;
     listActionItems: (societyId: string, params?: { status?: string; ownerRole?: string; mine?: boolean; inbox?: boolean }) => Promise<ActionItemOut[]>;
@@ -585,6 +599,22 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       upsertServiceContract: (societyId, body) => client.put<ServiceContractOut>(`${s(societyId)}/service-contracts`, body),
       deleteServiceContract: (societyId, department) =>
         client.del<void>(`${s(societyId)}/service-contracts/${encodeURIComponent(department)}`),
+      // Payments & Procurement
+      listPaymentWorkflows: (societyId) => client.get<WorkflowDefinitionOut[]>(`${s(societyId)}/payment-workflows`),
+      seedPaymentWorkflows: (societyId) => client.post<WorkflowDefinitionOut[]>(`${s(societyId)}/payment-workflows/seed-defaults`, {}),
+      upsertPaymentWorkflow: (societyId, body) => client.put<WorkflowDefinitionOut>(`${s(societyId)}/payment-workflows`, body),
+      deletePaymentWorkflow: (societyId, code) => client.del<void>(`${s(societyId)}/payment-workflows/${encodeURIComponent(code)}`),
+      listPaymentRequests: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.status) q.set('status', params.status);
+        if (params?.workflowCode) q.set('workflow_code', params.workflowCode);
+        if (params?.department) q.set('department', params.department);
+        const qs = q.toString();
+        return client.get<PaymentRequestOut[]>(`${s(societyId)}/payment-requests${qs ? `?${qs}` : ''}`);
+      },
+      getPaymentRequest: (societyId, requestId) => client.get<PaymentRequestOut>(`${s(societyId)}/payment-requests/${requestId}`),
+      createPaymentRequest: (societyId, body) => client.post<PaymentRequestOut>(`${s(societyId)}/payment-requests`, body),
+      actOnPaymentRequest: (societyId, requestId, body) => client.post<PaymentRequestOut>(`${s(societyId)}/payment-requests/${requestId}/act`, body),
       // Action Tracker (Action Board)
       listActionAssignees: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/action-assignees`),
       listActionItems: (societyId, params) => {

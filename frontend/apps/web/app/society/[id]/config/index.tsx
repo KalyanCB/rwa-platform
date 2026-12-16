@@ -33,6 +33,13 @@ function groups(id: string): Group[] {
       ],
     },
     {
+      key: 'payments', title: 'Payments & Procurement', desc: 'How money moves from request to payment.',
+      items: [
+        { title: 'Payment Workflows', desc: 'Approval → voucher → cheque → sign flows, petty-cash thresholds & signatory rules', href: `/society/${id}/config/payment-workflows` },
+        { title: 'Payment Requests', desc: 'The live request queue (invoices, materials, repairs, projects, statutory)', href: `/society/${id}/payments` },
+      ],
+    },
+    {
       key: 'structure', title: 'Estate Structure', desc: 'The physical layout everything hangs off.',
       items: [
         { title: 'Clusters & Towers', desc: 'Towers, clubhouse, podium — sub-clusters & floors', href: `/society/${id}/clusters` },

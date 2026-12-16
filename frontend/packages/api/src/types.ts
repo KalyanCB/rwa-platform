@@ -598,6 +598,100 @@ export interface ServiceContractOut {
   active: boolean;
   notes: string | null;
 }
+// ── Payments & Procurement ──────────────────────────────────────────────────
+export interface WorkflowStageOut {
+  id: string;
+  seq: number;
+  code: string;
+  name: string;
+  actor_role: string;
+  action: string;
+  signatory_rule: string | null;
+  amount_min: number | null;
+  amount_max: number | null;
+  optional: boolean;
+}
+export interface WorkflowStageIn {
+  code?: string;
+  name: string;
+  actor_role?: string;
+  action?: string;
+  signatory_rule?: string | null;
+  amount_min?: number | null;
+  amount_max?: number | null;
+  optional?: boolean;
+}
+export interface WorkflowDefinitionOut {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  petty_cash_threshold: number | null;
+  display_order: number;
+  active: boolean;
+  notes: string | null;
+  stages: WorkflowStageOut[];
+}
+export interface WorkflowDefinitionIn {
+  code: string;
+  name: string;
+  category?: string;
+  petty_cash_threshold?: number | null;
+  display_order?: number;
+  active?: boolean;
+  notes?: string | null;
+  stages?: WorkflowStageIn[];
+}
+export interface PaymentEventOut {
+  id: string;
+  seq: number;
+  stage_code: string | null;
+  action: string | null;
+  actor: string | null;
+  actor_role: string | null;
+  decision: string;
+  note: string | null;
+  signatories: string[];
+  at: string;
+}
+export interface PaymentRequestOut {
+  id: string;
+  workflow_id: string | null;
+  workflow_code: string;
+  workflow_name: string;
+  title: string;
+  department: string | null;
+  vendor: string | null;
+  amount: number | null;
+  service_contract_id: string | null;
+  amc_id: string | null;
+  raised_by: string | null;
+  status: string;
+  current_seq: number;
+  notes: string | null;
+  created_at: string;
+  current_stage: WorkflowStageOut | null;
+  stages: WorkflowStageOut[];
+  events: PaymentEventOut[];
+}
+export interface PaymentRequestCreate {
+  workflow_code: string;
+  title: string;
+  department?: string | null;
+  vendor?: string | null;
+  amount?: number | null;
+  service_contract_id?: string | null;
+  amc_id?: string | null;
+  raised_by?: string | null;
+  notes?: string | null;
+}
+export interface StageActionIn {
+  decision?: string;
+  note?: string | null;
+  actor?: string | null;
+  signatories?: string[];
+}
+
 export interface ServiceContractIn {
   department: string;
   label?: string;
