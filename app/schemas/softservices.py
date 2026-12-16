@@ -416,3 +416,28 @@ class FloorConfirmIn(BaseModel):
     key: str                           # sub_cluster_id (tower floor) or section_id (common spot)
     confirmed: bool = True
     actor: str | None = None
+
+
+class AgreedCapacityOut(BaseModel):
+    """MC-governed contracted roster for one department (domain-agnostic)."""
+    id: UUID
+    department: str                    # code: HK | Mgmt | Security | Garden | STP | MEP | …
+    label: str = ""                    # display name
+    template_id: UUID | None = None    # staff template that supplies the live present count
+    template_name: str | None = None
+    roster: dict[str, int] = {}        # open role->count map
+    agreed_total: int = 0              # sum of roster values
+    display_order: int = 0
+    active: bool = True
+    notes: str | None = None
+
+
+class AgreedCapacityIn(BaseModel):
+    """Upsert one department's agreed roster (MC only)."""
+    department: str
+    label: str = ""
+    template_id: UUID | None = None
+    roster: dict[str, int] = {}
+    display_order: int = 0
+    active: bool = True
+    notes: str | None = None

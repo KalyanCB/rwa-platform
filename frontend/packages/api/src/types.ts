@@ -519,7 +519,10 @@ export interface ExecDashboard {
   as_of: string;
   health: 'green' | 'amber' | 'red';
   health_reasons: string[];
-  attention: { awaiting_mc: number; overdue_actions: number; water_provisional: boolean; round_missing: boolean };
+  attention: {
+    awaiting_mc: number; overdue_actions: number; water_provisional: boolean; round_missing: boolean;
+    staff_short?: number; staff_sheets_missing?: number;
+  };
   water: {
     today_consumption_kl: number | null;
     today_provisional: boolean;
@@ -555,6 +558,47 @@ export interface ExecDashboard {
     awaiting_mc_items: { id: string; title: string; owner_role: string; days: number }[];
     recent_completed: { id: string; title: string; completed_at: string | null; completed_by: string | null }[];
   };
+  soft_services?: {
+    day: string;
+    short_count: number;
+    staffing: DeptStaffing[];
+  };
+}
+export interface DeptStaffing {
+  department: string;
+  label: string;
+  template_id: string | null;
+  template_name: string | null;
+  roster: Record<string, number>;
+  agreed_total: number;
+  tracked: boolean;          // false = reference-only roster (no deployment sheet)
+  present: number | null;
+  present_male: number | null;
+  present_female: number | null;
+  has_data: boolean;
+  short: number;
+  pct: number | null;
+}
+export interface AgreedCapacityOut {
+  id: string;
+  department: string;
+  label: string;
+  template_id: string | null;
+  template_name: string | null;
+  roster: Record<string, number>;
+  agreed_total: number;
+  display_order: number;
+  active: boolean;
+  notes: string | null;
+}
+export interface AgreedCapacityIn {
+  department: string;
+  label?: string;
+  template_id?: string | null;
+  roster: Record<string, number>;
+  display_order?: number;
+  active?: boolean;
+  notes?: string | null;
 }
 export interface InletCorrect {
   value?: number | null;

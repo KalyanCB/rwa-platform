@@ -6,10 +6,12 @@ page has no request waterfall. Health is auto-derived from a few thresholds (bel
 """
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
+from app.api.v1.softservices import agreed_staffing_summary
 from app.api.v1.water import (
     _hourly_trend, _last_completed_day, _stock_summary, _today_live, _window,
 )
@@ -19,6 +21,8 @@ from app.models import ActionItem, Reading, WaterConsumptionDaily
 
 router = APIRouter()
 
+_IST = ZoneInfo("Asia/Kolkata")
+
 OPEN_STATUSES = ("not_started", "in_progress", "awaiting_mc_approval")
 AWAITING_MC = "awaiting_mc_approval"
 
@@ -26,6 +30,8 @@ AWAITING_MC = "awaiting_mc_approval"
 COVER_RED_DAYS = 1.0        # < 1 day of water left → red
 COVER_AMBER_DAYS = 2.0      # < 2 days → amber
 AGE_OVERDUE_DAYS = 7        # open action older than this (in its current status) is "overdue"
+STAFF_SHORT_AMBER = 3       # deployed this many below agreed → amber
+STAFF_SHORT_RED_PCT = 10    # deployed this % or more below agreed → red
 
 
 def _days_in_status(it: ActionItem, now: datetime) -> float:
@@ -151,6 +157,20 @@ def exec_dashboard(society_id: UUID) -> dict:
                                   "completed_by": it.completed_by} for it in recent_done],
         }
 
+        # ── Soft Services staffing (agreed vs deployed) ──────────────────────
+        staffing = agreed_staffing_summary(db, now.astimezone(_IST).date())
+        # departments deployed short of their agreed roster today
+        staff_short = [s for s in staffing if s["tracked"] and s["has_data"] and s["short"] > 0]
+        staff_missing = [s for s in staffing if s["tracked"] and not s["has_data"]]  # no sheet filed yet
+        staff_red = [s for s in staff_short
+                     if s["agreed_total"] and (s["short"] / s["agreed_total"]) * 100 >= STAFF_SHORT_RED_PCT]
+        staff_amber = [s for s in staff_short if s["short"] >= STAFF_SHORT_AMBER and s not in staff_red]
+        soft_services = {
+            "day": now.astimezone(_IST).date().isoformat(),
+            "staffing": staffing,
+            "short_count": len(staff_short),
+        }
+
         # ── Health (auto) ────────────────────────────────────────────────────
         reasons: list[str] = []
         health = "green"
@@ -158,7 +178,11 @@ def exec_dashboard(society_id: UUID) -> dict:
             health = "red"; reasons.append(f"Only {round(days_cover,1)} days of water cover")
         if overdue > 0:
             health = "red"; reasons.append(f"{overdue} action{'s' if overdue != 1 else ''} overdue >7 days")
+        for s in staff_red:
+            health = "red"; reasons.append(f"{s['label']}: {s['present']}/{s['agreed_total']} deployed ({s['short']} short)")
         if health != "red":
+            for s in staff_amber:
+                health = "amber"; reasons.append(f"{s['label']}: {s['short']} below agreed strength")
             if awaiting_mc_n > 0:
                 health = "amber"; reasons.append(f"{awaiting_mc_n} awaiting MC approval")
             if round_missing:
@@ -175,6 +199,8 @@ def exec_dashboard(society_id: UUID) -> dict:
             "overdue_actions": overdue,
             "water_provisional": water_provisional,
             "round_missing": round_missing,
+            "staff_short": len(staff_short),
+            "staff_sheets_missing": len(staff_missing),
         }
 
         return {
@@ -184,4 +210,5 @@ def exec_dashboard(society_id: UUID) -> dict:
             "attention": attention,
             "water": water,
             "actions": actions,
+            "soft_services": soft_services,
         }

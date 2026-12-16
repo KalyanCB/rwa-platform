@@ -108,6 +108,8 @@ import type {
   ChecklistCoverageOut,
   ConsolidatedOut,
   FloorConfirmIn,
+  AgreedCapacityOut,
+  AgreedCapacityIn,
   ActionItemOut,
   ActionItemDetail,
   ActionItemCreate,
@@ -263,6 +265,10 @@ export interface RwaApi {
     getStaffDeployment: (societyId: string, templateId: string, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
     saveStaffDeployment: (societyId: string, templateId: string, body: StaffDeploymentSaveIn, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
     getStaffInsights: (societyId: string, templateId: string, params?: { day?: string; windowDays?: number }) => Promise<StaffInsightsOut>;
+    // Agreed Capacity (MC-governed contracted roster per department)
+    listAgreedCapacity: (societyId: string) => Promise<AgreedCapacityOut[]>;
+    upsertAgreedCapacity: (societyId: string, body: AgreedCapacityIn) => Promise<AgreedCapacityOut>;
+    deleteAgreedCapacity: (societyId: string, department: string) => Promise<void>;
     // Action Tracker (Action Board)
     listActionAssignees: (societyId: string) => Promise<MemberOut[]>;
     listActionItems: (societyId: string, params?: { status?: string; ownerRole?: string; mine?: boolean; inbox?: boolean }) => Promise<ActionItemOut[]>;
@@ -574,6 +580,11 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         const qs = q.toString();
         return client.get<StaffInsightsOut>(`${s(societyId)}/staff-deployments/${templateId}/insights${qs ? `?${qs}` : ''}`);
       },
+      // Agreed Capacity (MC-governed contracted roster per department)
+      listAgreedCapacity: (societyId) => client.get<AgreedCapacityOut[]>(`${s(societyId)}/agreed-capacity`),
+      upsertAgreedCapacity: (societyId, body) => client.put<AgreedCapacityOut>(`${s(societyId)}/agreed-capacity`, body),
+      deleteAgreedCapacity: (societyId, department) =>
+        client.del<void>(`${s(societyId)}/agreed-capacity/${encodeURIComponent(department)}`),
       // Action Tracker (Action Board)
       listActionAssignees: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/action-assignees`),
       listActionItems: (societyId, params) => {

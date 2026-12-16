@@ -46,6 +46,8 @@ export default function ExecDashboardScreen() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const who = me?.role || me?.tier || '';
+  const canManage = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const hasStaffing = (d?.soft_services?.staffing?.length ?? 0) > 0;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -73,6 +75,11 @@ export default function ExecDashboardScreen() {
               <Collapsible title="Action tracker" icon="✔" summary={<ActionsSummary d={d} />}>
                 <ActionsFull d={d} id={id!} router={router} />
               </Collapsible>
+              {hasStaffing && (
+                <Collapsible title="Soft Services" icon="🧹" summary={<StaffingSummary d={d} />}>
+                  <StaffingFull d={d} id={id!} router={router} canManage={canManage} />
+                </Collapsible>
+              )}
             </>
           ) : (
             <View style={styles.grid}>
@@ -82,6 +89,11 @@ export default function ExecDashboardScreen() {
               <Card style={styles.col}><SectionHead title="Action tracker" />
                 <ActionsSummary d={d} /><View style={styles.sep} /><ActionsFull d={d} id={id!} router={router} />
               </Card>
+              {hasStaffing && (
+                <Card style={styles.col}><SectionHead title="Soft Services" />
+                  <StaffingSummary d={d} /><View style={styles.sep} /><StaffingFull d={d} id={id!} router={router} canManage={canManage} />
+                </Card>
+              )}
             </View>
           )}
         </>
@@ -236,6 +248,56 @@ function ActionsFull({ d, id, router }: { d: ExecDashboard; id: string; router: 
   );
 }
 
+function StaffingSummary({ d }: { d: ExecDashboard }) {
+  const ss = d.soft_services; if (!ss) return null;
+  const tracked = ss.staffing.filter((s) => s.tracked);
+  const sheetsIn = tracked.filter((s) => s.has_data).length;
+  return (
+    <View style={styles.statRow}>
+      <Stat label="Departments" value={String(ss.staffing.length)} />
+      <Stat label="Short today" value={String(ss.short_count)} />
+      <Stat label="Sheets in" value={`${sheetsIn}/${tracked.length}`} />
+    </View>
+  );
+}
+
+function StaffingFull({ d, id, router, canManage }: {
+  d: ExecDashboard; id: string; router: ReturnType<typeof useRouter>; canManage: boolean;
+}) {
+  const ss = d.soft_services; if (!ss) return null;
+  return (
+    <View>
+      {ss.staffing.map((s) => {
+        const roles = Object.entries(s.roster).map(([k, v]) => `${v} ${k}`).join(' · ');
+        const pct = s.has_data && s.agreed_total ? Math.min(100, Math.round(((s.present ?? 0) / s.agreed_total) * 100)) : 0;
+        const barC = s.short === 0 ? colors.positive : (s.agreed_total && s.short / s.agreed_total >= 0.1 ? colors.negative : colors.warning);
+        return (
+          <View key={s.department} style={styles.deptRow}>
+            <View style={styles.deptTop}>
+              <Text style={styles.deptName}>{s.label}</Text>
+              {s.tracked ? (
+                s.has_data ? (
+                  <Text style={[styles.deptCount, s.short > 0 && { color: barC }]}>
+                    {s.present}/{s.agreed_total}{s.short > 0 ? ` · ${s.short} short` : ' ✓'}
+                  </Text>
+                ) : <Text style={styles.deptPend}>No sheet yet · agreed {s.agreed_total}</Text>
+              ) : <Text style={styles.deptRef}>Reference · {s.agreed_total}</Text>}
+            </View>
+            {s.tracked && s.has_data && s.agreed_total > 0 && (
+              <View style={styles.deptBarWrap}><View style={[styles.deptBar, { width: `${pct}%`, backgroundColor: barC }]} /></View>
+            )}
+            {roles ? <Text style={styles.deptRoles}>{roles}
+              {s.present_male != null ? `  ·  on duty ${s.present_male}M/${s.present_female}F` : ''}</Text> : null}
+          </View>
+        );
+      })}
+      {canManage
+        ? <Pressable onPress={() => router.push(`/society/${id}/softservices/agreed-capacity`)}><Text style={styles.openLink}>Manage agreed capacity →</Text></Pressable>
+        : <Text style={styles.muted}>Agreed roster is set by the MC.</Text>}
+    </View>
+  );
+}
+
 function CountPill({ n, label, warn }: { n: number; label: string; warn?: boolean }) {
   return (
     <View style={[styles.pill, warn && n > 0 && styles.pillWarn]}>
@@ -295,4 +357,13 @@ const styles = StyleSheet.create({
   listItem: { color: colors.textPrimary, fontSize: 13, marginBottom: 3 },
   age: { color: colors.textMuted, fontSize: 11 },
   muted: { color: colors.textMuted, fontSize: 13 },
+  deptRow: { marginBottom: spacing(1.25) },
+  deptTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing(1) },
+  deptName: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
+  deptCount: { color: colors.positive, fontSize: 13, fontWeight: '700' },
+  deptPend: { color: colors.warning, fontSize: 12, fontWeight: '600' },
+  deptRef: { color: colors.textMuted, fontSize: 12 },
+  deptBarWrap: { height: 7, backgroundColor: colors.panelElevated, borderRadius: 4, overflow: 'hidden', marginTop: spacing(0.5) },
+  deptBar: { height: 7, borderRadius: 4 },
+  deptRoles: { color: colors.textSecondary, fontSize: 11.5, marginTop: 3 },
 });

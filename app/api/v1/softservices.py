@@ -22,6 +22,7 @@ from app.auth.deps import (
 )
 from app.db.session import tenant_session
 from app.models import (
+    AgreedCapacity,
     ChecklistConsolidation,
     ChecklistEntry,
     ChecklistObservation,
@@ -35,6 +36,8 @@ from app.models import (
 )
 from app.models.spatial import Cluster, SubCluster
 from app.schemas.softservices import (
+    AgreedCapacityIn,
+    AgreedCapacityOut,
     CommonSpotOption,
     ConsolidatedFloor,
     ConsolidatedGroup,
@@ -1042,3 +1045,121 @@ def staff_deployment_insights(society_id: UUID, template_id: UUID, day: date | N
                 tower_label=tower, last_deep_clean=last, days_ago=(as_of - last).days, compliant=compliant,
             ))
         return StaffInsightsOut(as_of=as_of, window_days=window_days, towers=towers, overdue_count=overdue)
+
+
+# ── Agreed Capacity (MC-governed contracted roster per department) ───────────────────────
+# Domain-agnostic: HK, Mgmt, Security today; Garden, STP, MEP and future departments are
+# just more rows. Edited only by the MC (require_softservice_manage). The exec dashboard
+# compares today's deployed headcount against these targets.
+
+def _present_headcount(db, template_id: UUID, day: date) -> tuple[int, int, int, bool]:
+    """Today's deployed headcount for a staff template = the largest single shift's M+F
+    (so Security's two shifts aren't double-counted against a per-shift roster). Returns
+    (total, male, female, has_data)."""
+    rows = db.execute(
+        select(
+            StaffDeployment.shift,
+            func.coalesce(func.sum(StaffDeploymentLine.male_count), 0),
+            func.coalesce(func.sum(StaffDeploymentLine.female_count), 0),
+        )
+        .join(StaffDeploymentLine, StaffDeploymentLine.deployment_id == StaffDeployment.id)
+        .where(StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day)
+        .group_by(StaffDeployment.shift)
+    ).all()
+    if not rows:
+        return (0, 0, 0, False)
+    best = max(rows, key=lambda r: int(r[1]) + int(r[2]))
+    m, f = int(best[1]), int(best[2])
+    return (m + f, m, f, True)
+
+
+def agreed_staffing_summary(db, day: date) -> list[dict]:
+    """Per-department agreed-vs-present rollup for the exec dashboard. Reusable (imported by
+    the dashboard) so it runs inside the caller's tenant session."""
+    caps = db.execute(
+        select(AgreedCapacity).where(AgreedCapacity.active.is_(True))
+        .order_by(AgreedCapacity.display_order.asc(), AgreedCapacity.department.asc())
+    ).scalars().all()
+    tpl_names = dict(db.execute(select(ChecklistTemplate.id, ChecklistTemplate.name)).all())
+    out: list[dict] = []
+    for c in caps:
+        agreed_total = sum(int(v) for v in (c.roster or {}).values())
+        if c.template_id is not None:
+            present, male, female, has_data = _present_headcount(db, c.template_id, day)
+        else:
+            present, male, female, has_data = (0, 0, 0, False)  # reference-only (e.g. Mgmt)
+        short = max(0, agreed_total - present) if has_data else 0
+        out.append({
+            "department": c.department,
+            "label": c.label or c.department,
+            "template_id": str(c.template_id) if c.template_id else None,
+            "template_name": tpl_names.get(c.template_id),
+            "roster": c.roster or {},
+            "agreed_total": agreed_total,
+            "tracked": c.template_id is not None,   # False = reference-only roster
+            "present": present if has_data else None,
+            "present_male": male if has_data else None,
+            "present_female": female if has_data else None,
+            "has_data": has_data,
+            "short": short,
+            "pct": round(present / agreed_total * 100) if (has_data and agreed_total) else None,
+        })
+    return out
+
+
+def _cap_out(c: AgreedCapacity, tpl_names: dict) -> AgreedCapacityOut:
+    return AgreedCapacityOut(
+        id=c.id, department=c.department, label=c.label or c.department,
+        template_id=c.template_id, template_name=tpl_names.get(c.template_id),
+        roster={k: int(v) for k, v in (c.roster or {}).items()},
+        agreed_total=sum(int(v) for v in (c.roster or {}).values()),
+        display_order=c.display_order, active=c.active, notes=c.notes,
+    )
+
+
+@router.get("/societies/{society_id}/agreed-capacity", response_model=list[AgreedCapacityOut],
+            dependencies=[Depends(require_softservice_view)])
+def list_agreed_capacity(society_id: UUID) -> list[AgreedCapacityOut]:
+    with tenant_session(society_id) as db:
+        caps = db.execute(
+            select(AgreedCapacity).order_by(AgreedCapacity.display_order.asc(), AgreedCapacity.department.asc())
+        ).scalars().all()
+        tpl_names = dict(db.execute(select(ChecklistTemplate.id, ChecklistTemplate.name)).all())
+        return [_cap_out(c, tpl_names) for c in caps]
+
+
+@router.put("/societies/{society_id}/agreed-capacity", response_model=AgreedCapacityOut,
+            dependencies=[Depends(require_softservice_manage)])
+def upsert_agreed_capacity(society_id: UUID, body: AgreedCapacityIn) -> AgreedCapacityOut:
+    """Create or update one department's agreed roster — MC only. Keyed by department code."""
+    dept = body.department.strip()
+    if not dept:
+        raise HTTPException(status_code=422, detail="department is required")
+    with tenant_session(society_id) as db:
+        c = db.execute(
+            select(AgreedCapacity).where(AgreedCapacity.department == dept)
+        ).scalar_one_or_none()
+        roster = {str(k).strip(): int(v) for k, v in (body.roster or {}).items() if str(k).strip()}
+        if c is None:
+            c = AgreedCapacity(society_id=society_id, department=dept)
+            db.add(c)
+        c.label = body.label or dept
+        c.template_id = body.template_id
+        c.roster = roster
+        c.display_order = body.display_order
+        c.active = body.active
+        c.notes = body.notes
+        db.flush()
+        tpl_names = dict(db.execute(select(ChecklistTemplate.id, ChecklistTemplate.name)).all())
+        return _cap_out(c, tpl_names)
+
+
+@router.delete("/societies/{society_id}/agreed-capacity/{department}", status_code=204,
+               dependencies=[Depends(require_softservice_manage)])
+def delete_agreed_capacity(society_id: UUID, department: str) -> None:
+    with tenant_session(society_id) as db:
+        c = db.execute(
+            select(AgreedCapacity).where(AgreedCapacity.department == department)
+        ).scalar_one_or_none()
+        if c is not None:
+            db.delete(c)

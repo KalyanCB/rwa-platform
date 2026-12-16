@@ -252,3 +252,32 @@ class ChecklistConsolidation(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyS
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     floor_confirms: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class AgreedCapacity(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """The MC-governed contracted roster for one department — the target that daily staff
+    deployment is measured against. Domain-agnostic: HK, Mgmt, Security today; Garden, STP,
+    MEP and any future department are added as new rows, no schema change. Managed ONLY by
+    the Managing Committee (tier=committee) / platform admin.
+
+    `roster` is an open role->count map so each department names its own roles
+    (HK: {staff, supervisors}; Garden: {gardeners, supervisors}; MEP: {technicians, …}).
+    `template_id` links the staff-deployment template whose filled lines are that
+    department's live "present" headcount; NULL = reference-only (e.g. Mgmt FM/AFM, whose
+    presence is not captured by a deployment sheet)."""
+
+    __tablename__ = "agreed_capacities"
+    __table_args__ = (
+        UniqueConstraint("society_id", "department", name="uq_agreed_capacity_dept"),
+    )
+
+    department: Mapped[str] = mapped_column(String(40), nullable=False)  # code: HK|Mgmt|Security|Garden|STP|MEP|…
+    label: Mapped[str] = mapped_column(String(80), nullable=False, default="")  # display name
+    template_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="SET NULL"), nullable=True
+    )
+    roster: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # {role: count}
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
