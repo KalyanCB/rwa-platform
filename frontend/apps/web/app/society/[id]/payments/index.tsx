@@ -93,6 +93,7 @@ export default function PaymentsScreen() {
               {defs.map((d) => (
                 <Pressable key={d.code} onPress={() => setNwCode(d.code)} style={[styles.wfChip, nwCode === d.code && styles.wfChipOn]}>
                   <Text style={[styles.wfTx, nwCode === d.code && styles.wfTxOn]}>{d.name}</Text>
+                  {d.notes ? <Text style={[styles.wfHint, nwCode === d.code && styles.wfTxOn]}>{d.notes}</Text> : null}
                 </Pressable>
               ))}
             </View>
@@ -159,9 +160,10 @@ const styles = StyleSheet.create({
   newCard: { marginTop: spacing(1.5), gap: spacing(0.75) },
   miniHead: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
   wfRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75), marginBottom: spacing(0.5) },
-  wfChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
+  wfChip: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.75), maxWidth: 240 },
   wfChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  wfTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  wfTx: { color: colors.textPrimary, fontSize: 13, fontWeight: '700' },
+  wfHint: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
   wfTxOn: { color: '#0b1016', fontWeight: '800' },
   in: { color: colors.textPrimary, fontSize: 14, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1), paddingVertical: spacing(0.75), flex: 1 },
   row2: { flexDirection: 'row', gap: spacing(1) },

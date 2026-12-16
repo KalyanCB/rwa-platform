@@ -38,6 +38,7 @@ _SIGN2 = "ANY2_OF:T,GS,P"
 
 DEFAULTS: list[dict] = [
     {"code": "regular_invoice", "name": "Regular Invoice (contract / AMC)", "category": "payment",
+     "notes": "Monthly/periodic vendor invoices against a running contract or AMC",
      "stages": [
         ("raise", "Vendor raises invoice", "Vendor", "raise", None, None, None),
         ("verify_attendance", "CRM verifies attendance", "CRM", "verify_attendance", None, None, None),
@@ -48,6 +49,7 @@ DEFAULTS: list[dict] = [
         ("disburse", "Vendor collects", "Accountant", "disburse", None, None, None),
      ]},
     {"code": "material", "name": "Material purchase", "category": "payment", "petty": PETTY,
+     "notes": "Buying materials/consumables/spares (indent → quotes → purchase)",
      "stages": [
         ("pay_direct", "CRM/Accountant pay off (petty cash)", "CRM", "pay_direct", None, None, PETTY),
         ("raise", "FM/AFM raises indent", "FM", "raise", None, OVER_PETTY, None),
@@ -59,6 +61,7 @@ DEFAULTS: list[dict] = [
         ("disburse", "Vendor collects", "Accountant", "disburse", None, OVER_PETTY, None),
      ]},
     {"code": "repair", "name": "Repair", "category": "payment", "petty": PETTY,
+     "notes": "One-off breakdown or fix — a specific thing stopped working",
      "stages": [
         ("pay_direct", "CRM/Accountant pay off (petty cash)", "CRM", "pay_direct", None, None, PETTY),
         ("raise", "FM/AFM raises request", "FM", "raise", None, OVER_PETTY, None),
@@ -78,6 +81,7 @@ DEFAULTS: list[dict] = [
         ("disburse", "Vendor collects", "Accountant", "disburse", None, OVER_PETTY, None),
      ]},
     {"code": "project", "name": "Project work", "category": "payment", "petty": PETTY,
+     "notes": "Annual maintenance & civil works — planned jobs, not a breakdown",
      "stages": [  # same shape as repair
         ("pay_direct", "CRM/Accountant pay off (petty cash)", "CRM", "pay_direct", None, None, PETTY),
         ("raise", "FM/AFM raises request", "FM", "raise", None, OVER_PETTY, None),
@@ -97,12 +101,14 @@ DEFAULTS: list[dict] = [
         ("disburse", "Vendor collects", "Accountant", "disburse", None, OVER_PETTY, None),
      ]},
     {"code": "statutory", "name": "Govt / statutory (GST, IT, TDS)", "category": "statutory",
+     "notes": "Government dues — Accountant raises, MC signs the cheque (2 of 3)",
      "stages": [
         ("raise", "Accountant raises", "Accountant", "raise", None, None, None),
         ("sign", "MC signs cheque", "MC", "sign", _SIGN2, None, None),
         ("disburse", "Paid", "Accountant", "disburse", None, None, None),
      ]},
     {"code": "contract_renewal", "name": "Contract / Rental / AMC renewal", "category": "agreement",
+     "notes": "Renewing/signing an agreement — FM/CRM quotes → MC approves → GS signs",
      "stages": [
         ("quotes", "FM/CRM gathers quotes → MC", "CRM", "gather_quotes", None, None, None),
         ("approve", "MC approval", "MC", "approve", None, None, None),
@@ -247,6 +253,7 @@ def seed_defaults(society_id: UUID) -> list[WorkflowDefinitionOut]:
             d = WorkflowDefinition(
                 society_id=society_id, code=spec["code"], name=spec["name"], category=spec["category"],
                 petty_cash_threshold=Decimal(str(spec["petty"])) if spec.get("petty") else None, display_order=order,
+                notes=spec.get("notes"),
             )
             db.add(d)
             db.flush()
