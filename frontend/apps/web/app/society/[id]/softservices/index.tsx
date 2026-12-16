@@ -108,13 +108,15 @@ export default function SoftServicesHome() {
       ]} />
       <Text style={styles.title}>Soft Services</Text>
 
-      {/* tab bar */}
-      <View style={styles.tabBar}>
-        {TABS.filter((t) => t.show).map((t) => (
-          <Pressable key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, tab === t.key && styles.tabOn]}>
-            <Text style={[styles.tabTx, tab === t.key && styles.tabTxOn]}>{t.label}</Text>
-          </Pressable>
-        ))}
+      {/* tab bar — horizontally scrollable so all tabs stay reachable on mobile */}
+      <View style={styles.tabBarWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBar}>
+          {TABS.filter((t) => t.show).map((t) => (
+            <Pressable key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, tab === t.key && styles.tabOn]}>
+              <Text numberOfLines={1} style={[styles.tabTx, tab === t.key && styles.tabTxOn]}>{t.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
       <ErrorText>{error}</ErrorText>
 
@@ -244,8 +246,9 @@ export default function SoftServicesHome() {
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 1100, width: '100%', alignSelf: 'center' },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800', marginBottom: spacing(1) },
-  tabBar: { flexDirection: 'row', gap: spacing(0.5), borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: spacing(2) },
-  tab: { paddingVertical: spacing(1), paddingHorizontal: spacing(1.75), borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabBarWrap: { borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: spacing(2) },
+  tabBar: { flexDirection: 'row', gap: spacing(0.5) },
+  tab: { flexShrink: 0, paddingVertical: spacing(1), paddingHorizontal: spacing(1.75), borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabOn: { borderBottomColor: colors.accent },
   tabTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
   tabTxOn: { color: colors.textPrimary },
