@@ -1,7 +1,7 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 
 import type { ReadingOut, SocietyResponse } from '@rwa/api';
@@ -20,6 +20,8 @@ const num = (v: unknown) => (v == null || v === '' ? '—' : Number(v).toLocaleS
 
 export default function RecordsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { width } = useWindowDimensions();
+  const isPhone = width < 560;
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const canEdit = privileged || ['AFM', 'Security Officer', 'FM', 'CRM'].includes(me?.role ?? '');
@@ -81,6 +83,36 @@ export default function RecordsScreen() {
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : rows.length === 0 ? (
         <Card><Text style={styles.empty}>No records for this filter.</Text></Card>
+      ) : isPhone ? (
+        <View style={styles.mList}>
+          {rows.map((r) => {
+            const a = r.attrs ?? {};
+            const src = String(a.source_type ?? '—');
+            return (
+              <Pressable key={r.id} onPress={() => canEdit && setEdit(r)} style={({ pressed }) => [pressed && canEdit && { opacity: 0.7 }]}>
+                <Card style={styles.mCard}>
+                  <View style={styles.mTop}>
+                    <View>
+                      <Text style={styles.tdMain}>{fmtISTDate(r.taken_at)}</Text>
+                      <Text style={styles.tdSub}>{fmtISTTime(r.taken_at)}</Text>
+                    </View>
+                    <View style={[styles.srcBadge, { borderColor: SRC_COLOR[src] ?? colors.border }]}>
+                      {src !== '—' && <View style={[styles.dot, { backgroundColor: SRC_COLOR[src] ?? colors.border }]} />}
+                      <Text style={[styles.srcBadgeTx, { color: SRC_COLOR[src] ?? colors.textSecondary }]}>{src}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.mWho} numberOfLines={1}>{a.supplier ? String(a.supplier) : r.subject_label}</Text>
+                  <View style={styles.mMetaRow}>
+                    <Text style={styles.mMeta}>Vol <Text style={styles.mMetaVal}>{num(a.volume)}</Text></Text>
+                    <Text style={styles.mMeta}>meter <Text style={styles.mMetaVal}>{num(r.value)} {r.unit}</Text></Text>
+                    {src === 'tanker' && <Text style={styles.mMeta}>TDS/pH <Text style={styles.mMetaVal}>{num(a.tds)}/{num(a.ph)}</Text></Text>}
+                    {(r.photos?.length ?? 0) > 0 && <Text style={styles.mMeta}>📷 {r.photos?.length}</Text>}
+                  </View>
+                </Card>
+              </Pressable>
+            );
+          })}
+        </View>
       ) : (
         <View style={styles.table}>
           <View style={[styles.tr, styles.trHead]}>
@@ -242,6 +274,16 @@ const styles = StyleSheet.create({
   cWho: { flex: 1 },
   cNum: { width: 64, textAlign: 'right' },
   cPh: { width: 34, textAlign: 'right', color: colors.textMuted },
+  // mobile cards
+  mList: { gap: spacing(1) },
+  mCard: { gap: spacing(0.75) },
+  mTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  srcBadge: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.5), borderWidth: 1, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: spacing(0.25) },
+  srcBadgeTx: { fontSize: 11, fontWeight: '800', textTransform: 'capitalize' },
+  mWho: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  mMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5) },
+  mMeta: { color: colors.textMuted, fontSize: 12 },
+  mMetaVal: { color: colors.textSecondary, fontWeight: '700' },
   // modal
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: spacing(2) },
   sheet: { backgroundColor: colors.panel, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: spacing(2.5), width: '100%', maxWidth: 480, maxHeight: '88%' },
