@@ -186,8 +186,8 @@ export default function SoftServicesHome() {
             <>
               <Text style={styles.subtitle}>Build the checklist forms (daily rounds) and the staff deployment layouts here. Everyone fills them from the other tabs.</Text>
 
-              <Pressable onPress={() => router.push(`/society/${id}/softservices/agreed-capacity`)} style={styles.navChip}>
-                <Text style={styles.navTx}>👥 Agreed Capacity (contracted roster)</Text>
+              <Pressable onPress={() => router.push(`/society/${id}/config/service-contracts`)} style={styles.navChip}>
+                <Text style={styles.navTx}>👥 Agreed Capacity → Service Contracts (Configuration)</Text>
               </Pressable>
 
               <View style={styles.tplHeadRow}>

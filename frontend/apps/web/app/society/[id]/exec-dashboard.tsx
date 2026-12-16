@@ -292,7 +292,7 @@ function StaffingFull({ d, id, router, canManage }: {
         );
       })}
       {canManage
-        ? <Pressable onPress={() => router.push(`/society/${id}/softservices/agreed-capacity`)}><Text style={styles.openLink}>Manage agreed capacity →</Text></Pressable>
+        ? <Pressable onPress={() => router.push(`/society/${id}/config/service-contracts`)}><Text style={styles.openLink}>Manage service contracts →</Text></Pressable>
         : <Text style={styles.muted}>Agreed roster is set by the MC.</Text>}
     </View>
   );

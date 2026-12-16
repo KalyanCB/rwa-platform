@@ -26,7 +26,7 @@ const SECTION_ICONS: Record<string, IconName> = {
   exec: 'trending-up', clusters: 'layers', amc: 'file-text', water: 'droplet',
   softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
   members: 'users', access: 'lock', approvals: 'check-circle', leases: 'key',
-  compliance: 'shield',
+  compliance: 'shield', config: 'settings',
 };
 
 /** The role-filtered console menu for a society, derived entirely from `me`. */
@@ -48,6 +48,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
     { key: 'access', title: 'Role Access', desc: 'RBAC — what each role can do, per resource', href: `/society/${id}/access`, privilegedOnly: true },
     { key: 'approvals', title: 'Approvals', desc: 'Maker-checker — cluster changes awaiting a 2nd committee approval', href: `/society/${id}/approvals`, privilegedOnly: true },
+    { key: 'config', title: 'Configuration', desc: 'Tenant setup — forms, templates, contracts, structure & access', href: `/society/${id}/config`, privilegedOnly: true },
     { key: 'leases', title: 'Leases', desc: 'Leasable spaces & lessees', soon: true },
     { key: 'compliance', title: 'Compliance', desc: 'Licenses, statutory calendar', soon: true },
   ];

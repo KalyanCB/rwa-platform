@@ -418,26 +418,41 @@ class FloorConfirmIn(BaseModel):
     actor: str | None = None
 
 
-class AgreedCapacityOut(BaseModel):
-    """MC-governed contracted roster for one department (domain-agnostic)."""
+class ServiceContractOut(BaseModel):
+    """A manpower/service contract per department (domain-agnostic). The roster is the
+    agreed capacity; vendor/term/value are the commercial header. MC-governed."""
     id: UUID
     department: str                    # code: HK | Mgmt | Security | Garden | STP | MEP | …
     label: str = ""                    # display name
     template_id: UUID | None = None    # staff template that supplies the live present count
     template_name: str | None = None
-    roster: dict[str, int] = {}        # open role->count map
+    roster: dict[str, int] = {}        # agreed capacity — open role->count map
     agreed_total: int = 0              # sum of roster values
+    vendor: str | None = None
+    reference: str | None = None
+    start_on: date | None = None
+    end_on: date | None = None
+    cost: float | None = None
+    cost_period: str = "monthly"       # monthly|annual|one_time
+    status: str = "active"             # active|expired|terminated
     display_order: int = 0
     active: bool = True
     notes: str | None = None
 
 
-class AgreedCapacityIn(BaseModel):
-    """Upsert one department's agreed roster (MC only)."""
+class ServiceContractIn(BaseModel):
+    """Upsert one department's service contract (MC only)."""
     department: str
     label: str = ""
     template_id: UUID | None = None
     roster: dict[str, int] = {}
+    vendor: str | None = None
+    reference: str | None = None
+    start_on: date | None = None
+    end_on: date | None = None
+    cost: float | None = None
+    cost_period: str = "monthly"
+    status: str = "active"
     display_order: int = 0
     active: bool = True
     notes: str | None = None

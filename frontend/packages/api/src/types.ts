@@ -579,23 +579,37 @@ export interface DeptStaffing {
   short: number;
   pct: number | null;
 }
-export interface AgreedCapacityOut {
+export interface ServiceContractOut {
   id: string;
   department: string;
   label: string;
   template_id: string | null;
   template_name: string | null;
-  roster: Record<string, number>;
+  roster: Record<string, number>;   // agreed capacity
   agreed_total: number;
+  vendor: string | null;
+  reference: string | null;
+  start_on: string | null;
+  end_on: string | null;
+  cost: number | null;
+  cost_period: string;               // monthly|annual|one_time
+  status: string;                    // active|expired|terminated
   display_order: number;
   active: boolean;
   notes: string | null;
 }
-export interface AgreedCapacityIn {
+export interface ServiceContractIn {
   department: string;
   label?: string;
   template_id?: string | null;
   roster: Record<string, number>;
+  vendor?: string | null;
+  reference?: string | null;
+  start_on?: string | null;
+  end_on?: string | null;
+  cost?: number | null;
+  cost_period?: string;
+  status?: string;
   display_order?: number;
   active?: boolean;
   notes?: string | null;

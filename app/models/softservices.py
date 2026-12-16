@@ -3,9 +3,10 @@ carry-pad checklist; a submission is one filled round, with an entry per task. A
 submission is 'live' until an FM/AFM verifies it. Mirrors the readings engine but the
 entry is categorical (status / checked / remarks / photos), not a numeric reading."""
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -254,21 +255,22 @@ class ChecklistConsolidation(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyS
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
 
-class AgreedCapacity(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
-    """The MC-governed contracted roster for one department — the target that daily staff
-    deployment is measured against. Domain-agnostic: HK, Mgmt, Security today; Garden, STP,
-    MEP and any future department are added as new rows, no schema change. Managed ONLY by
-    the Managing Committee (tier=committee) / platform admin.
+class ServiceContract(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """A manpower/service contract with an agency, one per department — the agreement that
+    daily staff deployment is measured against (NOT an equipment AMC, which is AmcContract).
+    Domain-agnostic: HK, Mgmt, Security today; Garden, STP, MEP and any future department are
+    just more rows, no schema change. Managed ONLY by the MC (tier=committee) / platform admin.
 
-    `roster` is an open role->count map so each department names its own roles
-    (HK: {staff, supervisors}; Garden: {gardeners, supervisors}; MEP: {technicians, …}).
-    `template_id` links the staff-deployment template whose filled lines are that
-    department's live "present" headcount; NULL = reference-only (e.g. Mgmt FM/AFM, whose
-    presence is not captured by a deployment sheet)."""
+    `roster` is the AGREED CAPACITY — an open role->count map so each department names its own
+    roles (HK: {staff, supervisors}; Garden: {gardeners, supervisors}; MEP: {technicians, …}).
+    `template_id` links the staff-deployment template whose filled lines are that department's
+    live "present" headcount; NULL = reference-only (e.g. Mgmt FM/AFM, not on a deployment
+    sheet). The contract header (vendor/reference/term/value/status) carries the commercial
+    terms; the roster is the key operational term the Executive Dashboard tracks."""
 
-    __tablename__ = "agreed_capacities"
+    __tablename__ = "service_contracts"
     __table_args__ = (
-        UniqueConstraint("society_id", "department", name="uq_agreed_capacity_dept"),
+        UniqueConstraint("society_id", "department", name="uq_service_contract_dept"),
     )
 
     department: Mapped[str] = mapped_column(String(40), nullable=False)  # code: HK|Mgmt|Security|Garden|STP|MEP|…
@@ -276,7 +278,15 @@ class AgreedCapacity(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMix
     template_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="SET NULL"), nullable=True
     )
-    roster: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # {role: count}
+    roster: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # agreed capacity {role: count}
+    # Contract header (commercial terms).
+    vendor: Mapped[str | None] = mapped_column(String(160), nullable=True)      # agency name
+    reference: Mapped[str | None] = mapped_column(String(80), nullable=True)    # contract number
+    start_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    end_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    cost_period: Mapped[str] = mapped_column(String(12), nullable=False, default="monthly")  # monthly|annual|one_time
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")  # active|expired|terminated
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

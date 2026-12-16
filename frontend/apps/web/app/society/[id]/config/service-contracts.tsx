@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
-import type { AgreedCapacityOut, ChecklistTemplateOut, SocietyResponse } from '@rwa/api';
+import type { ChecklistTemplateOut, ServiceContractOut, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
@@ -11,7 +11,9 @@ import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 
 const NONE = 'None (reference only)';
-// Suggested starter departments + rosters — MC can add/edit freely.
+const PERIODS = ['monthly', 'annual', 'one_time'] as const;
+const STATUSES = ['active', 'expired', 'terminated'] as const;
+// Suggested starter departments + agreed rosters — MC can add/edit freely.
 const PRESETS: { department: string; label: string; roster: Record<string, number> }[] = [
   { department: 'HK', label: 'Housekeeping', roster: { staff: 42, supervisors: 4 } },
   { department: 'Mgmt', label: 'Management', roster: { fm: 1, afm: 1 } },
@@ -23,17 +25,21 @@ const PRESETS: { department: string; label: string; roster: Record<string, numbe
 
 type RoleRow = { role: string; count: string };
 type Draft = {
-  department: string; label: string; templateId: string | null;
-  roles: RoleRow[]; active: boolean; notes: string; isNew: boolean;
+  department: string; label: string; templateId: string | null; roles: RoleRow[];
+  vendor: string; reference: string; startOn: string; endOn: string;
+  cost: string; costPeriod: string; status: string;
+  active: boolean; notes: string; isNew: boolean;
 };
 
-const toDraft = (c: AgreedCapacityOut): Draft => ({
+const toDraft = (c: ServiceContractOut): Draft => ({
   department: c.department, label: c.label, templateId: c.template_id,
   roles: Object.entries(c.roster).map(([role, count]) => ({ role, count: String(count) })),
+  vendor: c.vendor ?? '', reference: c.reference ?? '', startOn: c.start_on ?? '', endOn: c.end_on ?? '',
+  cost: c.cost != null ? String(c.cost) : '', costPeriod: c.cost_period, status: c.status,
   active: c.active, notes: c.notes ?? '', isNew: false,
 });
 
-export default function AgreedCapacityScreen() {
+export default function ServiceContractsScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useAuthStore((s) => s.me);
@@ -49,7 +55,7 @@ export default function AgreedCapacityScreen() {
   const load = useCallback(() => {
     if (!id) return;
     setLoading(true);
-    Promise.all([api.admin.getSociety(id), api.admin.listAgreedCapacity(id), api.admin.listChecklistTemplates(id, undefined, 'staff')])
+    Promise.all([api.admin.getSociety(id), api.admin.listServiceContracts(id), api.admin.listChecklistTemplates(id, undefined, 'staff')])
       .then(([soc, caps, tpls]) => { setSociety(soc); setDrafts(caps.map(toDraft)); setTemplates(tpls); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
@@ -65,11 +71,14 @@ export default function AgreedCapacityScreen() {
     setDrafts((ds) => [...ds, {
       department: p.department, label: p.label, templateId: null,
       roles: Object.entries(p.roster).map(([role, count]) => ({ role, count: String(count) })),
+      vendor: '', reference: '', startOn: '', endOn: '', cost: '', costPeriod: 'monthly', status: 'active',
       active: true, notes: '', isNew: true,
     }]);
   };
   const addBlank = () => setDrafts((ds) => [...ds, {
-    department: '', label: '', templateId: null, roles: [{ role: '', count: '0' }], active: true, notes: '', isNew: true,
+    department: '', label: '', templateId: null, roles: [{ role: '', count: '0' }],
+    vendor: '', reference: '', startOn: '', endOn: '', cost: '', costPeriod: 'monthly', status: 'active',
+    active: true, notes: '', isNew: true,
   }]);
 
   const save = async (i: number) => {
@@ -84,9 +93,12 @@ export default function AgreedCapacityScreen() {
     }
     setBusy(dept); setError(null);
     try {
-      await api.admin.upsertAgreedCapacity(id, {
-        department: dept, label: d.label.trim() || dept, template_id: d.templateId,
-        roster, active: d.active, notes: d.notes.trim() || null, display_order: i,
+      await api.admin.upsertServiceContract(id, {
+        department: dept, label: d.label.trim() || dept, template_id: d.templateId, roster,
+        vendor: d.vendor.trim() || null, reference: d.reference.trim() || null,
+        start_on: d.startOn.trim() || null, end_on: d.endOn.trim() || null,
+        cost: d.cost.trim() ? Number(d.cost) : null, cost_period: d.costPeriod, status: d.status,
+        active: d.active, notes: d.notes.trim() || null, display_order: i,
       });
       load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Save failed'); }
@@ -99,7 +111,7 @@ export default function AgreedCapacityScreen() {
     if (d.isNew) { setDrafts((ds) => ds.filter((_, j) => j !== i)); return; }
     if (!id) return;
     setBusy(d.department); setError(null);
-    try { await api.admin.deleteAgreedCapacity(id, d.department); load(); }
+    try { await api.admin.deleteServiceContract(id, d.department); load(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Delete failed'); }
     finally { setBusy(null); }
   };
@@ -110,15 +122,16 @@ export default function AgreedCapacityScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
-        { label: 'Soft Services', href: `/society/${id}/softservices` }, { label: 'Agreed Capacity' },
+        { label: 'Configuration', href: `/society/${id}/config` }, { label: 'Service Contracts' },
       ]} />
-      <Text style={styles.title}>Agreed Capacity</Text>
+      <Text style={styles.title}>Service Contracts</Text>
       <Text style={styles.sub}>
-        The contracted roster each department is measured against on the Executive Dashboard. Managed by the MC.
+        Manpower contracts with each agency (HK, Security, Garden, STP, MEP, …). The roster is the
+        agreed capacity the Executive Dashboard tracks deployment against. Managed by the MC.
       </Text>
       <ErrorText>{error}</ErrorText>
 
-      {!canManage && <Card><Text style={styles.muted}>Only the Managing Committee can edit the agreed roster.</Text></Card>}
+      {!canManage && <Card><Text style={styles.muted}>Only the Managing Committee can edit service contracts.</Text></Card>}
 
       {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} /> : (
         <>
@@ -139,10 +152,50 @@ export default function AgreedCapacityScreen() {
                   placeholder="HK" placeholderTextColor={colors.textMuted} autoCapitalize="characters"
                   onChangeText={(v) => update(i, { department: v })}
                 />
+                <View style={styles.statusPick}>
+                  {STATUSES.map((st) => (
+                    <Pressable key={st} disabled={!canManage} onPress={() => update(i, { status: st })}
+                      style={[styles.stChip, d.status === st && styles.stChipOn]}>
+                      <Text style={[styles.stTx, d.status === st && styles.stTxOn]}>{st}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
 
-              {/* roster rows */}
-              <Text style={styles.miniHead}>Roster</Text>
+              {/* contract header */}
+              <Text style={styles.miniHead}>Contract</Text>
+              <View style={styles.row2}>
+                <TextInput style={styles.in} value={d.vendor} editable={canManage}
+                  placeholder="Agency / vendor" placeholderTextColor={colors.textMuted}
+                  onChangeText={(v) => update(i, { vendor: v })} />
+                <TextInput style={styles.in} value={d.reference} editable={canManage}
+                  placeholder="Contract no." placeholderTextColor={colors.textMuted}
+                  onChangeText={(v) => update(i, { reference: v })} />
+              </View>
+              <View style={styles.row2}>
+                <TextInput style={styles.in} value={d.startOn} editable={canManage}
+                  placeholder="Start YYYY-MM-DD" placeholderTextColor={colors.textMuted}
+                  onChangeText={(v) => update(i, { startOn: v })} />
+                <TextInput style={styles.in} value={d.endOn} editable={canManage}
+                  placeholder="End YYYY-MM-DD" placeholderTextColor={colors.textMuted}
+                  onChangeText={(v) => update(i, { endOn: v })} />
+              </View>
+              <View style={styles.row2}>
+                <TextInput style={styles.in} value={d.cost} editable={canManage} keyboardType="numeric"
+                  placeholder="Value (₹)" placeholderTextColor={colors.textMuted}
+                  onChangeText={(v) => update(i, { cost: v.replace(/[^0-9.]/g, '') })} />
+                <View style={styles.periodPick}>
+                  {PERIODS.map((p) => (
+                    <Pressable key={p} disabled={!canManage} onPress={() => update(i, { costPeriod: p })}
+                      style={[styles.stChip, d.costPeriod === p && styles.stChipOn]}>
+                      <Text style={[styles.stTx, d.costPeriod === p && styles.stTxOn]}>{p.replace('_', ' ')}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              {/* agreed roster */}
+              <Text style={styles.miniHead}>Agreed roster (capacity)</Text>
               {d.roles.map((r, ri) => (
                 <View key={ri} style={styles.roleRow}>
                   <TextInput
@@ -188,7 +241,7 @@ export default function AgreedCapacityScreen() {
                   <View style={styles.activeRow}>
                     <Switch value={d.active} onValueChange={(v) => update(i, { active: v })}
                       trackColor={{ true: colors.accent, false: colors.border }} />
-                    <Text style={styles.activeTx}>{d.active ? 'Active' : 'Hidden'}</Text>
+                    <Text style={styles.activeTx}>{d.active ? 'Shown on dashboard' : 'Hidden'}</Text>
                   </View>
                   <View style={styles.footBtns}>
                     <Button title="Remove" variant="ghost" onPress={() => remove(i)} disabled={busy === d.department} />
@@ -230,10 +283,18 @@ const styles = StyleSheet.create({
   deptHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1) },
   deptLabel: { flex: 1, color: colors.textPrimary, fontSize: 17, fontWeight: '800' },
   deptTotal: { color: colors.accent, fontSize: 13, fontWeight: '800' },
-  codeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  codeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), flexWrap: 'wrap' },
   codeLbl: { color: colors.textMuted, fontSize: 12 },
-  codeInput: { color: colors.textSecondary, fontSize: 13, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1), paddingVertical: spacing(0.4), minWidth: 80 },
+  codeInput: { color: colors.textSecondary, fontSize: 13, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1), paddingVertical: spacing(0.4), minWidth: 70 },
+  statusPick: { flexDirection: 'row', gap: spacing(0.5), marginLeft: 'auto' },
+  periodPick: { flexDirection: 'row', gap: spacing(0.5), flex: 1, flexWrap: 'wrap' },
+  stChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: spacing(0.4) },
+  stChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  stTx: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', textTransform: 'capitalize' },
+  stTxOn: { color: '#0b1016' },
   miniHead: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: spacing(1), marginBottom: spacing(0.5) },
+  row2: { flexDirection: 'row', gap: spacing(1), marginBottom: spacing(0.5) },
+  in: { flex: 1, color: colors.textPrimary, fontSize: 14, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1), paddingVertical: spacing(0.6) },
   roleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginBottom: spacing(0.5) },
   roleName: { flex: 1, color: colors.textPrimary, fontSize: 14, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1), paddingVertical: spacing(0.6) },
   roleCount: { width: 72, color: colors.textPrimary, fontSize: 14, textAlign: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(0.6) },
