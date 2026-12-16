@@ -125,7 +125,7 @@ function ConsoleMenu({ societyId, onClose, onChangePin, onSignOut }: {
             </Pressable>
             {items.map((it) => (
               <Pressable key={it.key} style={drawer.item} onPress={() => go(it.href)}>
-                <Text style={drawer.itemTitle}>{it.title}</Text>
+                <Text style={drawer.itemTitle}>{it.icon ? `${it.icon}  ` : ''}{it.title}</Text>
                 <Text style={drawer.itemDesc} numberOfLines={1}>{it.desc}</Text>
               </Pressable>
             ))}

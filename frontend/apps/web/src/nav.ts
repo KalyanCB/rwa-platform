@@ -5,6 +5,7 @@ import type { Me } from '@rwa/api';
 export type MenuItem = {
   key: string;
   title: string;
+  icon?: string; // section glyph, shared with the hamburger menu
   desc: string;
   href?: string;
   soon?: boolean;
@@ -17,6 +18,13 @@ export type MenuItem = {
 
 const HK_ROLES = ['HK Supervisor', 'AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
 const ACTION_ROLES = ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
+
+// One glyph per section — shared between the console tiles and the hamburger menu.
+const SECTION_ICONS: Record<string, string> = {
+  exec: '📈', clusters: '🏢', amc: '📄', water: '💧', softservices: '🧹',
+  action: '🗂', assets: '🔧', readings: '📊', members: '👥', access: '🔐',
+  approvals: '☑️', leases: '🔑', compliance: '📋',
+};
 
 /** The role-filtered console menu for a society, derived entirely from `me`. */
 export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
@@ -53,12 +61,14 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
   ];
 
-  return (privileged ? adminItems : memberItems).filter((it) => {
-    if (it.soon) return privileged;
-    if (it.privilegedOnly) return privileged;
-    if (it.hk) return privileged || HK_ROLES.includes(role);
-    if (it.action) return privileged || ACTION_ROLES.includes(role);
-    if (it.exec) return privileged || me?.tier === 'management';
-    return can(it.perm);
-  });
+  return (privileged ? adminItems : memberItems)
+    .filter((it) => {
+      if (it.soon) return privileged;
+      if (it.privilegedOnly) return privileged;
+      if (it.hk) return privileged || HK_ROLES.includes(role);
+      if (it.action) return privileged || ACTION_ROLES.includes(role);
+      if (it.exec) return privileged || me?.tier === 'management';
+      return can(it.perm);
+    })
+    .map((it) => ({ ...it, icon: it.icon ?? SECTION_ICONS[it.key] ?? '•' }));
 }
