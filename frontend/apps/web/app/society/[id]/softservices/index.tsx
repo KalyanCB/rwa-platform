@@ -8,6 +8,7 @@ import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { fmtIST } from '../../../../src/datetime';
+import { IconTabBar } from '../../../../src/IconTabBar';
 import { IssueBoard } from '../../../../src/softservices/IssueBoard';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
@@ -93,11 +94,11 @@ export default function SoftServicesHome() {
     } finally { setCreatingStaff(false); }
   };
 
-  const TABS: { key: Tab; label: string; show: boolean }[] = [
-    { key: 'staff', label: 'Staff Deployments', show: canStaff },
-    { key: 'routines', label: 'Daily Routines', show: true },
-    { key: 'issues', label: 'Issue Trackers', show: true },
-    { key: 'forms', label: 'Build Forms', show: canManageForms },
+  const TABS: { key: Tab; label: string; icon: string; show: boolean }[] = [
+    { key: 'staff', label: 'Staff Deployments', icon: '👥', show: canStaff },
+    { key: 'routines', label: 'Daily Routines', icon: '📋', show: true },
+    { key: 'issues', label: 'Issue Trackers', icon: '🛠', show: true },
+    { key: 'forms', label: 'Build Forms', icon: '🏗', show: canManageForms },
   ];
 
   return (
@@ -108,16 +109,11 @@ export default function SoftServicesHome() {
       ]} />
       <Text style={styles.title}>Soft Services</Text>
 
-      {/* tab bar — horizontally scrollable so all tabs stay reachable on mobile */}
-      <View style={styles.tabBarWrap}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBar}>
-          {TABS.filter((t) => t.show).map((t) => (
-            <Pressable key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, tab === t.key && styles.tabOn]}>
-              <Text numberOfLines={1} style={[styles.tabTx, tab === t.key && styles.tabTxOn]}>{t.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
+      {/* tab bar — active tab shows icon + label, the rest icon-only (hover/select expands) */}
+      <IconTabBar tabs={TABS.filter((t) => t.show).map((t) => ({
+        key: t.key, label: t.label, icon: t.icon, active: tab === t.key, onPress: () => setTab(t.key),
+      }))} />
+
       <ErrorText>{error}</ErrorText>
 
       {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} /> : (
@@ -246,12 +242,6 @@ export default function SoftServicesHome() {
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 1100, width: '100%', alignSelf: 'center' },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800', marginBottom: spacing(1) },
-  tabBarWrap: { borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: spacing(2) },
-  tabBar: { flexDirection: 'row', gap: spacing(0.5) },
-  tab: { flexShrink: 0, paddingVertical: spacing(1), paddingHorizontal: spacing(1.75), borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabOn: { borderBottomColor: colors.accent },
-  tabTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
-  tabTxOn: { color: colors.textPrimary },
   sectHeadRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(2), flexWrap: 'wrap', marginBottom: spacing(1) },
   subtitle: { color: colors.textSecondary, fontSize: 13, flex: 1, minWidth: 180 },
   navRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', alignItems: 'center' },

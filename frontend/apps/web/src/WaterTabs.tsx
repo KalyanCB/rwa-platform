@@ -1,10 +1,9 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api } from './api';
+import { IconTabBar, type IconTabItem } from './IconTabBar';
 import { useAuthStore } from './store';
-import { colors, spacing } from './theme';
 
 export type WaterTab = 'dashboard' | 'inlets' | 'records' | 'tanks' | 'template';
 
@@ -16,6 +15,9 @@ const cache: Record<string, Tpl[]> = {};
 // "Daily Water Reading" -> "Daily", "Hourly Water Reading" -> "Hourly"
 const shortLabel = (name: string): string =>
   name.replace(/\s*water\s*readings?$/i, '').replace(/\s*readings?$/i, '').trim() || name;
+
+const tplIcon = (label: string): string =>
+  /hour/i.test(label) ? '🕐' : /day|daily/i.test(label) ? '📅' : '💧';
 
 /**
  * Tab strip across the Water area: Dashboard + one tab per water reading template
@@ -48,36 +50,17 @@ export function WaterTabs({ id, active, activeTid }: { id: string; active: Water
 
   const go = (path: string, on: boolean) => { if (!on) router.replace(path as never); };
 
-  const tab = (key: string, label: string, on: boolean, path: string) => (
-    <Pressable key={key} onPress={() => go(path, on)} style={[styles.tab, on && styles.tabOn]} hitSlop={4}>
-      <Text style={[styles.tabTx, on && styles.tabTxOn]} numberOfLines={1}>{label}</Text>
-    </Pressable>
-  );
+  const tabs: IconTabItem[] = [];
+  if (canWater) tabs.push({ key: 'dashboard', label: 'Dashboard', icon: '📊', active: active === 'dashboard', onPress: () => go(`/society/${id}/water/dashboard`, active === 'dashboard') });
+  if (canReadings) for (const t of tpls) {
+    const on = active === 'template' && activeTid === t.tid;
+    tabs.push({ key: t.tid, label: t.label, icon: tplIcon(t.label), active: on, onPress: () => go(`/society/${id}/readings/capture/${t.tid}`, on) });
+  }
+  if (canWater) {
+    tabs.push({ key: 'inlets', label: 'Inlets', icon: '🚰', active: active === 'inlets', onPress: () => go(`/society/${id}/water/inlets`, active === 'inlets') });
+    tabs.push({ key: 'records', label: 'Records', icon: '📒', active: active === 'records', onPress: () => go(`/society/${id}/water/records`, active === 'records') });
+    tabs.push({ key: 'tanks', label: 'Tanks', icon: '🛢️', active: active === 'tanks', onPress: () => go(`/society/${id}/water`, active === 'tanks') });
+  }
 
-  return (
-    <View style={styles.bar}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {canWater && tab('dashboard', 'Dashboard', active === 'dashboard', `/society/${id}/water/dashboard`)}
-        {canReadings && tpls.map((t) =>
-          tab(t.tid, t.label, active === 'template' && activeTid === t.tid, `/society/${id}/readings/capture/${t.tid}`))}
-        {canWater && tab('inlets', 'Inlets', active === 'inlets', `/society/${id}/water/inlets`)}
-        {canWater && tab('records', 'Records', active === 'records', `/society/${id}/water/records`)}
-        {canWater && tab('tanks', 'Tanks', active === 'tanks', `/society/${id}/water`)}
-      </ScrollView>
-    </View>
-  );
+  return <IconTabBar tabs={tabs} />;
 }
-
-const styles = StyleSheet.create({
-  // a hairline baseline under the whole strip; each active tab draws an accent
-  // underline that sits on it — the standard top-tab pattern.
-  bar: { borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: spacing(2.5) },
-  row: { flexDirection: 'row', gap: spacing(3), paddingHorizontal: spacing(0.5) },
-  tab: {
-    paddingVertical: spacing(1.25),
-    borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1,
-  },
-  tabOn: { borderBottomColor: colors.accent },
-  tabTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
-  tabTxOn: { color: colors.accent, fontWeight: '800' },
-});
