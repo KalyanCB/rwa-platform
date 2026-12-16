@@ -21,6 +21,8 @@ function groups(id: string): Group[] {
       key: 'forms', title: 'Forms & Templates', desc: 'Define what people fill in.',
       items: [
         { title: 'Build Forms', desc: 'Checklist rounds & staff-deployment layouts', href: `/society/${id}/softservices?tab=forms` },
+        { title: 'Reading Templates', desc: 'Meter, tank, panel & pump reading definitions', href: `/society/${id}/readings` },
+        { title: 'Report Templates', desc: 'Scheduled/periodic report layouts (daily, MMR, audits)', soon: true },
       ],
     },
     {
