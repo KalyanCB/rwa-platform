@@ -34,6 +34,18 @@ export default function SubmissionDetailScreen() {
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const canVerify = privileged || ['AFM', 'Security Officer', 'FM'].includes(me?.role ?? '');
+  const canFill = canVerify || me?.role === 'HK Supervisor';
+
+  const continueRound = () => {
+    if (!id || !sub?.template_id) return;
+    const p = new URLSearchParams();
+    if (sub.cluster_id) p.set('cluster_id', sub.cluster_id);
+    if (sub.sub_cluster_id) p.set('sub_cluster_id', sub.sub_cluster_id);
+    if (sub.section_id) p.set('section_id', sub.section_id);
+    if (sub.location_label) p.set('loc', sub.location_label);
+    const qs = p.toString();
+    router.push(`/society/${id}/softservices/fill/${sub.template_id}${qs ? `?${qs}` : ''}`);
+  };
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [sub, setSub] = useState<ChecklistSubmissionDetail | null>(null);
@@ -175,7 +187,10 @@ export default function SubmissionDetailScreen() {
       )}
 
       {sub.status === 'open' && (
-        <Text style={styles.muted}>Round still open — it will consolidate when the supervisor submits, or automatically at 4:45 PM.</Text>
+        <>
+          {canFill && <Button title="Continue logging →" onPress={continueRound} />}
+          <Text style={styles.muted}>Round still open — it will consolidate when the supervisor submits, or automatically at 4:45 PM.</Text>
+        </>
       )}
       {sub.status === 'live' && canVerify && (
         <Button title={busy ? 'Verifying…' : 'Verify this round'} onPress={verify} loading={busy} disabled={busy} />

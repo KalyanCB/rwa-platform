@@ -41,6 +41,23 @@ export default function SoftServicesHome() {
 
   useEffect(() => { load(); }, [load]);
 
+  // An OPEN round resumes into the fill screen (log as you go); a submitted/verified
+  // round opens the read-only detail. Resume relies on open-round being idempotent for
+  // the same template+location+day.
+  const goToSub = (sub: ChecklistSubmissionOut) => {
+    if (sub.status === 'open' && sub.template_id) {
+      const p = new URLSearchParams();
+      if (sub.cluster_id) p.set('cluster_id', sub.cluster_id);
+      if (sub.sub_cluster_id) p.set('sub_cluster_id', sub.sub_cluster_id);
+      if (sub.section_id) p.set('section_id', sub.section_id);
+      if (sub.location_label) p.set('loc', sub.location_label);
+      const qs = p.toString();
+      router.push(`/society/${id}/softservices/fill/${sub.template_id}${qs ? `?${qs}` : ''}`);
+    } else {
+      router.push(`/society/${id}/softservices/submission/${sub.id}`);
+    }
+  };
+
   const newChecklist = async () => {
     if (!id) return;
     setCreating(true); setError(null);
@@ -108,22 +125,28 @@ export default function SoftServicesHome() {
 
           <Text style={styles.section}>Recent submissions</Text>
           {subs.length === 0 && <Card><Text style={styles.muted}>No submissions yet.</Text></Card>}
-          {subs.map((sub) => (
-            <Pressable key={sub.id} onPress={() => router.push(`/society/${id}/softservices/submission/${sub.id}`)}
-              style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
-              <Card style={styles.subCard}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.subName}>{sub.location_label ?? sub.template_name ?? 'Checklist'}</Text>
-                  <Text style={styles.muted}>
-                    {fmtIST(sub.performed_at)} · {sub.performer ?? '—'} · {sub.completed_count}/{sub.entry_count} done
-                  </Text>
-                </View>
-                <View style={[styles.statusBadge, sub.status === 'verified' ? styles.stVerified : styles.stLive]}>
-                  <Text style={styles.statusTx}>{sub.status === 'verified' ? 'VERIFIED' : 'LIVE'}</Text>
-                </View>
-              </Card>
-            </Pressable>
-          ))}
+          {subs.map((sub) => {
+            const open = sub.status === 'open';
+            const badgeStyle = sub.status === 'verified' ? styles.stVerified : open ? styles.stOpen : styles.stLive;
+            const badgeLabel = sub.status === 'verified' ? 'VERIFIED' : open ? 'OPEN' : 'SUBMITTED';
+            return (
+              <Pressable key={sub.id} onPress={() => goToSub(sub)}
+                style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
+                <Card style={styles.subCard}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.subName}>{sub.location_label ?? sub.template_name ?? 'Checklist'}</Text>
+                    <Text style={styles.muted}>
+                      {fmtIST(sub.performed_at)} · {sub.performer ?? '—'} · {sub.completed_count}/{sub.entry_count} done
+                      {open ? ' · tap to continue' : ''}
+                    </Text>
+                  </View>
+                  <View style={[styles.statusBadge, badgeStyle]}>
+                    <Text style={styles.statusTx}>{badgeLabel}</Text>
+                  </View>
+                </Card>
+              </Pressable>
+            );
+          })}
         </>
       )}
     </ScrollView>
@@ -154,7 +177,8 @@ const styles = StyleSheet.create({
   subCard: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), marginBottom: spacing(1) },
   subName: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   statusBadge: { borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
-  stLive: { backgroundColor: colors.warning },
+  stOpen: { backgroundColor: colors.warning },
+  stLive: { backgroundColor: colors.accent },
   stVerified: { backgroundColor: colors.positive },
   statusTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
 });
