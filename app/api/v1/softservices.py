@@ -21,6 +21,7 @@ from app.db.session import tenant_session
 from app.models import (
     ChecklistEntry,
     ChecklistObservation,
+    ChecklistObservationEvent,
     ChecklistSection,
     ChecklistSubmission,
     ChecklistTask,
@@ -35,8 +36,11 @@ from app.schemas.softservices import (
     EntryOut,
     FloorOption,
     ObservationCreate,
+    ObservationDetail,
+    ObservationEventOut,
     ObservationFixIn,
     ObservationOut,
+    ObservationUpdateIn,
     ObservationVerifyIn,
     RoundOpenIn,
     SectionCreate,
@@ -498,6 +502,30 @@ def _obs_out(o: ChecklistObservation) -> ObservationOut:
     )
 
 
+def _obs_event_out(e: ChecklistObservationEvent) -> ObservationEventOut:
+    return ObservationEventOut(
+        id=e.id, kind=e.kind, note=e.note, photos=e.photos or [],
+        status_from=e.status_from, status_to=e.status_to, actor=e.actor, created_at=e.created_at,
+    )
+
+
+def _obs_log(db, society_id, o, actor, *, kind, note=None, photos=None,
+             status_from=None, status_to=None) -> None:
+    db.add(ChecklistObservationEvent(
+        society_id=society_id, observation_id=o.id, kind=kind, note=note,
+        photos=photos or [], status_from=status_from, status_to=status_to, actor=actor,
+    ))
+
+
+def _obs_detail(db, o: ChecklistObservation) -> ObservationDetail:
+    events = db.execute(
+        select(ChecklistObservationEvent)
+        .where(ChecklistObservationEvent.observation_id == o.id)
+        .order_by(ChecklistObservationEvent.created_at.desc())
+    ).scalars().all()
+    return ObservationDetail(**_obs_out(o).model_dump(), events=[_obs_event_out(e) for e in events])
+
+
 @router.get("/societies/{society_id}/checklist-observations", response_model=list[ObservationOut],
             dependencies=[Depends(require_softservice_view)])
 def list_observations(society_id: UUID, status: str | None = None, cluster_id: UUID | None = None,
@@ -520,25 +548,33 @@ def list_observations(society_id: UUID, status: str | None = None, cluster_id: U
 
 
 @router.post("/societies/{society_id}/checklist-observations", response_model=ObservationOut, status_code=201,
-             dependencies=[Depends(require_softservice_verify)])
+             dependencies=[Depends(require_softservice_fill)])
 def create_observation(society_id: UUID, payload: ObservationCreate) -> ObservationOut:
     with tenant_session(society_id) as db:
         o = ChecklistObservation(society_id=society_id, status="open", **payload.model_dump())
         db.add(o)
         db.flush()
+        _obs_log(db, society_id, o, payload.raised_by, kind="created",
+                 note=o.text, photos=o.photos or [], status_to="open")
         return _obs_out(o)
 
 
 @router.post("/societies/{society_id}/checklist-observations/{obs_id}/fix", response_model=ObservationOut,
              dependencies=[Depends(require_softservice_fill)])
 def fix_observation(society_id: UUID, obs_id: UUID, payload: ObservationFixIn) -> ObservationOut:
+    # A photo of the fix is mandatory to mark an observation fixed (proof of work).
+    if not payload.fix_photos:
+        raise HTTPException(status_code=422, detail="A photo of the fix is required to mark it fixed")
     with tenant_session(society_id) as db:
         o = _get(db, ChecklistObservation, obs_id, "observation")
+        prev = o.status
         o.status = "fixed"
         o.fixed_by = payload.fixed_by
         o.fixed_at = datetime.now(timezone.utc)
         o.fix_note = payload.fix_note
         o.fix_photos = payload.fix_photos
+        _obs_log(db, society_id, o, payload.fixed_by, kind="status", note=payload.fix_note,
+                 photos=payload.fix_photos, status_from=prev, status_to="fixed")
         db.flush()
         return _obs_out(o)
 
@@ -548,11 +584,40 @@ def fix_observation(society_id: UUID, obs_id: UUID, payload: ObservationFixIn) -
 def verify_observation(society_id: UUID, obs_id: UUID, payload: ObservationVerifyIn) -> ObservationOut:
     with tenant_session(society_id) as db:
         o = _get(db, ChecklistObservation, obs_id, "observation")
+        prev = o.status
         o.status = "verified"
         o.verified_by = payload.verified_by
         o.verified_at = datetime.now(timezone.utc)
+        _obs_log(db, society_id, o, payload.verified_by, kind="status",
+                 status_from=prev, status_to="verified")
         db.flush()
         return _obs_out(o)
+
+
+@router.get("/societies/{society_id}/checklist-observations/{obs_id}", response_model=ObservationDetail,
+            dependencies=[Depends(require_softservice_view)])
+def get_observation(society_id: UUID, obs_id: UUID) -> ObservationDetail:
+    with tenant_session(society_id) as db:
+        o = _get(db, ChecklistObservation, obs_id, "observation")
+        return _obs_detail(db, o)
+
+
+@router.post("/societies/{society_id}/checklist-observations/{obs_id}/update", response_model=ObservationDetail,
+             dependencies=[Depends(require_softservice_fill)])
+def update_observation(society_id: UUID, obs_id: UUID, payload: ObservationUpdateIn) -> ObservationDetail:
+    # The card popup composer: a comment and/or photos, with an optional reassign.
+    if not (payload.note or payload.photos or payload.assigned_to):
+        raise HTTPException(status_code=422, detail="nothing to post")
+    with tenant_session(society_id) as db:
+        o = _get(db, ChecklistObservation, obs_id, "observation")
+        reassigned = payload.assigned_to is not None and payload.assigned_to != o.assigned_to
+        if payload.assigned_to is not None:
+            o.assigned_to = payload.assigned_to
+        _obs_log(db, society_id, o, payload.actor,
+                 kind="reassign" if (reassigned and not payload.note and not payload.photos) else "update",
+                 note=payload.note, photos=payload.photos or [])
+        db.flush()
+        return _obs_detail(db, o)
 
 
 # ── AFM/FM live coverage board ───────────────────────────────────────────────────

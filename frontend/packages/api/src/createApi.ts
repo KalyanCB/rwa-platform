@@ -100,6 +100,8 @@ import type {
   ChecklistObservationCreate,
   ChecklistObservationFixIn,
   ChecklistObservationVerifyIn,
+  ChecklistObservationDetail,
+  ChecklistObservationUpdateIn,
   ChecklistCoverageOut,
   ActionItemOut,
   ActionItemDetail,
@@ -247,6 +249,8 @@ export interface RwaApi {
     createChecklistObservation: (societyId: string, body: ChecklistObservationCreate) => Promise<ChecklistObservationOut>;
     fixChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationFixIn) => Promise<ChecklistObservationOut>;
     verifyChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationVerifyIn) => Promise<ChecklistObservationOut>;
+    getChecklistObservation: (societyId: string, obsId: string) => Promise<ChecklistObservationDetail>;
+    updateChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationUpdateIn) => Promise<ChecklistObservationDetail>;
     // Action Tracker (Action Board)
     listActionAssignees: (societyId: string) => Promise<MemberOut[]>;
     listActionItems: (societyId: string, params?: { status?: string; ownerRole?: string; mine?: boolean; inbox?: boolean }) => Promise<ActionItemOut[]>;
@@ -501,6 +505,10 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ChecklistObservationOut>(`${s(societyId)}/checklist-observations/${obsId}/fix`, body),
       verifyChecklistObservation: (societyId, obsId, body) =>
         client.post<ChecklistObservationOut>(`${s(societyId)}/checklist-observations/${obsId}/verify`, body),
+      getChecklistObservation: (societyId, obsId) =>
+        client.get<ChecklistObservationDetail>(`${s(societyId)}/checklist-observations/${obsId}`),
+      updateChecklistObservation: (societyId, obsId, body) =>
+        client.post<ChecklistObservationDetail>(`${s(societyId)}/checklist-observations/${obsId}/update`, body),
       // Action Tracker (Action Board)
       listActionAssignees: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/action-assignees`),
       listActionItems: (societyId, params) => {

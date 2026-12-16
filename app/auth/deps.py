@@ -127,10 +127,10 @@ def require_inlet_correct(request: Request, principal: Principal = Depends(get_p
 
 
 # Soft Services (housekeeping). The whole section is given to the full ops chain —
-# HK Supervisor, AFM, FM, CRM, MC — who can all view + submit (run) a checklist round.
-# AFM and above verify a live round. Only the Managing Committee (MC) and app management
-# can build/edit the checklist FORMS (templates) — everyone else just submits them.
-SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "Security Officer", "FM", "CRM", "MC"}
+# HK Supervisor, AFM, ASO, FM, CRM, MC — who can all view + submit (run) a checklist round,
+# and raise/work/fix HK observations. AFM and above verify a live round. Only the Managing
+# Committee (MC) and app management can build/edit the checklist FORMS (templates).
+SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "ASO", "Security Officer", "FM", "CRM", "MC"}
 SOFTSERVICE_VERIFY_ROLES = {"AFM", "Security Officer", "FM"}
 
 

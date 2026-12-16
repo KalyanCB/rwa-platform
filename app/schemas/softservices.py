@@ -243,6 +243,28 @@ class ObservationOut(BaseModel):
     created_at: datetime | None = None
 
 
+class ObservationEventOut(BaseModel):
+    id: UUID
+    kind: str                          # created|update|status|reassign
+    note: str | None = None
+    photos: list[str] = []
+    status_from: str | None = None
+    status_to: str | None = None
+    actor: str | None = None
+    created_at: datetime | None = None
+
+
+class ObservationDetail(ObservationOut):
+    events: list[ObservationEventOut] = []   # newest → oldest
+
+
+class ObservationUpdateIn(BaseModel):
+    note: str | None = None
+    photos: list[str] = []
+    assigned_to: str | None = None     # optional reassign in the same update
+    actor: str | None = None
+
+
 # ── AFM/FM live coverage board ──────────────────────────────────────────────────
 class CoverageCell(BaseModel):
     """One location's state today — a floor under a tower, or a common spot."""

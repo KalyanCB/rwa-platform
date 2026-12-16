@@ -1071,6 +1071,25 @@ export interface ChecklistObservationOut {
   verified_at: string | null;
   created_at: string | null;
 }
+export interface ChecklistObservationEventOut {
+  id: string;
+  kind: string;               // created|update|status|reassign
+  note: string | null;
+  photos: string[];
+  status_from: string | null;
+  status_to: string | null;
+  actor: string | null;
+  created_at: string | null;
+}
+export interface ChecklistObservationDetail extends ChecklistObservationOut {
+  events: ChecklistObservationEventOut[];   // newest → oldest
+}
+export interface ChecklistObservationUpdateIn {
+  note?: string | null;
+  photos?: string[];
+  assigned_to?: string | null;
+  actor?: string | null;
+}
 // AFM/FM live coverage board
 export interface ChecklistCoverageCell {
   sub_cluster_id: string | null;

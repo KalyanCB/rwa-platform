@@ -150,3 +150,22 @@ class ChecklistObservation(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietySco
     verified_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class ChecklistObservationEvent(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """One entry in an observation's timeline — a comment (with optional photos) and/or a
+    status move (open→fixed→verified). Rendered newest→oldest in the fix-list card popup,
+    mirroring the Action Tracker's ActionItemEvent."""
+
+    __tablename__ = "checklist_observation_events"
+
+    observation_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("checklist_observations.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="update")  # created|update|status|reassign
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photos: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # upload keys
+    status_from: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    status_to: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    actor: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

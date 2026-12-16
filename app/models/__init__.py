@@ -10,6 +10,7 @@ from app.models.readings import Reading, ReadingLog, ReadingTemplate, ReadingTem
 from app.models.softservices import (
     ChecklistEntry,
     ChecklistObservation,
+    ChecklistObservationEvent,
     ChecklistSection,
     ChecklistSubmission,
     ChecklistTask,
@@ -64,6 +65,7 @@ __all__ = [
     "ChecklistSubmission",
     "ChecklistEntry",
     "ChecklistObservation",
+    "ChecklistObservationEvent",
     "ActionItem",
     "ActionItemEvent",
     "LorawanPacket",

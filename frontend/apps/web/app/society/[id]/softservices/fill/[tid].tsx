@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ChecklistTemplateDetail, SocietyResponse } from '@rwa/api';
 
@@ -8,6 +8,8 @@ import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { Button, Card, ErrorText, Field } from '../../../../../src/components';
 import { isoToIstLocal, istLocalToIso, nowIST } from '../../../../../src/datetime';
+import { PhotoThumb } from '../../../../../src/PhotoThumb';
+import { pickImages } from '../../../../../src/pickImages';
 import { useAuthStore } from '../../../../../src/store';
 import { colors, radius, spacing } from '../../../../../src/theme';
 
@@ -19,19 +21,6 @@ const STATUSES: { key: string; label: string }[] = [
   { key: 'in_progress', label: 'In progress' },
   { key: 'completed', label: 'Completed' },
 ];
-
-function pickFiles(): Promise<File[]> {
-  return new Promise((resolve) => {
-    if (Platform.OS !== 'web') return resolve([]);
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    // No `capture` attr: mobile then offers both the camera AND the gallery/files.
-    input.multiple = true;
-    input.onchange = () => resolve(Array.from(input.files ?? []));
-    input.click();
-  });
-}
 
 export default function FillChecklist() {
   const router = useRouter();
@@ -98,8 +87,8 @@ export default function FillChecklist() {
     setSavedAt(null);
   };
 
-  const uploadMany = async (existing: Photo[]): Promise<Photo[]> => {
-    const files = await pickFiles();
+  const uploadMany = async (existing: Photo[], camera: boolean): Promise<Photo[]> => {
+    const files = await pickImages({ camera });
     if (!files.length) return existing;
     const room = Math.max(0, 4 - existing.length);
     const added: Photo[] = [];
@@ -110,17 +99,17 @@ export default function FillChecklist() {
     return [...existing, ...added];
   };
 
-  const addPhotos = async (taskId: string) => {
+  const addPhotos = async (taskId: string, camera: boolean) => {
     if (!id) return;
     setError(null);
-    try { upd(taskId, { photos: await uploadMany(st[taskId]?.photos ?? []) }); }
+    try { upd(taskId, { photos: await uploadMany(st[taskId]?.photos ?? [], camera) }); }
     catch (e) { setError(e instanceof Error ? e.message : 'Upload failed'); }
   };
 
-  const addRoundPhotos = async () => {
+  const addRoundPhotos = async (camera: boolean) => {
     if (!id) return;
     setError(null);
-    try { setRoundPhotos(await uploadMany(roundPhotos)); setSavedAt(null); }
+    try { setRoundPhotos(await uploadMany(roundPhotos, camera)); setSavedAt(null); }
     catch (e) { setError(e instanceof Error ? e.message : 'Upload failed'); }
   };
 
@@ -235,12 +224,17 @@ export default function FillChecklist() {
                 <Field label="Remarks" value={s.remarks} onChangeText={(t) => upd(tk.id, { remarks: t })} placeholder="Optional note" />
                 <View style={styles.photoRow}>
                   {s.photos.map((p) => (
-                    <View key={p.key} style={styles.thumb}><Text style={styles.thumbTx}>📷</Text></View>
+                    <PhotoThumb key={p.key} uri={p.preview || undefined} societyId={id} photoKey={p.key} />
                   ))}
                   {s.photos.length < 4 && (
-                    <Pressable onPress={() => addPhotos(tk.id)} style={styles.addPhoto}>
-                      <Text style={styles.addPhotoTx}>{s.photos.length ? '+ Photo' : '📷 Add photo'}</Text>
-                    </Pressable>
+                    <>
+                      <Pressable onPress={() => addPhotos(tk.id, true)} style={styles.addPhoto}>
+                        <Text style={styles.addPhotoTx}>📷 Camera</Text>
+                      </Pressable>
+                      <Pressable onPress={() => addPhotos(tk.id, false)} style={styles.addPhoto}>
+                        <Text style={styles.addPhotoTx}>🖼 Gallery</Text>
+                      </Pressable>
+                    </>
                   )}
                 </View>
               </Card>
@@ -255,12 +249,17 @@ export default function FillChecklist() {
         <Text style={styles.photoLabel}>Attachments</Text>
         <View style={styles.photoRow}>
           {roundPhotos.map((p) => (
-            <View key={p.key} style={styles.thumb}><Text style={styles.thumbTx}>📷</Text></View>
+            <PhotoThumb key={p.key} uri={p.preview || undefined} societyId={id} photoKey={p.key} />
           ))}
           {roundPhotos.length < 4 && (
-            <Pressable onPress={addRoundPhotos} style={styles.addPhoto}>
-              <Text style={styles.addPhotoTx}>{roundPhotos.length ? '+ Photo' : '📷 Camera / gallery'}</Text>
-            </Pressable>
+            <>
+              <Pressable onPress={() => addRoundPhotos(true)} style={styles.addPhoto}>
+                <Text style={styles.addPhotoTx}>📷 Camera</Text>
+              </Pressable>
+              <Pressable onPress={() => addRoundPhotos(false)} style={styles.addPhoto}>
+                <Text style={styles.addPhotoTx}>🖼 Gallery</Text>
+              </Pressable>
+            </>
           )}
         </View>
       </Card>
