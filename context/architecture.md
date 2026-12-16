@@ -70,6 +70,14 @@ superuser role (`migration_database_url`); the app runs as `rwa_app` (`database_
 
 Every table except `persons`/`platform_admins` carries `society_id` and is under RLS.
 
+**Phase-2 tables** (member app & operations): `memberships` (tier/role/pin on a `person`) ·
+`roles` + `role_permissions` (per-society RBAC) · `change_requests` (maker-checker) ·
+`reading_templates`/`reading_template_items`/`reading_logs`/`readings` (event spine;
+inlet readings carry `attrs.source_type/start/volume/photos`) · `water_consumption_daily`
++ `water_consumption_rollup` (06:30→06:30 IST window) · `checklist_templates`/`sections`/
+`tasks`/`submissions`/`entries` (soft services) · `action_items` + `action_item_events`
+(tracker + immutable timeline).
+
 ## LEWA generation model
 Towers A–G: units generated from shared **floor templates** (A=B `[E4085,W4085]`;
 C=G `[4×3485]`; D=F `[N2400,N1890,W2185,W2185,E2345]`; E unique 6-unit) over floors G,1–19,
@@ -80,11 +88,15 @@ unit sqft. Clubhouse/Podium = amenity clusters (no units, no templates). Codes:
 `A-BLDG` (per-cluster building). Each tower/clubhouse building is prepopulated with its **lifts**
 (28 total: A/B 2+1, C–G 3+1, CH 1+1; make Toshiba HS/Johnson, Mechanical discipline).
 
-## API surface (all under `/api/v1`, admin routes require App-Admin JWT)
+## API surface (all under `/api/v1`; `/admin/*` needs an App-Admin **or** member JWT, then role-gated)
 ```
 GET  /health, /health/db
 POST /auth/admin/login              {mobile, pin} → JWT
 GET  /auth/admin/me
+# member auth (tenant login)
+POST /auth/member/login             {mobile, pin} → JWT (kind=member; claims tier/role/sid)
+GET  /auth/me                       unified Me (kind, tier, role, permissions, is_superuser)
+POST /auth/member/change-pin        {current_pin, new_pin} → 204 (self-service)
 # societies
 POST /admin/societies               register society + first admin
 GET  /admin/societies               list
@@ -136,6 +148,27 @@ POST/PATCH/DELETE /admin/societies/{sid}/clusters[/{cid}]     PATCH: rename/re-c
 POST /admin/societies/{sid}/clusters/{cid}/sub-clusters
 PATCH/DELETE /admin/societies/{sid}/sub-clusters/{scid}        PATCH: rename/re-code/re-order (dup code in cluster → 409)
 POST /admin/societies/{sid}/sub-clusters/{scid}/amenities
+# water consumption (window 06:30→06:30 IST; view=water:view, close=AFM+)
+GET  /admin/societies/{sid}/water/today                           live consumption (opening+inflow−current)
+POST /admin/societies/{sid}/water/close-day                       finalize the 06:30 round (once/day, AFM+)
+GET  /admin/societies/{sid}/water/daily[…] , /water/stock , /water/report   persisted daily rows / rollups
+# inlets — tanker/manjeera/borewell readings + corrections
+GET  /admin/societies/{sid}/reading-inlets/today|history         inflow readings (filter source/date)
+POST /admin/societies/{sid}/reading-inlets/{rid}/correct         superseding correction (FM/AFM/CRM/MC)
+# executive dashboard
+GET  /admin/societies/{sid}/exec-dashboard                       water+actions rollup + health (App-Admin/committee/management)
+# members directory + RBAC
+GET/POST /admin/societies/{sid}/members[/{mid}]                  Person+Membership (tier/role/pin)
+GET  /admin/societies/{sid}/roles                                catalog + each role's grants (lazy-seeds)
+PUT  …/roles/{rid}/permissions                                   MC tunes management/staff grants
+# maker-checker
+GET  /admin/societies/{sid}/change-requests , POST …/approve     second-committee approval
+# soft services (fill=HK-Sup+, verify=AFM+)
+GET/POST …/checklist-templates[…] , …/submissions[…] , …/submissions/{id}/verify
+# action tracker (view/edit=AFM/FM/CRM/MC +committee; delete=CRM+)
+GET/POST …/action-items[/{id}]  , …/action-items/{id}/events     Kanban + immutable timeline
+# uploads (photos/evidence)
+POST /admin/societies/{sid}/uploads
 ```
 
 ## Frontend map (`frontend/apps/web`)

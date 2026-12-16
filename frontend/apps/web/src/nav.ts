@@ -1,0 +1,64 @@
+// Shared console menu — the single source of truth for the society navigation,
+// used by the console landing page (tiles) and the top-bar hamburger menu.
+import type { Me } from '@rwa/api';
+
+export type MenuItem = {
+  key: string;
+  title: string;
+  desc: string;
+  href?: string;
+  soon?: boolean;
+  perm?: string; // permission required (members); omitted = privileged-only
+  privilegedOnly?: boolean; // committee / platform-admin only
+  hk?: boolean; // Soft Services — HK Supervisor / AFM / Security Officer / FM (+ privileged)
+  action?: boolean; // Action Board — AFM / Security Officer / FM / CRM / MC (+ privileged)
+  exec?: boolean; // Executive Dashboard — committee (MC) + management
+};
+
+const HK_ROLES = ['HK Supervisor', 'AFM', 'Security Officer', 'FM'];
+const ACTION_ROLES = ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
+
+/** The role-filtered console menu for a society, derived entirely from `me`. */
+export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const perms = me?.permissions ?? [];
+  const role = me?.role ?? '';
+  const can = (perm?: string) => privileged || (perm != null && perms.includes(perm));
+
+  const adminItems: MenuItem[] = [
+    { key: 'exec', title: 'Executive Dashboard', desc: 'Estate at a glance — water, actions & approvals', href: `/society/${id}/exec-dashboard`, exec: true },
+    { key: 'clusters', title: 'Manage Clusters', desc: 'Towers, clubhouse, podium — sub-clusters & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
+    { key: 'amc', title: 'Manage AMC', desc: 'Contracts covering assets · warranty · PPM', href: `/society/${id}/contracts`, perm: 'amc:view' },
+    { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
+    { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
+    { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
+    { key: 'assets', title: 'Manage Assets', desc: 'Every asset across the society — tree by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
+    { key: 'readings', title: 'Readings', desc: 'Templates · take reading · logs (tanks, meters, panels)', href: `/society/${id}/readings`, perm: 'readings:view' },
+    { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
+    { key: 'access', title: 'Role Access', desc: 'RBAC — what each role can do, per resource', href: `/society/${id}/access`, privilegedOnly: true },
+    { key: 'approvals', title: 'Approvals', desc: 'Maker-checker — cluster changes awaiting a 2nd committee approval', href: `/society/${id}/approvals`, privilegedOnly: true },
+    { key: 'leases', title: 'Leases', desc: 'Leasable spaces & lessees', soon: true },
+    { key: 'compliance', title: 'Compliance', desc: 'Licenses, statutory calendar', soon: true },
+  ];
+
+  const memberItems: MenuItem[] = [
+    { key: 'exec', title: 'Executive Dashboard', desc: 'Estate at a glance — water, actions & approvals', href: `/society/${id}/exec-dashboard`, exec: true },
+    { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
+    { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
+    { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
+    { key: 'readings', title: 'All Readings & Reports', desc: 'Every reading template (meters, panels, pumps) and the logs', href: `/society/${id}/readings`, perm: 'readings:view' },
+    { key: 'assets', title: 'Assets', desc: 'Equipment directory, by cluster', href: `/society/${id}/assets`, perm: 'assets:view' },
+    { key: 'amc', title: 'AMC Contracts', desc: 'Contracts, warranty & PPM schedules', href: `/society/${id}/contracts`, perm: 'amc:view' },
+    { key: 'clusters', title: 'Clusters', desc: 'Towers, clubhouse, podium & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
+    { key: 'members', title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members`, perm: 'members:view' },
+  ];
+
+  return (privileged ? adminItems : memberItems).filter((it) => {
+    if (it.soon) return privileged;
+    if (it.privilegedOnly) return privileged;
+    if (it.hk) return privileged || HK_ROLES.includes(role);
+    if (it.action) return privileged || ACTION_ROLES.includes(role);
+    if (it.exec) return privileged || me?.tier === 'management';
+    return can(it.perm);
+  });
+}

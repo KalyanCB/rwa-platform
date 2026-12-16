@@ -15,9 +15,11 @@ readings, money reconciliation and compliance. Integrates with resident apps
 - **Backend:** Python 3.12 + uv · FastAPI · SQLAlchemy 2.0 + Alembic · psycopg3 ·
   **PostgreSQL with native RLS** for tenancy · PyJWT + bcrypt auth.
 - **Frontend:** Expo Router universal (React Native + RN-Web), pnpm + Turborepo.
-  Currently only the **web App-Admin console** (`apps/web`) is built.
-- **Infra (target):** Docker Compose + Caddy on a VPS; MinIO for evidence; APScheduler
-  worker. Deterministic core in Postgres; LLM (Claude) only at the edges (deferred).
+  `apps/web` is now the full **member + App-Admin console** (login, role-scoped workspace,
+  water, soft services, action tracker, executive dashboard).
+- **Infra:** Docker Compose + Caddy on a VPS — **live in production** (see below).
+  MinIO for evidence; APScheduler worker still deferred. Deterministic core in Postgres;
+  LLM (Claude) only at the edges (deferred).
 
 ## Non-negotiables (see `docs/00`)
 Deterministic core, LLM at edges · readings are timestamped events · immutable
@@ -53,21 +55,41 @@ pnpm dev:web                                        # Expo web dev → :8081
 - Tests run against a dedicated **`rwa_test`** DB (created + migrated in `tests/conftest.py`)
   so destructive cleanup never touches dev data.
 
-## Current state (what works today)
-- **Auth:** App-Admin mobile+PIN → JWT. (No tenant-admin login yet.)
-- **Structure:** the unified **`locations` tree** (a Unit is `location(type=unit)` +
-  `unit_detail`; common areas, shafts, amenities, basements are locations too).
-  LEWA = **9 clusters** (Towers A–G + Clubhouse + Podium).
-- **Console (web):** register societies · drill down society → cluster → floor →
-  units/amenities · edit units · manage common-area spaces (shafts/lobby/CSP/parking/
-  laundry) · edit **assets** (name + discipline type + identifier) on any location ·
-  set **lessees** on leasable spaces · **add clusters / floors-blocks / amenities** from the UI.
-- **35 tests pass**; ruff clean.
+## Current state (what works today) — Phase 2, live in production
+- **Auth:** App-Admin **and members** log in by mobile+PIN → JWT. Members are
+  **Person + Membership** in three tiers: **committee** (MC/office bearers, = superuser),
+  **management** (FM/CRM/AFM/**Security Officer**/execs), **staff**. Self-service Change-PIN;
+  admin PIN reset. `GET /auth/me` → unified `Me` (tier/role/permissions).
+- **RBAC:** fixed permission catalog × **Role/RolePermission** per society (`access.py`);
+  committee = absolute, management/staff = scoped grants the MC tunes on the Role Access
+  screen. `require_console` enforces `resource:action` from path+method. **Maker-checker**
+  for committee-sensitive cluster changes.
+- **Structure:** unified **`locations` tree** (Unit = `location(type=unit)` + `unit_detail`;
+  common areas, shafts, amenities, basements too). LEWA = **9 clusters** (Towers A–G +
+  Clubhouse + Podium); assets/leases/lifts seeded.
+- **Water engine:** inlet/tank readings (append-only; corrections **supersede**),
+  consumption = opening+inflow−current over a **06:30→06:30 IST** window, live + persisted
+  daily rows/rollups, close-day (AFM+), Records view + inlet corrections.
+- **Soft Services:** housekeeping checklist templates → submissions (live until FM/AFM
+  verifies). **Action Tracker:** Kanban + timeline, aging bands, facet-dropdown filters.
+- **Executive Dashboard:** MC/management **default home** — water + action rollups with an
+  auto health chip; desktop 2-col, mobile expand-in-place cards.
+- **Console:** register societies · drill society → cluster → floor → units/amenities ·
+  edit units/assets/lessees · add clusters/floors/amenities · members directory · role access.
 
 ## Not built yet (roadmap)
-Tenant-admin login · MinIO evidence/photos · APScheduler worker · **meter readings**
-(starts the event-log spine) · reconciliation (water/elec/diesel/cash) · compliance
-calendar · MyGate/Elmeasure/Planet-Smart connectors · LLM edge · mobile field-capture app.
+MinIO evidence store (photos currently via `uploads.py`) · APScheduler worker ·
+reconciliation (elec/diesel/cash — water done) · compliance calendar ·
+MyGate/Elmeasure/Planet-Smart connectors · LLM edge · native mobile field-capture app.
+
+## Production (live)
+- **Co-tenant** with pi-pm on the Hostinger VPS (ssh `pipm-vps`), **isolated `/opt/rwa/`
+  stack, port 8090**, own `rwa.compose.yml` (`rwa-rwa-db-1`/`rwa-rwa-api-1`/`rwa-rwa-caddy-1`),
+  secrets in `/opt/rwa/.env` (not in git). **Don't** touch pi-pm (port 80) or shared Caddy.
+- URLs: **`bms.sribruhan.org`** (all-tenant admin) + **`le.bms.sribruhan.org`** = Lansum
+  Etania (`society_id c450fe56-…f55c57`). Deploy recipe + gotchas: see `development-log.md`
+  "Production deployment". **Never enter member/admin PINs on the production hosts** — the
+  "test on localhost" exception is local dev only; leave prod login to the user.
 
 ## Working agreement
 Kalyan (author of the discovery) works actively and iteratively: propose → get a nod →

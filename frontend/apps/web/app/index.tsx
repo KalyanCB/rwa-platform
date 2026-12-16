@@ -28,11 +28,18 @@ export default function SocietiesScreen() {
     setError(null);
     api
       .resolveTenant(slug)
-      .then((t) => {
+      .then(async (t) => {
         if (!active) return;
         // MC (committee) + management land on the executive dashboard by default;
-        // everyone else drops into the society console.
-        const me = useAuthStore.getState().me;
+        // everyone else drops into the society console. `me` may still be loading
+        // right after login (setToken -> loadMe races the tenant resolve), so force
+        // it in before deciding — otherwise we'd always fall through to the console.
+        let me = useAuthStore.getState().me;
+        if (!me) {
+          try { await useAuthStore.getState().loadMe(); } catch { /* fall through to console */ }
+          me = useAuthStore.getState().me;
+        }
+        if (!active) return;
         const toDash = me?.kind === 'member' && (me.tier === 'committee' || me.tier === 'management');
         router.replace(toDash ? `/society/${t.id}/exec-dashboard` : `/society/${t.id}`);
       })

@@ -273,3 +273,116 @@ lifts: 28}`
 Browser-automation of RN-Web forms (synthetic fill/click) is unreliable in the harness and
 caused repeated "did it persist?" detours. All endpoints are backend-tested; real
 single-user interaction works. Prefer verifying persistence via the API/network trace.
+
+---
+
+# Phase 2 — member app, water engine & operations (updated 2026-12-16)
+
+Everything below landed after the spatial/asset/readings foundation above. The console
+stopped being App-Admin-only: office bearers, management and staff now log in and get a
+role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**.
+
+## Member identity & auth (tenant login)
+- A **Person** (cross-society `display_name`/`phone`/`email`) + **Membership**
+  (`society_id`, `person_id`, `tier`, `role`, `auth_kind="pin"`, `status`, `pin_hash`,
+  `pin_set_at`, `employer`). Three tiers: **committee** (the MC — office bearers),
+  **management** (FM/CRM/AFM/execs), **staff**.
+- `POST /auth/member/login` — mobile matches `Person.phone`; returns a JWT with
+  `kind="member"`, `mid` (membership), `sub` (person), `sid` (society), `tier`,
+  `member_role`. `GET /auth/me` returns the unified **`Me`** (`kind`, `person_id`,
+  `membership_id`, `society_id`, `name`, `mobile`, `tier`, `role`, `is_superuser` =
+  committee, `permissions`).
+- `POST /auth/member/change-pin` (204) — **self-service PIN change**: requires the
+  current PIN (rejects wrong current → 401, new==current → 422). Admin/MC can reset a
+  member's PIN directly (hash in DB). Initial PIN convention = last 4 digits of mobile.
+
+## RBAC & role access (`access.py`, `core/permissions.py`)
+- Fixed permission catalog: resources `clusters/assets/members/amc/readings/water/access`
+  × actions. **Role** + **RolePermission** tables, per society. `_seed_roles()` lazily
+  creates the standard catalog on first access to the Role Access screen:
+  **committee roles** = superuser (all perms, non-editable), **management/staff** =
+  scoped, seeded with `DEFAULT_MANAGEMENT` / `DEFAULT_STAFF` grants the MC then tunes.
+- `require_console` enforces it: App-Admin = absolute; committee tier = App-Admin-equiv
+  (scoped to their society; cluster mutations still go through maker-checker); management/
+  staff = `resource:action` derived from the request path + method, checked against their
+  role's grants. Role lists live in `core/permissions.py` (COMMITTEE/MANAGEMENT/STAFF).
+- **Maker-checker** (`approvals.py`): committee-sensitive cluster changes need a second
+  committee approval (ChangeRequest).
+
+## Water consumption engine (`water.py`, `inlets.py`, `readings.py`)
+- Readings are the append-only event spine. **Inlet readings** (`attrs.kind=="inlet"`
+  templates) carry `value` (end meter), `attrs.start` (prev meter), `attrs.volume`
+  (=value−start), `attrs.source_type` (manjeera/borewell/tanker) — tanker also
+  supplier/tds/ph/tanker_no — and `attrs.photos`.
+- **Consumption = opening + inflow − current**, over a day **window 06:30→06:30 IST**
+  (`WATER_DAY_BOUNDARY=time(6,30)`, `Asia/Kolkata`). Helpers: `_window`, `_today_live`
+  (live, mid-day), `_compute_day` (persists the daily row), `_inflows` (by source),
+  `_stock_summary`, `_levels_at`, `_last_completed_day`. `CONSUMPTION_SERVICES =
+  (municipal, raw, treated, emergency)`; fire is excluded. Persisted:
+  **WaterConsumptionDaily** + **WaterConsumptionRollup**.
+- **Close-day** (`require_close_day`, AFM+) finalizes the 06:30 round once per day.
+- **Records + corrections** (`inlets.py`): `GET …/reading-inlets/history` (water:view,
+  filterable by source/date) and `POST …/reading-inlets/{id}/correct`
+  (`require_inlet_correct` = FM/AFM/CRM/MC) — corrections **supersede** (new reading,
+  old gets `superseded_by`); volume recomputed, tanker fields re-validated.
+- Bug fixed: a first-ever meter reading had null volume (no prior start) and dropped from
+  inflow → `_inflows` rewritten null-safe (reconstructs from `LAG(value)` or `attrs.start`).
+
+## Soft Services (`softservices.py`) — housekeeping checklists
+- ChecklistTemplate → Section → Task; a **ChecklistSubmission** is a filled round, **live
+  until an FM/AFM verifies it** (mirrors the readings engine). Gates: fill =
+  HK-Supervisor+, verify/edit-templates = AFM+. Photo uploads on fills.
+
+## Action Tracker (`action_tracker.py`)
+- **ActionItem** + **ActionItemEvent** (immutable timeline). Status columns
+  (not_started → in_progress → awaiting_mc_approval → completed), `owner_role`
+  (AFM<FM<CRM<MC), `assignee_person_id`, aging (`status_since` → ≤2d/3-4/5-7/>7 bands).
+  Flat perms: any AFM/FM/CRM/MC (+committee) view/create/move/reassign/comment; delete =
+  CRM+. Board (Kanban) + My Inbox views.
+- **Filters are collapsed facet dropdowns** (Assignee / Aging / Category) — single-open,
+  show the active selection, with Clear (shopping-site style), replacing the old chip wall.
+
+## Executive Dashboard (`dashboard.py`) — MC home
+- `GET …/exec-dashboard` (`require_exec_view` = App-Admin / committee / management).
+  Aggregates **water** (today's use, main stock %, days-of-cover, 7-day trend, received
+  by source, tanker TDS/pH, per-service/per-tank stock) + **action tracker** (status
+  counts, age bands, awaiting-MC list, recent completed) + an **auto health chip**
+  (green/amber/red) from thresholds (days-cover, overdue, awaiting-MC, missing round).
+- Frontend `app/society/[id]/exec-dashboard.tsx`: **desktop** 2-column; **mobile**
+  collapsible cards that expand in-place to the full water dashboard and collapse.
+- **Default home**: `app/index.tsx` routes committee/management to the dashboard after the
+  tenant resolves; others get the console (which gained an Exec Dashboard tile).
+  Gotcha fixed: `me` can still be loading right after login (setToken→loadMe races the
+  tenant resolve) — the resolver now force-loads `me` before deciding, else it always fell
+  through to the tiles.
+
+## Security Officer role (2026-12-16)
+- A **management** role that behaves exactly like **AFM**: added to `MANAGEMENT_ROLES`
+  (self-seeds with AFM-identical RBAC grants) and to every AFM role-gate (close-day,
+  inlet-correct, soft-services fill/verify, action tracker) on backend **and** frontend,
+  plus the member role picker. Verified seeded perms match AFM byte-for-byte.
+
+## Mobile/UX fixes
+- Tanker/soft-service photo pickers accepted camera only on mobile → removed
+  `capture='environment'` so upload-from-gallery works.
+- Top-bar **Change PIN** modal for members (current/new/confirm), with "contact MC/admin
+  to reset" hint.
+
+## Production deployment (VPS, co-tenant)
+- RWA runs **co-tenant** with the pi-pm project on the Hostinger VPS (ssh alias
+  `pipm-vps`) in an **isolated `/opt/rwa/` stack** — **port 8090**, its own
+  `rwa.compose.yml` (containers `rwa-rwa-db-1` / `rwa-rwa-api-1` / `rwa-rwa-caddy-1`),
+  `rwa_*` Docker objects, secrets in `/opt/rwa/.env` (not in git). **Never** touch pi-pm
+  (port 80) or the shared Caddy/cert setup.
+- HTTPS: **`bms.sribruhan.org`** (all-tenant admin) + per-tenant subdomains, e.g.
+  **`le.bms.sribruhan.org`** = Lansum Etania (`society_id c450fe56-…f55c57`). Subdomain →
+  slug via `src/tenant.ts` (`?tenant=<slug>` override for local testing).
+- **Backend deploy:** `git archive main app migrations | ssh pipm-vps 'tar -x -C
+  /opt/rwa/src'` (back up `src` first), then `cd /opt/rwa && docker compose -f
+  rwa.compose.yml build rwa-api && up -d rwa-api` (entrypoint auto-runs alembic).
+- **Frontend deploy:** build `EXPO_PUBLIC_API_BASE_URL=/api/v1 npx expo export -p web -c`
+  (relative base; Caddy proxies `/api/*`), ship **in-place** (`find /opt/rwa/dist
+  -mindepth 1 -delete` then extract — keep the dir inode). Use `COPYFILE_DISABLE=1 tar
+  --no-xattrs` on macOS.
+- Gotcha: `docker exec`/`compose exec -T` consume stdin unreliably — ship scripts as files
+  + `docker cp`, or base64-pipe inside a remote `sh -c`, then run; don't pipe via ssh stdin.
