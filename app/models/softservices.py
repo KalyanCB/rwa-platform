@@ -226,3 +226,29 @@ class StaffDeploymentLine(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScop
     deep_clean: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class ChecklistConsolidation(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """One Daily Consolidated Checklist per tower per day (cluster_id NULL = common area).
+
+    Floors/spots with an HK-Supervisor round pull that round's data live; floors/spots
+    without a round carry a 'Confirmed with staff' toggle in floor_confirms, keyed by
+    sub_cluster_id (tower floor) or section_id (common spot) → {confirmed, by, by_role, at}.
+    FM/AFM/CRM sign off the whole sheet once a day (status open → verified)."""
+
+    __tablename__ = "checklist_consolidations"
+    __table_args__ = (
+        UniqueConstraint("society_id", "cluster_id", "round_day", name="uq_consolidation_day"),
+    )
+
+    cluster_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("clusters.id", ondelete="CASCADE"), nullable=True
+    )
+    round_day: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")  # open|verified
+    verified_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    verified_role: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    floor_confirms: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

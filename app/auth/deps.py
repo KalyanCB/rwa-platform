@@ -132,6 +132,8 @@ def require_inlet_correct(request: Request, principal: Principal = Depends(get_p
 # Committee (MC) and app management can build/edit the checklist FORMS (templates).
 SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "ASO", "Security Officer", "FM", "CRM", "MC"}
 SOFTSERVICE_VERIFY_ROLES = {"AFM", "Security Officer", "FM"}
+# The Daily Consolidated Checklist is signed off once a day by FM, AFM or CRM (+ MC/admin).
+CONSOLIDATION_VERIFY_ROLES = {"AFM", "FM", "CRM"}
 
 
 def require_softservice_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -162,6 +164,16 @@ def require_softservice_verify(request: Request, principal: Principal = Depends(
     if principal.tier == "committee" or principal.role in SOFTSERVICE_VERIFY_ROLES:
         return principal
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM and above required")
+
+
+def require_consolidation_verify(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Sign off the Daily Consolidated Checklist — FM/AFM/CRM (+ committee/app admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in CONSOLIDATION_VERIFY_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM required to sign off")
 
 
 def require_softservice_manage(request: Request, principal: Principal = Depends(get_principal)) -> Principal:

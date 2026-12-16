@@ -8,6 +8,7 @@ from app.models.lorawan import LorawanPacket
 from app.models.maintenance import AmcContract, AmcCoverage, ServiceEvent, ServiceSchedule
 from app.models.readings import Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem
 from app.models.softservices import (
+    ChecklistConsolidation,
     ChecklistEntry,
     ChecklistObservation,
     ChecklistObservationEvent,
@@ -70,6 +71,7 @@ __all__ = [
     "ChecklistObservationEvent",
     "StaffDeployment",
     "StaffDeploymentLine",
+    "ChecklistConsolidation",
     "ActionItem",
     "ActionItemEvent",
     "LorawanPacket",

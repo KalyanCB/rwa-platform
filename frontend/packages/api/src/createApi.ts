@@ -106,6 +106,8 @@ import type {
   ChecklistObservationDetail,
   ChecklistObservationUpdateIn,
   ChecklistCoverageOut,
+  ConsolidatedOut,
+  FloorConfirmIn,
   ActionItemOut,
   ActionItemDetail,
   ActionItemCreate,
@@ -248,6 +250,9 @@ export interface RwaApi {
     updateChecklistRound: (societyId: string, submissionId: string, body: ChecklistSubmissionUpdate) => Promise<ChecklistSubmissionDetail>;
     finalizeChecklistRound: (societyId: string, submissionId: string) => Promise<ChecklistSubmissionDetail>;
     getChecklistCoverage: (societyId: string, day?: string) => Promise<ChecklistCoverageOut>;
+    getConsolidated: (societyId: string, day?: string) => Promise<ConsolidatedOut>;
+    confirmConsolidatedFloor: (societyId: string, body: FloorConfirmIn, opts?: { clusterId?: string; day?: string }) => Promise<ConsolidatedOut>;
+    verifyConsolidated: (societyId: string, opts?: { clusterId?: string; day?: string; actor?: string }) => Promise<ConsolidatedOut>;
     listChecklistObservations: (societyId: string, params?: { status?: string; clusterId?: string; subClusterId?: string; sectionId?: string; assignedTo?: string }) => Promise<ChecklistObservationOut[]>;
     createChecklistObservation: (societyId: string, body: ChecklistObservationCreate) => Promise<ChecklistObservationOut>;
     fixChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationFixIn) => Promise<ChecklistObservationOut>;
@@ -510,6 +515,23 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-submissions/${submissionId}/finalize`, {}),
       getChecklistCoverage: (societyId, day) =>
         client.get<ChecklistCoverageOut>(`${s(societyId)}/checklist-coverage${day ? `?day=${day}` : ''}`),
+      getConsolidated: (societyId, day) =>
+        client.get<ConsolidatedOut>(`${s(societyId)}/softservices/consolidated${day ? `?day=${day}` : ''}`),
+      confirmConsolidatedFloor: (societyId, body, opts) => {
+        const q = new URLSearchParams();
+        if (opts?.clusterId) q.set('cluster_id', opts.clusterId);
+        if (opts?.day) q.set('day', opts.day);
+        const qs = q.toString();
+        return client.put<ConsolidatedOut>(`${s(societyId)}/softservices/consolidated/floor-confirm${qs ? `?${qs}` : ''}`, body);
+      },
+      verifyConsolidated: (societyId, opts) => {
+        const q = new URLSearchParams();
+        if (opts?.clusterId) q.set('cluster_id', opts.clusterId);
+        if (opts?.day) q.set('day', opts.day);
+        if (opts?.actor) q.set('actor', opts.actor);
+        const qs = q.toString();
+        return client.post<ConsolidatedOut>(`${s(societyId)}/softservices/consolidated/verify${qs ? `?${qs}` : ''}`, {});
+      },
       listChecklistObservations: (societyId, params) => {
         const q = new URLSearchParams();
         if (params?.status) q.set('status', params.status);

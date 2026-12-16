@@ -1185,6 +1185,50 @@ export interface ChecklistCoverageOut {
   observations_open: number;
 }
 
+// ── Daily Consolidated Checklist (per tower + common area) ─────────────────────
+export interface ConsolidatedFloor {
+  sub_cluster_id: string | null;
+  section_id: string | null;
+  name: string;
+  level_index: number;
+  has_round: boolean;
+  status: string;               // none|open|live|verified
+  submission_id: string | null;
+  completed: number;
+  total: number;
+  performer: string | null;
+  performer_role: string | null;
+  observations_open: number;
+  confirmed: boolean;
+  confirmed_by: string | null;
+  confirmed_by_role: string | null;
+  confirmed_at: string | null;
+}
+export interface ConsolidatedGroup {
+  cluster_id: string | null;
+  code: string | null;
+  name: string;
+  floors: ConsolidatedFloor[];
+  total: number;
+  rounds_done: number;
+  confirmed_count: number;
+  covered: number;
+  verify_status: string;        // open|verified
+  verified_by: string | null;
+  verified_role: string | null;
+  verified_at: string | null;
+}
+export interface ConsolidatedOut {
+  day: string;
+  groups: ConsolidatedGroup[];
+  pending_signoff: number;
+}
+export interface FloorConfirmIn {
+  key: string;
+  confirmed: boolean;
+  actor?: string | null;
+}
+
 // ── Action Tracker (Action Board) ──────────────────────────────────────────────
 export interface ActionItemEventOut {
   id: string;

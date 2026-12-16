@@ -365,3 +365,54 @@ class StaffInsightsOut(BaseModel):
     window_days: int = 7
     towers: list[DeepCleanTowerStatus] = []
     overdue_count: int = 0
+
+
+# ── Daily Consolidated Checklist (per tower + common area) ──────────────────────
+class ConsolidatedFloor(BaseModel):
+    """A floor (tower) or spot (common). If it had an HK round, carries that round's data;
+    otherwise it offers a 'Confirmed with staff' toggle."""
+    sub_cluster_id: UUID | None = None
+    section_id: UUID | None = None
+    name: str
+    level_index: int = 0
+    has_round: bool = False
+    status: str = "none"               # none|open|live|verified
+    submission_id: UUID | None = None
+    completed: int = 0
+    total: int = 0
+    performer: str | None = None
+    performer_role: str | None = None  # HK Supervisor | AFM | FM | CRM | …
+    observations_open: int = 0
+    # confirm toggle (floors without a round)
+    confirmed: bool = False
+    confirmed_by: str | None = None
+    confirmed_by_role: str | None = None
+    confirmed_at: datetime | None = None
+
+
+class ConsolidatedGroup(BaseModel):
+    """One tower's consolidated sheet, or the common-area sheet (cluster_id null)."""
+    cluster_id: UUID | None = None
+    code: str | None = None
+    name: str
+    floors: list[ConsolidatedFloor] = []
+    total: int = 0
+    rounds_done: int = 0               # floors with a live/verified round
+    confirmed_count: int = 0           # floors confirmed-with-staff (no round)
+    covered: int = 0                   # rounds_done + confirmed_count
+    verify_status: str = "open"        # open|verified
+    verified_by: str | None = None
+    verified_role: str | None = None
+    verified_at: datetime | None = None
+
+
+class ConsolidatedOut(BaseModel):
+    day: date
+    groups: list[ConsolidatedGroup] = []
+    pending_signoff: int = 0           # groups not yet verified today
+
+
+class FloorConfirmIn(BaseModel):
+    key: str                           # sub_cluster_id (tower floor) or section_id (common spot)
+    confirmed: bool = True
+    actor: str | None = None

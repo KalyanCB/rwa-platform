@@ -12,6 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 
 from app.auth.deps import (
+    Principal,
+    require_consolidation_verify,
     require_softservice_fill,
     require_softservice_manage,
     require_softservice_verify,
@@ -20,6 +22,7 @@ from app.auth.deps import (
 )
 from app.db.session import tenant_session
 from app.models import (
+    ChecklistConsolidation,
     ChecklistEntry,
     ChecklistObservation,
     ChecklistObservationEvent,
@@ -33,10 +36,14 @@ from app.models import (
 from app.models.spatial import Cluster, SubCluster
 from app.schemas.softservices import (
     CommonSpotOption,
+    ConsolidatedFloor,
+    ConsolidatedGroup,
+    ConsolidatedOut,
     CoverageCell,
     CoverageOut,
     CoverageTower,
     EntryOut,
+    FloorConfirmIn,
     FloorOption,
     ObservationCreate,
     ObservationDetail,
@@ -413,9 +420,16 @@ def _scope_task_ids(db, template_id: UUID, section_id: UUID | None) -> list[UUID
     return ids
 
 
-@router.post("/societies/{society_id}/checklist-rounds/open", response_model=SubmissionDetail,
-             dependencies=[Depends(require_softservice_fill)])
-def open_round(society_id: UUID, payload: RoundOpenIn) -> SubmissionDetail:
+def _principal_role(p: Principal) -> str | None:
+    """A display role for the person acting (round performer / consolidation signoff)."""
+    if p.kind == "platform_admin":
+        return "Admin"
+    return p.role or ("MC" if p.tier == "committee" else None)
+
+
+@router.post("/societies/{society_id}/checklist-rounds/open", response_model=SubmissionDetail)
+def open_round(society_id: UUID, payload: RoundOpenIn,
+               principal: Principal = Depends(require_softservice_fill)) -> SubmissionDetail:
     """Open today's living round for a location, or resume the one already open.
 
     One open round per (template, cluster, sub_cluster, section, day). A supervisor
@@ -436,9 +450,12 @@ def open_round(society_id: UUID, payload: RoundOpenIn) -> SubmissionDetail:
         q = q.where(ChecklistSubmission.section_id == payload.section_id) if payload.section_id \
             else q.where(ChecklistSubmission.section_id.is_(None))
         existing = db.execute(q.order_by(ChecklistSubmission.created_at).limit(1)).scalar_one_or_none()
+        role = _principal_role(principal)
         if existing is not None:
             if payload.performer and not existing.performer:
                 existing.performer = payload.performer
+                if role and not (existing.attrs or {}).get("performer_role"):
+                    existing.attrs = {**(existing.attrs or {}), "performer_role": role}
                 db.flush()
             return _submission_detail(db, existing)
 
@@ -447,7 +464,7 @@ def open_round(society_id: UUID, payload: RoundOpenIn) -> SubmissionDetail:
             cluster_id=payload.cluster_id, sub_cluster_id=payload.sub_cluster_id,
             section_id=payload.section_id, location_label=payload.location_label,
             round_day=day, performed_at=datetime.now(timezone.utc), performer=payload.performer,
-            status="open", notes=None, photos=[],
+            status="open", notes=None, photos=[], attrs={"performer_role": role} if role else {},
         )
         db.add(sub)
         db.flush()
@@ -733,6 +750,188 @@ def checklist_coverage(society_id: UUID, day: date | None = None) -> CoverageOut
             ).scalars():
                 common_cells.append(_cell(sec.name, sec.display_order, section_id=sec.id))
         return CoverageOut(day=d, towers=tower_out, common=common_cells, observations_open=total_obs_open)
+
+
+# ── Daily Consolidated Checklist (per tower + common area) ────────────────────────
+def _get_or_create_consolidation(db, society_id: UUID, cluster_id: UUID | None, day: date) -> ChecklistConsolidation:
+    q = select(ChecklistConsolidation).where(ChecklistConsolidation.round_day == day)
+    q = q.where(ChecklistConsolidation.cluster_id == cluster_id) if cluster_id \
+        else q.where(ChecklistConsolidation.cluster_id.is_(None))
+    row = db.execute(q).scalar_one_or_none()
+    if row is None:
+        row = ChecklistConsolidation(society_id=society_id, cluster_id=cluster_id, round_day=day)
+        db.add(row)
+        db.flush()
+    return row
+
+
+@router.get("/societies/{society_id}/softservices/consolidated", response_model=ConsolidatedOut,
+            dependencies=[Depends(require_softservice_view)])
+def get_consolidated(society_id: UUID, day: date | None = None) -> ConsolidatedOut:
+    """One consolidated daily sheet per tower (+ common area): floors with an HK round pull
+    that round's data; floors without one show a 'Confirmed with staff' toggle. FM/AFM/CRM
+    sign off each sheet once a day."""
+    with tenant_session(society_id) as db:
+        d = day or _ist_today()
+        subs = list(db.execute(
+            select(ChecklistSubmission).where(ChecklistSubmission.round_day == d)
+        ).scalars())
+        tot: dict[UUID, int] = {}
+        don: dict[UUID, int] = {}
+        if subs:
+            sids = [s.id for s in subs]
+            for row in db.execute(
+                select(ChecklistEntry.submission_id, func.count(),
+                       func.count().filter(ChecklistEntry.status == "completed"))
+                .where(ChecklistEntry.submission_id.in_(sids)).group_by(ChecklistEntry.submission_id)
+            ):
+                tot[row[0]] = row[1]
+                don[row[0]] = row[2]
+        by_floor: dict[UUID, ChecklistSubmission] = {}
+        by_section: dict[UUID, ChecklistSubmission] = {}
+        for s in subs:
+            if s.sub_cluster_id:
+                cur = by_floor.get(s.sub_cluster_id)
+                if cur is None or s.created_at > cur.created_at:
+                    by_floor[s.sub_cluster_id] = s
+            elif s.section_id:
+                cur = by_section.get(s.section_id)
+                if cur is None or s.created_at > cur.created_at:
+                    by_section[s.section_id] = s
+        obs_floor: dict[UUID, int] = {}
+        obs_section: dict[UUID, int] = {}
+        for row in db.execute(
+            select(ChecklistObservation.sub_cluster_id, ChecklistObservation.section_id, func.count())
+            .where(ChecklistObservation.status.in_(("open", "fixed")))
+            .group_by(ChecklistObservation.sub_cluster_id, ChecklistObservation.section_id)
+        ):
+            if row[0]:
+                obs_floor[row[0]] = obs_floor.get(row[0], 0) + row[2]
+            elif row[1]:
+                obs_section[row[1]] = obs_section.get(row[1], 0) + row[2]
+
+        # consolidation rows (verify status + per-floor confirm toggles), keyed by cluster_id
+        cons = {row.cluster_id: row for row in db.execute(
+            select(ChecklistConsolidation).where(ChecklistConsolidation.round_day == d)
+        ).scalars()}
+
+        def _floor(name, level, *, sub_cluster_id=None, section_id=None, confirms: dict) -> ConsolidatedFloor:
+            sub = by_floor.get(sub_cluster_id) if sub_cluster_id else by_section.get(section_id)
+            obs = obs_floor.get(sub_cluster_id, 0) if sub_cluster_id else obs_section.get(section_id, 0)
+            key = str(sub_cluster_id or section_id)
+            cf = confirms.get(key) or {}
+            if sub is not None:
+                return ConsolidatedFloor(
+                    sub_cluster_id=sub_cluster_id, section_id=section_id, name=name, level_index=level,
+                    has_round=True, status=sub.status, submission_id=sub.id,
+                    completed=don.get(sub.id, 0), total=tot.get(sub.id, 0),
+                    performer=sub.performer, performer_role=(sub.attrs or {}).get("performer_role"),
+                    observations_open=obs,
+                )
+            return ConsolidatedFloor(
+                sub_cluster_id=sub_cluster_id, section_id=section_id, name=name, level_index=level,
+                has_round=False, status="none", observations_open=obs,
+                confirmed=bool(cf.get("confirmed")), confirmed_by=cf.get("by"),
+                confirmed_by_role=cf.get("by_role"), confirmed_at=cf.get("at"),
+            )
+
+        groups: list[ConsolidatedGroup] = []
+
+        def _rollup(g: ConsolidatedGroup, row: ChecklistConsolidation | None) -> ConsolidatedGroup:
+            g.total = len(g.floors)
+            g.rounds_done = sum(1 for f in g.floors if f.status in ("live", "verified"))
+            g.confirmed_count = sum(1 for f in g.floors if not f.has_round and f.confirmed)
+            g.covered = g.rounds_done + g.confirmed_count
+            if row is not None:
+                g.verify_status = row.status
+                g.verified_by = row.verified_by
+                g.verified_role = row.verified_role
+                g.verified_at = row.verified_at
+            return g
+
+        # towers → floors
+        towers = db.execute(
+            select(Cluster).where(Cluster.kind == "high_rise").order_by(Cluster.display_order)
+        ).scalars().all()
+        floors_by_c: dict[UUID, list[SubCluster]] = {}
+        if towers:
+            for sc in db.execute(
+                select(SubCluster).where(SubCluster.cluster_id.in_([t.id for t in towers]))
+                .order_by(SubCluster.level_index)
+            ).scalars():
+                floors_by_c.setdefault(sc.cluster_id, []).append(sc)
+        for t in towers:
+            row = cons.get(t.id)
+            confirms = (row.floor_confirms or {}) if row else {}
+            floors = [_floor(sc.name, sc.level_index, sub_cluster_id=sc.id, confirms=confirms)
+                      for sc in floors_by_c.get(t.id, [])]
+            groups.append(_rollup(ConsolidatedGroup(cluster_id=t.id, code=t.code, name=t.name, floors=floors), row))
+
+        # common area = active common-area template sections
+        ctpl = db.execute(
+            select(ChecklistTemplate).where(ChecklistTemplate.area == "common_area",
+                                            ChecklistTemplate.active.is_(True))
+            .order_by(ChecklistTemplate.display_order).limit(1)
+        ).scalar_one_or_none()
+        if ctpl is not None:
+            row = cons.get(None)
+            confirms = (row.floor_confirms or {}) if row else {}
+            spots = [_floor(sec.name, sec.display_order, section_id=sec.id, confirms=confirms)
+                     for sec in db.execute(
+                         select(ChecklistSection).where(ChecklistSection.template_id == ctpl.id)
+                         .order_by(ChecklistSection.display_order, ChecklistSection.created_at)
+                     ).scalars()]
+            groups.append(_rollup(ConsolidatedGroup(cluster_id=None, code=None, name="Common area", floors=spots), row))
+
+        pending = sum(1 for g in groups if g.verify_status != "verified")
+        return ConsolidatedOut(day=d, groups=groups, pending_signoff=pending)
+
+
+@router.put("/societies/{society_id}/softservices/consolidated/floor-confirm",
+            response_model=ConsolidatedOut, dependencies=[Depends(require_softservice_view)])
+def confirm_consolidated_floor(society_id: UUID, payload: FloorConfirmIn,
+                               cluster_id: UUID | None = None, day: date | None = None,
+                               principal: Principal = Depends(require_softservice_fill)) -> ConsolidatedOut:
+    """Toggle 'Confirmed with staff' for a floor/spot that had no round (all scheduled
+    activities done, yes/no). Resets the day's sign-off so it is re-verified."""
+    with tenant_session(society_id) as db:
+        d = day or _ist_today()
+        row = _get_or_create_consolidation(db, society_id, cluster_id, d)
+        confirms = dict(row.floor_confirms or {})
+        if payload.confirmed:
+            confirms[payload.key] = {
+                "confirmed": True, "by": payload.actor or _principal_role(principal),
+                "by_role": _principal_role(principal),
+                "at": datetime.now(timezone.utc).isoformat(),
+            }
+        else:
+            confirms.pop(payload.key, None)
+        row.floor_confirms = confirms
+        # a change after sign-off re-opens the sheet for re-verification
+        if row.status == "verified":
+            row.status = "open"
+            row.verified_by = row.verified_role = None
+            row.verified_at = None
+        db.flush()
+    return get_consolidated(society_id, day)
+
+
+@router.post("/societies/{society_id}/softservices/consolidated/verify",
+             response_model=ConsolidatedOut, dependencies=[Depends(require_softservice_view)])
+def verify_consolidated(society_id: UUID, cluster_id: UUID | None = None, day: date | None = None,
+                        actor: str | None = None,
+                        principal: Principal = Depends(require_consolidation_verify)) -> ConsolidatedOut:
+    """FM/AFM/CRM sign off a tower's (or common area's) consolidated sheet for the day."""
+    with tenant_session(society_id) as db:
+        d = day or _ist_today()
+        row = _get_or_create_consolidation(db, society_id, cluster_id, d)
+        role = _principal_role(principal)
+        row.status = "verified"
+        row.verified_role = role
+        row.verified_by = actor or role
+        row.verified_at = datetime.now(timezone.utc)
+        db.flush()
+    return get_consolidated(society_id, day)
 
 
 # ── Staff Deployments (daily sheet filled against a 'staff' template) ─────────────
