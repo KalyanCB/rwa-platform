@@ -6,7 +6,7 @@ import type { ChecklistEntryOut, ChecklistSubmissionDetail, SocietyResponse } fr
 
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
-import { Button, Card, ErrorText } from '../../../../../src/components';
+import { Button, Card, ErrorText, Field } from '../../../../../src/components';
 import { fmtIST } from '../../../../../src/datetime';
 import { useAuthStore } from '../../../../../src/store';
 import { colors, radius, spacing } from '../../../../../src/theme';
@@ -39,6 +39,10 @@ export default function SubmissionDetailScreen() {
   const [sub, setSub] = useState<ChecklistSubmissionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [obsText, setObsText] = useState('');
+  const [obsSev, setObsSev] = useState('normal');
+  const [obsBusy, setObsBusy] = useState(false);
+  const [obsMsg, setObsMsg] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!id || !sid) return;
@@ -57,6 +61,22 @@ export default function SubmissionDetailScreen() {
       setSub(updated);
     } catch (e) { setError(e instanceof Error ? e.message : 'Verify failed'); }
     finally { setBusy(false); }
+  };
+
+  const raiseObservation = async () => {
+    if (!id || !sub || !obsText.trim()) return;
+    setObsBusy(true); setError(null); setObsMsg(null);
+    try {
+      await api.admin.createChecklistObservation(id, {
+        text: obsText.trim(), severity: obsSev,
+        cluster_id: sub.cluster_id, sub_cluster_id: sub.sub_cluster_id, section_id: sub.section_id,
+        submission_id: sub.id, location_label: sub.location_label,
+        raised_by: me?.name ?? null, assigned_to: sub.performer ?? null,
+      });
+      setObsText(''); setObsSev('normal');
+      setObsMsg('Observation raised — added to the HK fix-list.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to raise'); }
+    finally { setObsBusy(false); }
   };
 
   if (!sub) {
@@ -98,8 +118,8 @@ export default function SubmissionDetailScreen() {
             </Text>
           )}
         </View>
-        <View style={[styles.statusBadge, verified ? styles.stVerified : styles.stLive]}>
-          <Text style={styles.statusTx}>{verified ? 'VERIFIED' : 'LIVE'}</Text>
+        <View style={[styles.statusBadge, verified ? styles.stVerified : sub.status === 'open' ? styles.stOpen : styles.stLive]}>
+          <Text style={styles.statusTx}>{verified ? 'VERIFIED' : sub.status === 'open' ? 'OPEN' : 'LIVE'}</Text>
         </View>
       </View>
       {verified && <Text style={styles.verifiedBy}>Verified by {sub.verified_by ?? '—'} · {sub.verified_at ? fmtIST(sub.verified_at) : ''}</Text>}
@@ -140,10 +160,27 @@ export default function SubmissionDetailScreen() {
         </View>
       ))}
 
-      {!verified && canVerify && (
+      {canVerify && (
+        <Card style={{ marginBottom: spacing(2) }}>
+          <Text style={styles.notesLabel}>Raise observation → HK fix-list</Text>
+          <Field label="" value={obsText} onChangeText={(t) => { setObsText(t); setObsMsg(null); }} placeholder="e.g. Brass lamp not polished; redo exit gate sweep" multiline />
+          <View style={styles.sevRow}>
+            {(['low', 'normal', 'high'] as const).map((s) => (
+              <Button key={s} title={s} variant={obsSev === s ? 'primary' : 'ghost'} onPress={() => setObsSev(s)} />
+            ))}
+          </View>
+          <Button title={obsBusy ? 'Raising…' : 'Raise observation'} onPress={raiseObservation} loading={obsBusy} disabled={obsBusy || !obsText.trim()} />
+          {obsMsg ? <Text style={styles.obsOk}>{obsMsg}</Text> : null}
+        </Card>
+      )}
+
+      {sub.status === 'open' && (
+        <Text style={styles.muted}>Round still open — it will consolidate when the supervisor submits, or automatically at 4:45 PM.</Text>
+      )}
+      {sub.status === 'live' && canVerify && (
         <Button title={busy ? 'Verifying…' : 'Verify this round'} onPress={verify} loading={busy} disabled={busy} />
       )}
-      {!verified && !canVerify && (
+      {sub.status === 'live' && !canVerify && (
         <Text style={styles.muted}>Awaiting FM/AFM verification.</Text>
       )}
       <View style={{ height: spacing(6) }} />
@@ -172,8 +209,11 @@ const styles = StyleSheet.create({
   pillNone: { backgroundColor: colors.border },
   pillTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
   statusBadge: { borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
-  stLive: { backgroundColor: colors.warning },
+  stLive: { backgroundColor: colors.accent },
+  stOpen: { backgroundColor: colors.warning },
   stVerified: { backgroundColor: colors.positive },
+  sevRow: { flexDirection: 'row', gap: spacing(1), marginVertical: spacing(1) },
+  obsOk: { color: colors.positive, fontSize: 13, marginTop: spacing(1) },
   statusTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
   photoRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', marginTop: spacing(1) },
   thumb: { width: 60, height: 60, borderRadius: radius.sm, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },

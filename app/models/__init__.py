@@ -8,6 +8,7 @@ from app.models.maintenance import AmcContract, AmcCoverage, ServiceEvent, Servi
 from app.models.readings import Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem
 from app.models.softservices import (
     ChecklistEntry,
+    ChecklistObservation,
     ChecklistSection,
     ChecklistSubmission,
     ChecklistTask,
@@ -61,6 +62,7 @@ __all__ = [
     "ChecklistTask",
     "ChecklistSubmission",
     "ChecklistEntry",
+    "ChecklistObservation",
     "ActionItem",
     "ActionItemEvent",
 ]

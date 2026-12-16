@@ -7,7 +7,7 @@ import type { ChecklistTemplateDetail, SocietyResponse } from '@rwa/api';
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { Button, Card, ErrorText, Field } from '../../../../../src/components';
-import { istLocalToIso, nowIST } from '../../../../../src/datetime';
+import { istLocalToIso } from '../../../../../src/datetime';
 import { useAuthStore } from '../../../../../src/store';
 import { colors, radius, spacing } from '../../../../../src/theme';
 
@@ -26,8 +26,7 @@ function pickFiles(): Promise<File[]> {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    // No `capture` attr: mobile then offers both the camera AND the gallery/files
-    // ("Take Photo" / "Photo Library" / "Choose File"), instead of forcing the camera.
+    // No `capture` attr: mobile then offers both the camera AND the gallery/files.
     input.multiple = true;
     input.onchange = () => resolve(Array.from(input.files ?? []));
     input.click();
@@ -43,8 +42,8 @@ export default function FillChecklist() {
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [tpl, setTpl] = useState<ChecklistTemplateDetail | null>(null);
+  const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [st, setSt] = useState<Record<string, TaskState>>({});
-  const [takenAt, setTakenAt] = useState(nowIST());
   const [performer, setPerformer] = useState('');
   const [workers, setWorkers] = useState('');
   const [timeIn, setTimeIn] = useState('');
@@ -52,26 +51,49 @@ export default function FillChecklist() {
   const [notes, setNotes] = useState('');
   const [roundPhotos, setRoundPhotos] = useState<Photo[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id || !tid) return;
-    Promise.all([api.admin.getSociety(id), api.admin.getChecklistTemplate(id, tid)])
-      .then(([soc, t]) => {
-        setSociety(soc); setTpl(t);
+    Promise.all([
+      api.admin.getSociety(id),
+      api.admin.getChecklistTemplate(id, tid),
+      api.admin.openChecklistRound(id, {
+        template_id: tid,
+        cluster_id: (cluster_id as string) || null,
+        sub_cluster_id: (sub_cluster_id as string) || null,
+        section_id: (section_id as string) || null,
+        location_label: (loc as string) || null,
+        performer: me?.name || null,
+      }),
+    ])
+      .then(([soc, t, round]) => {
+        setSociety(soc); setTpl(t); setSubmissionId(round.id);
+        // seed task states from the (possibly resumed) round's entries
         const init: Record<string, TaskState> = {};
-        t.sections
-          .filter((s) => !section_id || s.id === section_id)
-          .forEach((s) => s.tasks.forEach((tk) => { init[tk.id] = { ...EMPTY }; }));
+        for (const e of round.entries) {
+          if (!e.task_id) continue;
+          init[e.task_id] = {
+            status: e.status, checked: e.checked, remarks: e.remarks ?? '',
+            photos: (e.photos ?? []).map((k) => ({ key: k, preview: '' })),
+          };
+        }
         setSt(init);
+        if (round.performer) setPerformer(round.performer);
+        else if (me?.name) setPerformer(me.name);
+        if (round.workers_attended != null) setWorkers(String(round.workers_attended));
+        if (round.notes) setNotes(round.notes);
+        setRoundPhotos((round.photos ?? []).map((k) => ({ key: k, preview: '' })));
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'));
   }, [id, tid]);
 
-  useEffect(() => { if (me?.name) setPerformer(me.name); }, [me?.name]);
-
-  const upd = (taskId: string, patch: Partial<TaskState>) =>
+  const upd = (taskId: string, patch: Partial<TaskState>) => {
     setSt((s) => ({ ...s, [taskId]: { ...(s[taskId] ?? EMPTY), ...patch } }));
+    setSavedAt(null);
+  };
 
   const uploadMany = async (existing: Photo[]): Promise<Photo[]> => {
     const files = await pickFiles();
@@ -95,42 +117,54 @@ export default function FillChecklist() {
   const addRoundPhotos = async () => {
     if (!id) return;
     setError(null);
-    try { setRoundPhotos(await uploadMany(roundPhotos)); }
+    try { setRoundPhotos(await uploadMany(roundPhotos)); setSavedAt(null); }
     catch (e) { setError(e instanceof Error ? e.message : 'Upload failed'); }
   };
 
+  const buildBody = () => {
+    const entries = Object.entries(st).map(([task_id, s]) => ({
+      task_id,
+      status: s.status,
+      checked: s.checked || s.status === 'completed',
+      remarks: s.remarks.trim() || null,
+      photos: s.photos.map((p) => p.key),
+    }));
+    const w = parseInt(workers, 10);
+    return {
+      performer: performer.trim() || null,
+      workers_attended: Number.isFinite(w) ? w : null,
+      time_in: timeIn.trim() ? istLocalToIso(timeIn) : null,
+      time_out: timeOut.trim() ? istLocalToIso(timeOut) : null,
+      notes: notes.trim() || null,
+      photos: roundPhotos.map((p) => p.key),
+      entries,
+    };
+  };
+
+  const saveProgress = async () => {
+    if (!id || !submissionId) return;
+    setSaving(true); setError(null);
+    try {
+      await api.admin.updateChecklistRound(id, submissionId, buildBody());
+      setSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Save failed');
+    } finally { setSaving(false); }
+  };
+
   const submit = async () => {
-    if (!id || !tid || !tpl) return;
+    if (!id || !submissionId) return;
     setBusy(true); setError(null);
     try {
-      const entries = Object.entries(st).map(([task_id, s]) => ({
-        task_id,
-        status: s.status,
-        checked: s.checked || s.status === 'completed',
-        remarks: s.remarks.trim() || null,
-        photos: s.photos.map((p) => p.key),
-      }));
-      const w = parseInt(workers, 10);
-      const sub = await api.admin.submitChecklist(id, tid, {
-        performed_at: istLocalToIso(takenAt),
-        performer: performer.trim() || null,
-        cluster_id: (cluster_id as string) || null,
-        sub_cluster_id: (sub_cluster_id as string) || null,
-        location_label: (loc as string) || null,
-        workers_attended: Number.isFinite(w) ? w : null,
-        time_in: timeIn.trim() ? istLocalToIso(timeIn) : null,
-        time_out: timeOut.trim() ? istLocalToIso(timeOut) : null,
-        notes: notes.trim() || null,
-        photos: roundPhotos.map((p) => p.key),
-        entries,
-      });
-      router.replace(`/society/${id}/softservices/submission/${sub.id}`);
+      await api.admin.updateChecklistRound(id, submissionId, buildBody());
+      const fin = await api.admin.finalizeChecklistRound(id, submissionId);
+      router.replace(`/society/${id}/softservices/submission/${fin.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Submit failed');
     } finally { setBusy(false); }
   };
 
-  if (!tpl) {
+  if (!tpl || !submissionId) {
     return (
       <View style={styles.container}>
         <ErrorText>{error}</ErrorText>
@@ -138,6 +172,10 @@ export default function FillChecklist() {
       </View>
     );
   }
+
+  const scoped = tpl.sections.filter((sec) => !section_id || sec.id === section_id);
+  const allTasks = scoped.flatMap((s) => s.tasks);
+  const doneCount = allTasks.filter((tk) => (st[tk.id]?.status) === 'completed').length;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -147,22 +185,25 @@ export default function FillChecklist() {
       ]} />
       <Text style={styles.title}>{tpl.name}</Text>
       {loc ? <View style={styles.locBanner}><Text style={styles.locTx}>📍 {loc}</Text></View> : null}
-      <Text style={styles.subtitle}>Run the round, then FM/AFM verifies it.</Text>
+      <View style={styles.liveRow}>
+        <View style={styles.liveDot} />
+        <Text style={styles.liveTx}>Open round · log as you go. Auto-submits 4:45 PM if you don't.</Text>
+      </View>
+      <Text style={styles.progress}>{doneCount}/{allTasks.length} completed</Text>
       <ErrorText>{error}</ErrorText>
 
       <Card style={{ marginBottom: spacing(2) }}>
         <View style={styles.metaRow}>
-          <View style={{ flex: 1.4 }}><Field label="Performed at" value={takenAt} onChangeText={setTakenAt} placeholder="YYYY-MM-DD HH:MM" /></View>
-          <View style={{ flex: 1 }}><Field label="Performer" value={performer} onChangeText={setPerformer} placeholder="e.g. HK Supervisor" /></View>
+          <View style={{ flex: 1 }}><Field label="Performer" value={performer} onChangeText={(t) => { setPerformer(t); setSavedAt(null); }} placeholder="e.g. HK Supervisor" /></View>
+          <View style={{ flex: 1 }}><Field label="Workers attended" value={workers} onChangeText={(t) => { setWorkers(t); setSavedAt(null); }} placeholder="e.g. 3" keyboardType="number-pad" /></View>
         </View>
         <View style={styles.metaRow}>
-          <View style={{ flex: 1 }}><Field label="Workers attended" value={workers} onChangeText={setWorkers} placeholder="e.g. 3" keyboardType="number-pad" /></View>
-          <View style={{ flex: 1 }}><Field label="Time in" value={timeIn} onChangeText={setTimeIn} placeholder="YYYY-MM-DD HH:MM" /></View>
-          <View style={{ flex: 1 }}><Field label="Time out" value={timeOut} onChangeText={setTimeOut} placeholder="YYYY-MM-DD HH:MM" /></View>
+          <View style={{ flex: 1 }}><Field label="Time in" value={timeIn} onChangeText={(t) => { setTimeIn(t); setSavedAt(null); }} placeholder="YYYY-MM-DD HH:MM" /></View>
+          <View style={{ flex: 1 }}><Field label="Time out" value={timeOut} onChangeText={(t) => { setTimeOut(t); setSavedAt(null); }} placeholder="YYYY-MM-DD HH:MM" /></View>
         </View>
       </Card>
 
-      {tpl.sections.filter((sec) => !section_id || sec.id === section_id).map((sec) => (
+      {scoped.map((sec) => (
         <View key={sec.id} style={{ marginBottom: spacing(2) }}>
           <Text style={styles.secName}>{sec.name}</Text>
           {sec.tasks.length === 0 && <Text style={styles.muted}>No tasks.</Text>}
@@ -207,7 +248,7 @@ export default function FillChecklist() {
 
       <Card style={{ marginBottom: spacing(2) }}>
         <Text style={styles.roundHead}>Round remarks & attachments</Text>
-        <Field label="Remarks (optional)" value={notes} onChangeText={setNotes} placeholder="Observations for the whole round — anything to flag for FM/AFM" multiline />
+        <Field label="Remarks (optional)" value={notes} onChangeText={(t) => { setNotes(t); setSavedAt(null); }} placeholder="Observations for the whole round — anything to flag for FM/AFM" multiline />
         <Text style={styles.photoLabel}>Attachments</Text>
         <View style={styles.photoRow}>
           {roundPhotos.map((p) => (
@@ -221,7 +262,15 @@ export default function FillChecklist() {
         </View>
       </Card>
 
-      <Button title={busy ? 'Submitting…' : 'Submit checklist'} onPress={submit} loading={busy} disabled={busy} />
+      <View style={styles.actions}>
+        <View style={{ flex: 1 }}>
+          <Button title={saving ? 'Saving…' : 'Save progress'} onPress={saveProgress} loading={saving} disabled={saving || busy} variant="ghost" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title={busy ? 'Submitting…' : 'Submit checklist'} onPress={submit} loading={busy} disabled={busy || saving} />
+        </View>
+      </View>
+      {savedAt ? <Text style={styles.savedTx}>Saved at {savedAt} — you can leave and come back.</Text> : null}
       <View style={{ height: spacing(6) }} />
     </ScrollView>
   );
@@ -230,9 +279,12 @@ export default function FillChecklist() {
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 820, width: '100%', alignSelf: 'center' },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
-  subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5), marginBottom: spacing(1) },
   locBanner: { backgroundColor: colors.panelElevated, borderRadius: radius.sm, paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), marginTop: spacing(1), alignSelf: 'flex-start' },
   locTx: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginTop: spacing(1) },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.positive },
+  liveTx: { color: colors.textSecondary, fontSize: 12.5 },
+  progress: { color: colors.textMuted, fontSize: 12, marginTop: spacing(0.5), marginBottom: spacing(1) },
   roundHead: { color: colors.textPrimary, fontSize: 14, fontWeight: '700', marginBottom: spacing(1) },
   photoLabel: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(1), marginBottom: spacing(0.5) },
   metaRow: { flexDirection: 'row', gap: spacing(1.5) },
@@ -256,4 +308,6 @@ const styles = StyleSheet.create({
   thumbTx: { fontSize: 18 },
   addPhoto: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1.5), height: 44, justifyContent: 'center' },
   addPhotoTx: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  actions: { flexDirection: 'row', gap: spacing(1.5) },
+  savedTx: { color: colors.positive, fontSize: 12, marginTop: spacing(1), textAlign: 'center' },
 });

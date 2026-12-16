@@ -65,6 +65,16 @@ export default function SoftServicesHome() {
         </View>
         {canFill && <Button title="+ Log a round" onPress={() => router.push(`/society/${id}/softservices/start`)} />}
       </View>
+      <View style={styles.navRow}>
+        {canVerify && (
+          <Pressable onPress={() => router.push(`/society/${id}/softservices/board`)} style={styles.navChip}>
+            <Text style={styles.navTx}>📊 Live coverage</Text>
+          </Pressable>
+        )}
+        <Pressable onPress={() => router.push(`/society/${id}/softservices/fixes`)} style={styles.navChip}>
+          <Text style={styles.navTx}>🛠 Fixes</Text>
+        </Pressable>
+      </View>
       <ErrorText>{error}</ErrorText>
 
       {loading ? (
@@ -123,6 +133,9 @@ export default function SoftServicesHome() {
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 820, width: '100%', alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(2), marginBottom: spacing(1) },
+  navRow: { flexDirection: 'row', gap: spacing(1), marginBottom: spacing(1.5), flexWrap: 'wrap' },
+  navChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.5) },
+  navTx: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
   subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
   section: { color: colors.textPrimary, fontSize: 15, fontWeight: '700', marginTop: spacing(3), marginBottom: spacing(1) },

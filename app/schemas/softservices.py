@@ -1,5 +1,5 @@
 """Soft Services (housekeeping) checklist schemas."""
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -101,6 +101,7 @@ class SubmissionCreate(BaseModel):
     performer: str | None = None
     cluster_id: UUID | None = None
     sub_cluster_id: UUID | None = None
+    section_id: UUID | None = None     # common-area spot (= template section)
     location_label: str | None = None
     workers_attended: int | None = None
     time_in: datetime | None = None
@@ -108,6 +109,28 @@ class SubmissionCreate(BaseModel):
     notes: str | None = None
     photos: list[str] = []            # round-level upload keys
     entries: list[EntryIn] = []
+
+
+class RoundOpenIn(BaseModel):
+    """Open (or resume today's) living round for a location."""
+    template_id: UUID
+    cluster_id: UUID | None = None
+    sub_cluster_id: UUID | None = None
+    section_id: UUID | None = None     # common-area spot
+    location_label: str | None = None
+    performer: str | None = None
+    round_day: date | None = None      # defaults to today (IST) server-side
+
+
+class SubmissionUpdate(BaseModel):
+    """Incremental save of an OPEN round — partial header + task states."""
+    performer: str | None = None
+    workers_attended: int | None = None
+    time_in: datetime | None = None
+    time_out: datetime | None = None
+    notes: str | None = None
+    photos: list[str] | None = None
+    entries: list[EntryIn] = []        # upserted by task_id
 
 
 class EntryOut(BaseModel):
@@ -128,13 +151,16 @@ class SubmissionOut(BaseModel):
     template_name: str | None = None
     cluster_id: UUID | None = None
     sub_cluster_id: UUID | None = None
+    section_id: UUID | None = None
     location_label: str | None = None
+    round_day: date | None = None
     performed_at: datetime
     performer: str | None
     workers_attended: int | None = None
     time_in: datetime | None = None
     time_out: datetime | None = None
-    status: str                      # live|verified
+    status: str                      # open|live|verified
+    auto_finalized: bool = False
     verified_by: str | None
     verified_at: datetime | None
     notes: str | None
@@ -163,3 +189,88 @@ class TowerOption(BaseModel):
     code: str
     name: str
     floors: list[FloorOption] = []
+
+
+class CommonSpotOption(BaseModel):
+    section_id: UUID
+    name: str
+    display_order: int = 0
+
+
+# ── FM/AFM observations → HK micro-fixes (separate from the action tracker) ──────
+class ObservationCreate(BaseModel):
+    text: str
+    severity: str = "normal"           # low|normal|high
+    cluster_id: UUID | None = None
+    sub_cluster_id: UUID | None = None
+    section_id: UUID | None = None
+    submission_id: UUID | None = None
+    location_label: str | None = None
+    assigned_to: str | None = None
+    raised_by: str | None = None
+    photos: list[str] = []
+
+
+class ObservationFixIn(BaseModel):
+    fix_note: str | None = None
+    fix_photos: list[str] = []
+    fixed_by: str | None = None
+
+
+class ObservationVerifyIn(BaseModel):
+    verified_by: str | None = None
+
+
+class ObservationOut(BaseModel):
+    id: UUID
+    cluster_id: UUID | None = None
+    sub_cluster_id: UUID | None = None
+    section_id: UUID | None = None
+    submission_id: UUID | None = None
+    location_label: str | None = None
+    text: str
+    severity: str
+    photos: list[str] = []
+    raised_by: str | None = None
+    assigned_to: str | None = None
+    status: str                        # open|fixed|verified|cancelled
+    fixed_by: str | None = None
+    fixed_at: datetime | None = None
+    fix_note: str | None = None
+    fix_photos: list[str] = []
+    verified_by: str | None = None
+    verified_at: datetime | None = None
+    created_at: datetime | None = None
+
+
+# ── AFM/FM live coverage board ──────────────────────────────────────────────────
+class CoverageCell(BaseModel):
+    """One location's state today — a floor under a tower, or a common spot."""
+    sub_cluster_id: UUID | None = None
+    section_id: UUID | None = None
+    name: str
+    level_index: int = 0
+    status: str                        # none|open|live|verified
+    submission_id: UUID | None = None
+    completed: int = 0
+    total: int = 0
+    performer: str | None = None
+    updated_at: datetime | None = None
+    observations_open: int = 0
+
+
+class CoverageTower(BaseModel):
+    cluster_id: UUID
+    code: str
+    name: str
+    floors_total: int = 0
+    floors_touched: int = 0            # any round today (open/live/verified)
+    floors_done: int = 0               # live or verified
+    floors: list[CoverageCell] = []
+
+
+class CoverageOut(BaseModel):
+    day: date
+    towers: list[CoverageTower] = []
+    common: list[CoverageCell] = []
+    observations_open: int = 0

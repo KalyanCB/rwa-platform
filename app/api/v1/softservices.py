@@ -4,8 +4,9 @@ Editor (templates → sections → tasks) is AFM-and-above; running a checklist 
 (submission) is HK-Supervisor-and-above; verifying a live submission is AFM-and-above.
 A submission stays 'live' until verified.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -18,6 +19,7 @@ from app.auth.deps import (
 from app.db.session import tenant_session
 from app.models import (
     ChecklistEntry,
+    ChecklistObservation,
     ChecklistSection,
     ChecklistSubmission,
     ChecklistTask,
@@ -25,14 +27,24 @@ from app.models import (
 )
 from app.models.spatial import Cluster, SubCluster
 from app.schemas.softservices import (
+    CommonSpotOption,
+    CoverageCell,
+    CoverageOut,
+    CoverageTower,
     EntryOut,
     FloorOption,
+    ObservationCreate,
+    ObservationFixIn,
+    ObservationOut,
+    ObservationVerifyIn,
+    RoundOpenIn,
     SectionCreate,
     SectionOut,
     SectionUpdate,
     SubmissionCreate,
     SubmissionDetail,
     SubmissionOut,
+    SubmissionUpdate,
     TaskCreate,
     TaskOut,
     TaskUpdate,
@@ -45,6 +57,13 @@ from app.schemas.softservices import (
 )
 
 router = APIRouter()
+
+IST = ZoneInfo("Asia/Kolkata")
+AUTO_FINALIZE_AFTER = time(16, 45)        # 4:45 PM IST — open rounds auto-consolidate
+
+
+def _ist_today() -> date:
+    return datetime.now(IST).date()
 
 
 # ── builders ────────────────────────────────────────────────────────────────────
@@ -105,10 +124,12 @@ def _submission_out(db, sub: ChecklistSubmission) -> SubmissionOut:
     ) or 0
     return SubmissionOut(
         id=sub.id, template_id=sub.template_id, template_name=tpl.name if tpl else None,
-        cluster_id=sub.cluster_id, sub_cluster_id=sub.sub_cluster_id, location_label=sub.location_label,
+        cluster_id=sub.cluster_id, sub_cluster_id=sub.sub_cluster_id, section_id=sub.section_id,
+        location_label=sub.location_label, round_day=sub.round_day,
         performed_at=sub.performed_at, performer=sub.performer,
         workers_attended=sub.workers_attended, time_in=sub.time_in, time_out=sub.time_out,
-        status=sub.status, verified_by=sub.verified_by, verified_at=sub.verified_at,
+        status=sub.status, auto_finalized=sub.auto_finalized,
+        verified_by=sub.verified_by, verified_at=sub.verified_at,
         notes=sub.notes, photos=sub.photos or [], entry_count=total, completed_count=done,
     )
 
@@ -356,3 +377,279 @@ def verify_submission(society_id: UUID, submission_id: UUID, payload: VerifyIn) 
         sub.verified_at = datetime.now(timezone.utc)
         db.flush()
         return _submission_detail(db, sub)
+
+
+# ── Living daily rounds: open/resume → save progress → finalize ───────────────────
+def _scope_task_ids(db, template_id: UUID, section_id: UUID | None) -> list[UUID]:
+    """Active task ids in scope — one section (common spot) or the whole template."""
+    if section_id is not None:
+        return [t.id for t in _tasks_of(db, section_id)]
+    sec_ids = list(db.execute(
+        select(ChecklistSection.id).where(ChecklistSection.template_id == template_id)
+        .order_by(ChecklistSection.display_order, ChecklistSection.created_at)
+    ).scalars())
+    ids: list[UUID] = []
+    for sid in sec_ids:
+        ids.extend(t.id for t in _tasks_of(db, sid))
+    return ids
+
+
+@router.post("/societies/{society_id}/checklist-rounds/open", response_model=SubmissionDetail,
+             dependencies=[Depends(require_softservice_fill)])
+def open_round(society_id: UUID, payload: RoundOpenIn) -> SubmissionDetail:
+    """Open today's living round for a location, or resume the one already open.
+
+    One open round per (template, cluster, sub_cluster, section, day). A supervisor
+    logs into it incrementally all day; it stays 'open' until submitted or the 4:45
+    PM auto-finalize closes it."""
+    with tenant_session(society_id) as db:
+        _get(db, ChecklistTemplate, payload.template_id, "template")
+        day = payload.round_day or _ist_today()
+        q = select(ChecklistSubmission).where(
+            ChecklistSubmission.template_id == payload.template_id,
+            ChecklistSubmission.round_day == day,
+            ChecklistSubmission.status == "open",
+        )
+        q = q.where(ChecklistSubmission.cluster_id == payload.cluster_id) if payload.cluster_id \
+            else q.where(ChecklistSubmission.cluster_id.is_(None))
+        q = q.where(ChecklistSubmission.sub_cluster_id == payload.sub_cluster_id) if payload.sub_cluster_id \
+            else q.where(ChecklistSubmission.sub_cluster_id.is_(None))
+        q = q.where(ChecklistSubmission.section_id == payload.section_id) if payload.section_id \
+            else q.where(ChecklistSubmission.section_id.is_(None))
+        existing = db.execute(q.order_by(ChecklistSubmission.created_at).limit(1)).scalar_one_or_none()
+        if existing is not None:
+            if payload.performer and not existing.performer:
+                existing.performer = payload.performer
+                db.flush()
+            return _submission_detail(db, existing)
+
+        sub = ChecklistSubmission(
+            society_id=society_id, template_id=payload.template_id,
+            cluster_id=payload.cluster_id, sub_cluster_id=payload.sub_cluster_id,
+            section_id=payload.section_id, location_label=payload.location_label,
+            round_day=day, performed_at=datetime.now(timezone.utc), performer=payload.performer,
+            status="open", notes=None, photos=[],
+        )
+        db.add(sub)
+        db.flush()
+        for tid in _scope_task_ids(db, payload.template_id, payload.section_id):
+            db.add(ChecklistEntry(society_id=society_id, submission_id=sub.id, task_id=tid,
+                                  status="not_started", checked=False))
+        db.flush()
+        return _submission_detail(db, sub)
+
+
+@router.patch("/societies/{society_id}/checklist-submissions/{submission_id}", response_model=SubmissionDetail,
+              dependencies=[Depends(require_softservice_fill)])
+def update_round(society_id: UUID, submission_id: UUID, payload: SubmissionUpdate) -> SubmissionDetail:
+    """Incremental save of an OPEN round — header fields + per-task states (upsert by task)."""
+    with tenant_session(society_id) as db:
+        sub = _get(db, ChecklistSubmission, submission_id, "submission")
+        if sub.status != "open":
+            raise HTTPException(status_code=409, detail="Round is already submitted and can no longer be edited")
+        data = payload.model_dump(exclude_unset=True)
+        for k in ("performer", "workers_attended", "time_in", "time_out", "notes", "photos"):
+            if k in data and data[k] is not None:
+                setattr(sub, k, data[k])
+        if payload.entries:
+            existing = {e.task_id: e for e in db.execute(
+                select(ChecklistEntry).where(ChecklistEntry.submission_id == sub.id)
+            ).scalars() if e.task_id}
+            for ein in payload.entries:
+                e = existing.get(ein.task_id)
+                if e is None:
+                    db.add(ChecklistEntry(
+                        society_id=society_id, submission_id=sub.id, task_id=ein.task_id,
+                        status=ein.status, checked=ein.checked, remarks=ein.remarks, photos=ein.photos,
+                    ))
+                else:
+                    e.status = ein.status
+                    e.checked = ein.checked
+                    e.remarks = ein.remarks
+                    e.photos = ein.photos
+        db.flush()
+        return _submission_detail(db, sub)
+
+
+@router.post("/societies/{society_id}/checklist-submissions/{submission_id}/finalize",
+             response_model=SubmissionDetail, dependencies=[Depends(require_softservice_fill)])
+def finalize_round(society_id: UUID, submission_id: UUID) -> SubmissionDetail:
+    """Consolidate an open round → 'live' (awaiting FM/AFM verify)."""
+    with tenant_session(society_id) as db:
+        sub = _get(db, ChecklistSubmission, submission_id, "submission")
+        if sub.status == "verified":
+            raise HTTPException(status_code=409, detail="Round is already verified")
+        sub.status = "live"
+        if sub.time_out is None:
+            sub.time_out = datetime.now(timezone.utc)
+        db.flush()
+        return _submission_detail(db, sub)
+
+
+# ── FM/AFM observations → HK micro-fixes ─────────────────────────────────────────
+def _obs_out(o: ChecklistObservation) -> ObservationOut:
+    return ObservationOut(
+        id=o.id, cluster_id=o.cluster_id, sub_cluster_id=o.sub_cluster_id, section_id=o.section_id,
+        submission_id=o.submission_id, location_label=o.location_label, text=o.text, severity=o.severity,
+        photos=o.photos or [], raised_by=o.raised_by, assigned_to=o.assigned_to, status=o.status,
+        fixed_by=o.fixed_by, fixed_at=o.fixed_at, fix_note=o.fix_note, fix_photos=o.fix_photos or [],
+        verified_by=o.verified_by, verified_at=o.verified_at, created_at=o.created_at,
+    )
+
+
+@router.get("/societies/{society_id}/checklist-observations", response_model=list[ObservationOut],
+            dependencies=[Depends(require_softservice_view)])
+def list_observations(society_id: UUID, status: str | None = None, cluster_id: UUID | None = None,
+                      sub_cluster_id: UUID | None = None, section_id: UUID | None = None,
+                      assigned_to: str | None = None, limit: int = 100) -> list[ObservationOut]:
+    with tenant_session(society_id) as db:
+        q = select(ChecklistObservation)
+        if status:
+            q = q.where(ChecklistObservation.status == status)
+        if cluster_id:
+            q = q.where(ChecklistObservation.cluster_id == cluster_id)
+        if sub_cluster_id:
+            q = q.where(ChecklistObservation.sub_cluster_id == sub_cluster_id)
+        if section_id:
+            q = q.where(ChecklistObservation.section_id == section_id)
+        if assigned_to:
+            q = q.where(ChecklistObservation.assigned_to == assigned_to)
+        rows = db.execute(q.order_by(ChecklistObservation.created_at.desc()).limit(min(limit, 300))).scalars()
+        return [_obs_out(o) for o in rows]
+
+
+@router.post("/societies/{society_id}/checklist-observations", response_model=ObservationOut, status_code=201,
+             dependencies=[Depends(require_softservice_verify)])
+def create_observation(society_id: UUID, payload: ObservationCreate) -> ObservationOut:
+    with tenant_session(society_id) as db:
+        o = ChecklistObservation(society_id=society_id, status="open", **payload.model_dump())
+        db.add(o)
+        db.flush()
+        return _obs_out(o)
+
+
+@router.post("/societies/{society_id}/checklist-observations/{obs_id}/fix", response_model=ObservationOut,
+             dependencies=[Depends(require_softservice_fill)])
+def fix_observation(society_id: UUID, obs_id: UUID, payload: ObservationFixIn) -> ObservationOut:
+    with tenant_session(society_id) as db:
+        o = _get(db, ChecklistObservation, obs_id, "observation")
+        o.status = "fixed"
+        o.fixed_by = payload.fixed_by
+        o.fixed_at = datetime.now(timezone.utc)
+        o.fix_note = payload.fix_note
+        o.fix_photos = payload.fix_photos
+        db.flush()
+        return _obs_out(o)
+
+
+@router.post("/societies/{society_id}/checklist-observations/{obs_id}/verify", response_model=ObservationOut,
+             dependencies=[Depends(require_softservice_verify)])
+def verify_observation(society_id: UUID, obs_id: UUID, payload: ObservationVerifyIn) -> ObservationOut:
+    with tenant_session(society_id) as db:
+        o = _get(db, ChecklistObservation, obs_id, "observation")
+        o.status = "verified"
+        o.verified_by = payload.verified_by
+        o.verified_at = datetime.now(timezone.utc)
+        db.flush()
+        return _obs_out(o)
+
+
+# ── AFM/FM live coverage board ───────────────────────────────────────────────────
+@router.get("/societies/{society_id}/checklist-coverage", response_model=CoverageOut,
+            dependencies=[Depends(require_softservice_view)])
+def checklist_coverage(society_id: UUID, day: date | None = None) -> CoverageOut:
+    """What's happening right now across towers (floors) and common spots — the AFM board."""
+    with tenant_session(society_id) as db:
+        d = day or _ist_today()
+        subs = list(db.execute(
+            select(ChecklistSubmission).where(ChecklistSubmission.round_day == d)
+        ).scalars())
+        # entry totals per submission today
+        tot: dict[UUID, int] = {}
+        don: dict[UUID, int] = {}
+        if subs:
+            sids = [s.id for s in subs]
+            for row in db.execute(
+                select(ChecklistEntry.submission_id, func.count(),
+                       func.count().filter(ChecklistEntry.status == "completed"))
+                .where(ChecklistEntry.submission_id.in_(sids))
+                .group_by(ChecklistEntry.submission_id)
+            ):
+                tot[row[0]] = row[1]
+                don[row[0]] = row[2]
+        by_floor: dict[UUID, ChecklistSubmission] = {}
+        by_section: dict[UUID, ChecklistSubmission] = {}
+        for s in subs:
+            if s.sub_cluster_id:
+                cur = by_floor.get(s.sub_cluster_id)
+                if cur is None or s.created_at > cur.created_at:
+                    by_floor[s.sub_cluster_id] = s
+            elif s.section_id:
+                cur = by_section.get(s.section_id)
+                if cur is None or s.created_at > cur.created_at:
+                    by_section[s.section_id] = s
+        # open observations per location (all-time open, not day-bound)
+        obs_floor: dict[UUID, int] = {}
+        obs_section: dict[UUID, int] = {}
+        total_obs_open = 0
+        for row in db.execute(
+            select(ChecklistObservation.sub_cluster_id, ChecklistObservation.section_id, func.count())
+            .where(ChecklistObservation.status.in_(("open", "fixed")))
+            .group_by(ChecklistObservation.sub_cluster_id, ChecklistObservation.section_id)
+        ):
+            total_obs_open += row[2]
+            if row[0]:
+                obs_floor[row[0]] = obs_floor.get(row[0], 0) + row[2]
+            elif row[1]:
+                obs_section[row[1]] = obs_section.get(row[1], 0) + row[2]
+
+        def _cell(name, level, sub_cluster_id=None, section_id=None) -> CoverageCell:
+            sub = by_floor.get(sub_cluster_id) if sub_cluster_id else by_section.get(section_id)
+            if sub is None:
+                return CoverageCell(sub_cluster_id=sub_cluster_id, section_id=section_id, name=name,
+                                    level_index=level, status="none",
+                                    observations_open=(obs_floor.get(sub_cluster_id, 0) if sub_cluster_id
+                                                       else obs_section.get(section_id, 0)))
+            return CoverageCell(
+                sub_cluster_id=sub_cluster_id, section_id=section_id, name=name, level_index=level,
+                status=sub.status, submission_id=sub.id,
+                completed=don.get(sub.id, 0), total=tot.get(sub.id, 0),
+                performer=sub.performer, updated_at=sub.updated_at,
+                observations_open=(obs_floor.get(sub_cluster_id, 0) if sub_cluster_id
+                                   else obs_section.get(section_id, 0)),
+            )
+
+        # towers → floors
+        towers = db.execute(
+            select(Cluster).where(Cluster.kind == "high_rise").order_by(Cluster.display_order)
+        ).scalars().all()
+        floors_by_c: dict[UUID, list[SubCluster]] = {}
+        if towers:
+            for sc in db.execute(
+                select(SubCluster).where(SubCluster.cluster_id.in_([t.id for t in towers]))
+                .order_by(SubCluster.level_index)
+            ).scalars():
+                floors_by_c.setdefault(sc.cluster_id, []).append(sc)
+        tower_out: list[CoverageTower] = []
+        for t in towers:
+            cells = [_cell(sc.name, sc.level_index, sub_cluster_id=sc.id) for sc in floors_by_c.get(t.id, [])]
+            tower_out.append(CoverageTower(
+                cluster_id=t.id, code=t.code, name=t.name, floors_total=len(cells),
+                floors_touched=sum(1 for c in cells if c.status != "none"),
+                floors_done=sum(1 for c in cells if c.status in ("live", "verified")),
+                floors=cells,
+            ))
+        # common spots = active common-area template sections
+        common_cells: list[CoverageCell] = []
+        ctpl = db.execute(
+            select(ChecklistTemplate).where(ChecklistTemplate.area == "common_area",
+                                            ChecklistTemplate.active.is_(True))
+            .order_by(ChecklistTemplate.display_order).limit(1)
+        ).scalar_one_or_none()
+        if ctpl is not None:
+            for sec in db.execute(
+                select(ChecklistSection).where(ChecklistSection.template_id == ctpl.id)
+                .order_by(ChecklistSection.display_order, ChecklistSection.created_at)
+            ).scalars():
+                common_cells.append(_cell(sec.name, sec.display_order, section_id=sec.id))
+        return CoverageOut(day=d, towers=tower_out, common=common_cells, observations_open=total_obs_open)

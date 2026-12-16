@@ -946,6 +946,7 @@ export interface ChecklistSubmissionCreate {
   performer?: string | null;
   cluster_id?: string | null;
   sub_cluster_id?: string | null;
+  section_id?: string | null;
   location_label?: string | null;
   workers_attended?: number | null;
   time_in?: string | null;
@@ -953,6 +954,24 @@ export interface ChecklistSubmissionCreate {
   notes?: string | null;
   photos?: string[];        // round-level upload keys
   entries: ChecklistEntryIn[];
+}
+export interface ChecklistRoundOpenIn {
+  template_id: string;
+  cluster_id?: string | null;
+  sub_cluster_id?: string | null;
+  section_id?: string | null;
+  location_label?: string | null;
+  performer?: string | null;
+  round_day?: string | null;   // YYYY-MM-DD; defaults to today (IST)
+}
+export interface ChecklistSubmissionUpdate {
+  performer?: string | null;
+  workers_attended?: number | null;
+  time_in?: string | null;
+  time_out?: string | null;
+  notes?: string | null;
+  photos?: string[] | null;
+  entries?: ChecklistEntryIn[];
 }
 export interface ChecklistEntryOut {
   id: string;
@@ -971,13 +990,16 @@ export interface ChecklistSubmissionOut {
   template_name: string | null;
   cluster_id: string | null;
   sub_cluster_id: string | null;
+  section_id: string | null;
   location_label: string | null;
+  round_day: string | null;
   performed_at: string;
   performer: string | null;
   workers_attended: number | null;
   time_in: string | null;
   time_out: string | null;
-  status: string;           // live|verified
+  status: string;           // open|live|verified
+  auto_finalized: boolean;
   verified_by: string | null;
   verified_at: string | null;
   notes: string | null;
@@ -1001,6 +1023,82 @@ export interface ChecklistTowerOption {
   code: string;
   name: string;
   floors: ChecklistFloorOption[];
+}
+export interface ChecklistCommonSpotOption {
+  section_id: string;
+  name: string;
+  display_order: number;
+}
+// FM/AFM observations → HK micro-fixes (separate from the Action Tracker)
+export interface ChecklistObservationCreate {
+  text: string;
+  severity?: string;          // low|normal|high
+  cluster_id?: string | null;
+  sub_cluster_id?: string | null;
+  section_id?: string | null;
+  submission_id?: string | null;
+  location_label?: string | null;
+  assigned_to?: string | null;
+  raised_by?: string | null;
+  photos?: string[];
+}
+export interface ChecklistObservationFixIn {
+  fix_note?: string | null;
+  fix_photos?: string[];
+  fixed_by?: string | null;
+}
+export interface ChecklistObservationVerifyIn {
+  verified_by?: string | null;
+}
+export interface ChecklistObservationOut {
+  id: string;
+  cluster_id: string | null;
+  sub_cluster_id: string | null;
+  section_id: string | null;
+  submission_id: string | null;
+  location_label: string | null;
+  text: string;
+  severity: string;
+  photos: string[];
+  raised_by: string | null;
+  assigned_to: string | null;
+  status: string;             // open|fixed|verified|cancelled
+  fixed_by: string | null;
+  fixed_at: string | null;
+  fix_note: string | null;
+  fix_photos: string[];
+  verified_by: string | null;
+  verified_at: string | null;
+  created_at: string | null;
+}
+// AFM/FM live coverage board
+export interface ChecklistCoverageCell {
+  sub_cluster_id: string | null;
+  section_id: string | null;
+  name: string;
+  level_index: number;
+  status: string;             // none|open|live|verified
+  submission_id: string | null;
+  completed: number;
+  total: number;
+  performer: string | null;
+  updated_at: string | null;
+  observations_open: number;
+}
+export interface ChecklistCoverageTower {
+  cluster_id: string;
+  code: string;
+  name: string;
+  floors_total: number;
+  floors_touched: number;
+  floors_done: number;
+  floors: ChecklistCoverageCell[];
+}
+export interface ChecklistCoverageOut {
+  day: string;
+  towers: ChecklistCoverageTower[];
+  common: ChecklistCoverageCell[];
+  observations_open: number;
 }
 
 // ── Action Tracker (Action Board) ──────────────────────────────────────────────

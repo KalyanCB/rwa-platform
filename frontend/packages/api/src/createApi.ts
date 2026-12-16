@@ -92,8 +92,15 @@ import type {
   ChecklistSubmissionOut,
   ChecklistSubmissionDetail,
   ChecklistSubmissionCreate,
+  ChecklistSubmissionUpdate,
+  ChecklistRoundOpenIn,
   ChecklistVerifyIn,
   ChecklistTowerOption,
+  ChecklistObservationOut,
+  ChecklistObservationCreate,
+  ChecklistObservationFixIn,
+  ChecklistObservationVerifyIn,
+  ChecklistCoverageOut,
   ActionItemOut,
   ActionItemDetail,
   ActionItemCreate,
@@ -232,6 +239,14 @@ export interface RwaApi {
     submitChecklist: (societyId: string, templateId: string, body: ChecklistSubmissionCreate) => Promise<ChecklistSubmissionDetail>;
     verifyChecklistSubmission: (societyId: string, submissionId: string, body: ChecklistVerifyIn) => Promise<ChecklistSubmissionDetail>;
     getChecklistLocations: (societyId: string) => Promise<ChecklistTowerOption[]>;
+    openChecklistRound: (societyId: string, body: ChecklistRoundOpenIn) => Promise<ChecklistSubmissionDetail>;
+    updateChecklistRound: (societyId: string, submissionId: string, body: ChecklistSubmissionUpdate) => Promise<ChecklistSubmissionDetail>;
+    finalizeChecklistRound: (societyId: string, submissionId: string) => Promise<ChecklistSubmissionDetail>;
+    getChecklistCoverage: (societyId: string, day?: string) => Promise<ChecklistCoverageOut>;
+    listChecklistObservations: (societyId: string, params?: { status?: string; clusterId?: string; subClusterId?: string; sectionId?: string; assignedTo?: string }) => Promise<ChecklistObservationOut[]>;
+    createChecklistObservation: (societyId: string, body: ChecklistObservationCreate) => Promise<ChecklistObservationOut>;
+    fixChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationFixIn) => Promise<ChecklistObservationOut>;
+    verifyChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationVerifyIn) => Promise<ChecklistObservationOut>;
     // Action Tracker (Action Board)
     listActionAssignees: (societyId: string) => Promise<MemberOut[]>;
     listActionItems: (societyId: string, params?: { status?: string; ownerRole?: string; mine?: boolean; inbox?: boolean }) => Promise<ActionItemOut[]>;
@@ -462,6 +477,30 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-submissions/${submissionId}/verify`, body),
       getChecklistLocations: (societyId) =>
         client.get<ChecklistTowerOption[]>(`${s(societyId)}/checklist-locations`),
+      openChecklistRound: (societyId, body) =>
+        client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-rounds/open`, body),
+      updateChecklistRound: (societyId, submissionId, body) =>
+        client.patch<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-submissions/${submissionId}`, body),
+      finalizeChecklistRound: (societyId, submissionId) =>
+        client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-submissions/${submissionId}/finalize`, {}),
+      getChecklistCoverage: (societyId, day) =>
+        client.get<ChecklistCoverageOut>(`${s(societyId)}/checklist-coverage${day ? `?day=${day}` : ''}`),
+      listChecklistObservations: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.status) q.set('status', params.status);
+        if (params?.clusterId) q.set('cluster_id', params.clusterId);
+        if (params?.subClusterId) q.set('sub_cluster_id', params.subClusterId);
+        if (params?.sectionId) q.set('section_id', params.sectionId);
+        if (params?.assignedTo) q.set('assigned_to', params.assignedTo);
+        const qs = q.toString();
+        return client.get<ChecklistObservationOut[]>(`${s(societyId)}/checklist-observations${qs ? `?${qs}` : ''}`);
+      },
+      createChecklistObservation: (societyId, body) =>
+        client.post<ChecklistObservationOut>(`${s(societyId)}/checklist-observations`, body),
+      fixChecklistObservation: (societyId, obsId, body) =>
+        client.post<ChecklistObservationOut>(`${s(societyId)}/checklist-observations/${obsId}/fix`, body),
+      verifyChecklistObservation: (societyId, obsId, body) =>
+        client.post<ChecklistObservationOut>(`${s(societyId)}/checklist-observations/${obsId}/verify`, body),
       // Action Tracker (Action Board)
       listActionAssignees: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/action-assignees`),
       listActionItems: (societyId, params) => {
