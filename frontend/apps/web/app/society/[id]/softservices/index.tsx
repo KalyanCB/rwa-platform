@@ -31,7 +31,7 @@ export default function SoftServicesHome() {
     setLoading(true);
     Promise.all([
       api.admin.getSociety(id),
-      api.admin.listChecklistTemplates(id, 'common_area'),
+      api.admin.listChecklistTemplates(id),
       api.admin.listChecklistSubmissions(id),
     ])
       .then(([soc, ts, ss]) => { setSociety(soc); setTemplates(ts); setSubs(ss); })
@@ -61,9 +61,9 @@ export default function SoftServicesHome() {
       <View style={styles.titleRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Soft Services · Housekeeping</Text>
-          <Text style={styles.subtitle}>Common-area checklists — fill a round, then FM/AFM verify.</Text>
+          <Text style={styles.subtitle}>Pick a location, run the round, then FM/AFM verify.</Text>
         </View>
-        {canVerify && <Button title={creating ? '…' : '+ New checklist'} onPress={newChecklist} disabled={creating} />}
+        {canFill && <Button title="+ Log a round" onPress={() => router.push(`/society/${id}/softservices/start`)} />}
       </View>
       <ErrorText>{error}</ErrorText>
 
@@ -71,21 +71,30 @@ export default function SoftServicesHome() {
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : (
         <>
-          <Text style={styles.section}>Checklists</Text>
-          {templates.length === 0 && <Card><Text style={styles.muted}>No checklists yet.{canVerify ? ' Tap “+ New checklist” to build one.' : ''}</Text></Card>}
-          {templates.map((t) => (
-            <Card key={t.id} style={styles.tplCard}>
-              <View style={styles.tplHead}>
-                <Text style={styles.tplName}>{t.name}</Text>
-                {!t.active && <View style={styles.badgeOff}><Text style={styles.badgeOffTx}>inactive</Text></View>}
+          {canVerify && (
+            <>
+              <View style={styles.tplHeadRow}>
+                <Text style={styles.section}>Checklist forms</Text>
+                <Button title={creating ? '…' : '+ New form'} variant="ghost" onPress={newChecklist} disabled={creating} />
               </View>
-              <Text style={styles.muted}>{t.section_count} sections · {t.task_count} tasks</Text>
-              <View style={styles.tplActions}>
-                {canFill && <Button title="Start checklist" onPress={() => router.push(`/society/${id}/softservices/fill/${t.id}`)} />}
-                {canVerify && <Button title="Edit" variant="ghost" onPress={() => router.push(`/society/${id}/softservices/edit/${t.id}`)} />}
-              </View>
-            </Card>
-          ))}
+              {templates.length === 0 && <Card><Text style={styles.muted}>No checklists yet. Tap “+ New form” to build one.</Text></Card>}
+              {templates.map((t) => (
+                <Card key={t.id} style={styles.tplCard}>
+                  <View style={styles.tplHead}>
+                    <Text style={styles.tplName}>{t.name}</Text>
+                    <View style={[styles.areaBadge, t.area === 'tower' ? styles.areaTower : styles.areaCommon]}>
+                      <Text style={styles.areaTx}>{t.area === 'tower' ? 'TOWER' : 'COMMON AREA'}</Text>
+                    </View>
+                    {!t.active && <View style={styles.badgeOff}><Text style={styles.badgeOffTx}>inactive</Text></View>}
+                  </View>
+                  <Text style={styles.muted}>{t.section_count} sections · {t.task_count} tasks</Text>
+                  <View style={styles.tplActions}>
+                    <Button title="Edit" variant="ghost" onPress={() => router.push(`/society/${id}/softservices/edit/${t.id}`)} />
+                  </View>
+                </Card>
+              ))}
+            </>
+          )}
 
           <Text style={styles.section}>Recent submissions</Text>
           {subs.length === 0 && <Card><Text style={styles.muted}>No submissions yet.</Text></Card>}
@@ -94,7 +103,7 @@ export default function SoftServicesHome() {
               style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
               <Card style={styles.subCard}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.subName}>{sub.template_name ?? 'Checklist'}</Text>
+                  <Text style={styles.subName}>{sub.location_label ?? sub.template_name ?? 'Checklist'}</Text>
                   <Text style={styles.muted}>
                     {fmtIST(sub.performed_at)} · {sub.performer ?? '—'} · {sub.completed_count}/{sub.entry_count} done
                   </Text>
@@ -118,8 +127,13 @@ const styles = StyleSheet.create({
   subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
   section: { color: colors.textPrimary, fontSize: 15, fontWeight: '700', marginTop: spacing(3), marginBottom: spacing(1) },
   muted: { color: colors.textMuted, fontSize: 13 },
+  tplHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tplCard: { marginBottom: spacing(1.5) },
   tplHead: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  areaBadge: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 2 },
+  areaCommon: { backgroundColor: '#1d3a2e' },
+  areaTower: { backgroundColor: '#1d2e3a' },
+  areaTx: { color: colors.textSecondary, fontSize: 10, fontWeight: '800' },
   tplName: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
   tplActions: { flexDirection: 'row', gap: spacing(1), marginTop: spacing(1.5) },
   badgeOff: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1) },

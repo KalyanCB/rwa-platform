@@ -944,7 +944,14 @@ export interface ChecklistEntryIn {
 export interface ChecklistSubmissionCreate {
   performed_at: string;     // ISO
   performer?: string | null;
+  cluster_id?: string | null;
+  sub_cluster_id?: string | null;
+  location_label?: string | null;
+  workers_attended?: number | null;
+  time_in?: string | null;
+  time_out?: string | null;
   notes?: string | null;
+  photos?: string[];        // round-level upload keys
   entries: ChecklistEntryIn[];
 }
 export interface ChecklistEntryOut {
@@ -962,12 +969,19 @@ export interface ChecklistSubmissionOut {
   id: string;
   template_id: string | null;
   template_name: string | null;
+  cluster_id: string | null;
+  sub_cluster_id: string | null;
+  location_label: string | null;
   performed_at: string;
   performer: string | null;
+  workers_attended: number | null;
+  time_in: string | null;
+  time_out: string | null;
   status: string;           // live|verified
   verified_by: string | null;
   verified_at: string | null;
   notes: string | null;
+  photos: string[];
   entry_count: number;
   completed_count: number;
 }
@@ -976,6 +990,17 @@ export interface ChecklistSubmissionDetail extends ChecklistSubmissionOut {
 }
 export interface ChecklistVerifyIn {
   verified_by?: string | null;
+}
+export interface ChecklistFloorOption {
+  sub_cluster_id: string;
+  name: string;
+  level_index: number;
+}
+export interface ChecklistTowerOption {
+  cluster_id: string;
+  code: string;
+  name: string;
+  floors: ChecklistFloorOption[];
 }
 
 // ── Action Tracker (Action Board) ──────────────────────────────────────────────

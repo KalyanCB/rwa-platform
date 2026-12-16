@@ -62,12 +62,25 @@ class ChecklistSubmission(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScop
     template_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="SET NULL"), nullable=True
     )
+    # Where the round was run. Tower round → cluster + sub_cluster (one floor per round);
+    # common-area round → cluster/sub_cluster null. location_label is denormalized for reports.
+    cluster_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("clusters.id", ondelete="SET NULL"), nullable=True
+    )
+    sub_cluster_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sub_clusters.id", ondelete="SET NULL"), nullable=True
+    )
+    location_label: Mapped[str | None] = mapped_column(String(160), nullable=True)
     performed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     performer: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    workers_attended: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    time_in: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    time_out: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="live")  # live|verified
     verified_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photos: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # round-level upload keys
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
 

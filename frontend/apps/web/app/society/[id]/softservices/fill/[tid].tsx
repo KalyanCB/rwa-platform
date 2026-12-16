@@ -36,7 +36,9 @@ function pickFiles(): Promise<File[]> {
 
 export default function FillChecklist() {
   const router = useRouter();
-  const { id, tid } = useLocalSearchParams<{ id: string; tid: string }>();
+  const { id, tid, cluster_id, sub_cluster_id, loc } = useLocalSearchParams<{
+    id: string; tid: string; cluster_id?: string; sub_cluster_id?: string; loc?: string;
+  }>();
   const me = useAuthStore((s) => s.me);
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
@@ -44,7 +46,11 @@ export default function FillChecklist() {
   const [st, setSt] = useState<Record<string, TaskState>>({});
   const [takenAt, setTakenAt] = useState(nowIST());
   const [performer, setPerformer] = useState('');
+  const [workers, setWorkers] = useState('');
+  const [timeIn, setTimeIn] = useState('');
+  const [timeOut, setTimeOut] = useState('');
   const [notes, setNotes] = useState('');
+  const [roundPhotos, setRoundPhotos] = useState<Photo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -65,21 +71,30 @@ export default function FillChecklist() {
   const upd = (taskId: string, patch: Partial<TaskState>) =>
     setSt((s) => ({ ...s, [taskId]: { ...(s[taskId] ?? EMPTY), ...patch } }));
 
+  const uploadMany = async (existing: Photo[]): Promise<Photo[]> => {
+    const files = await pickFiles();
+    if (!files.length) return existing;
+    const room = Math.max(0, 4 - existing.length);
+    const added: Photo[] = [];
+    for (const f of files.slice(0, room)) {
+      const { key } = await api.admin.uploadReadingPhoto(id!, f);
+      added.push({ key, preview: URL.createObjectURL(f) });
+    }
+    return [...existing, ...added];
+  };
+
   const addPhotos = async (taskId: string) => {
     if (!id) return;
-    const files = await pickFiles();
-    if (!files.length) return;
     setError(null);
-    try {
-      const cur = st[taskId]?.photos ?? [];
-      const room = Math.max(0, 4 - cur.length);
-      const added: Photo[] = [];
-      for (const f of files.slice(0, room)) {
-        const { key } = await api.admin.uploadReadingPhoto(id, f);
-        added.push({ key, preview: URL.createObjectURL(f) });
-      }
-      upd(taskId, { photos: [...cur, ...added] });
-    } catch (e) { setError(e instanceof Error ? e.message : 'Upload failed'); }
+    try { upd(taskId, { photos: await uploadMany(st[taskId]?.photos ?? []) }); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Upload failed'); }
+  };
+
+  const addRoundPhotos = async () => {
+    if (!id) return;
+    setError(null);
+    try { setRoundPhotos(await uploadMany(roundPhotos)); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Upload failed'); }
   };
 
   const submit = async () => {
@@ -93,10 +108,18 @@ export default function FillChecklist() {
         remarks: s.remarks.trim() || null,
         photos: s.photos.map((p) => p.key),
       }));
+      const w = parseInt(workers, 10);
       const sub = await api.admin.submitChecklist(id, tid, {
         performed_at: istLocalToIso(takenAt),
         performer: performer.trim() || null,
+        cluster_id: (cluster_id as string) || null,
+        sub_cluster_id: (sub_cluster_id as string) || null,
+        location_label: (loc as string) || null,
+        workers_attended: Number.isFinite(w) ? w : null,
+        time_in: timeIn.trim() ? istLocalToIso(timeIn) : null,
+        time_out: timeOut.trim() ? istLocalToIso(timeOut) : null,
         notes: notes.trim() || null,
+        photos: roundPhotos.map((p) => p.key),
         entries,
       });
       router.replace(`/society/${id}/softservices/submission/${sub.id}`);
@@ -121,6 +144,7 @@ export default function FillChecklist() {
         { label: 'Soft Services', href: `/society/${id}/softservices` }, { label: tpl.name },
       ]} />
       <Text style={styles.title}>{tpl.name}</Text>
+      {loc ? <View style={styles.locBanner}><Text style={styles.locTx}>📍 {loc}</Text></View> : null}
       <Text style={styles.subtitle}>Run the round, then FM/AFM verifies it.</Text>
       <ErrorText>{error}</ErrorText>
 
@@ -128,6 +152,11 @@ export default function FillChecklist() {
         <View style={styles.metaRow}>
           <View style={{ flex: 1.4 }}><Field label="Performed at" value={takenAt} onChangeText={setTakenAt} placeholder="YYYY-MM-DD HH:MM" /></View>
           <View style={{ flex: 1 }}><Field label="Performer" value={performer} onChangeText={setPerformer} placeholder="e.g. HK Supervisor" /></View>
+        </View>
+        <View style={styles.metaRow}>
+          <View style={{ flex: 1 }}><Field label="Workers attended" value={workers} onChangeText={setWorkers} placeholder="e.g. 3" keyboardType="number-pad" /></View>
+          <View style={{ flex: 1 }}><Field label="Time in" value={timeIn} onChangeText={setTimeIn} placeholder="YYYY-MM-DD HH:MM" /></View>
+          <View style={{ flex: 1 }}><Field label="Time out" value={timeOut} onChangeText={setTimeOut} placeholder="YYYY-MM-DD HH:MM" /></View>
         </View>
       </Card>
 
@@ -175,7 +204,19 @@ export default function FillChecklist() {
       ))}
 
       <Card style={{ marginBottom: spacing(2) }}>
-        <Field label="Round notes (optional)" value={notes} onChangeText={setNotes} placeholder="Anything to flag for FM/AFM" multiline />
+        <Text style={styles.roundHead}>Round remarks & attachments</Text>
+        <Field label="Remarks (optional)" value={notes} onChangeText={setNotes} placeholder="Observations for the whole round — anything to flag for FM/AFM" multiline />
+        <Text style={styles.photoLabel}>Attachments</Text>
+        <View style={styles.photoRow}>
+          {roundPhotos.map((p) => (
+            <View key={p.key} style={styles.thumb}><Text style={styles.thumbTx}>📷</Text></View>
+          ))}
+          {roundPhotos.length < 4 && (
+            <Pressable onPress={addRoundPhotos} style={styles.addPhoto}>
+              <Text style={styles.addPhotoTx}>{roundPhotos.length ? '+ Photo' : '📷 Camera / gallery'}</Text>
+            </Pressable>
+          )}
+        </View>
       </Card>
 
       <Button title={busy ? 'Submitting…' : 'Submit checklist'} onPress={submit} loading={busy} disabled={busy} />
@@ -188,6 +229,10 @@ const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 820, width: '100%', alignSelf: 'center' },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
   subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5), marginBottom: spacing(1) },
+  locBanner: { backgroundColor: colors.panelElevated, borderRadius: radius.sm, paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), marginTop: spacing(1), alignSelf: 'flex-start' },
+  locTx: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  roundHead: { color: colors.textPrimary, fontSize: 14, fontWeight: '700', marginBottom: spacing(1) },
+  photoLabel: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(1), marginBottom: spacing(0.5) },
   metaRow: { flexDirection: 'row', gap: spacing(1.5) },
   secName: { color: colors.accent, fontSize: 15, fontWeight: '800', marginBottom: spacing(1), textTransform: 'uppercase', letterSpacing: 0.5 },
   muted: { color: colors.textMuted, fontSize: 13 },

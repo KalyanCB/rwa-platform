@@ -86,8 +86,17 @@ export default function SubmissionDetailScreen() {
       ]} />
       <View style={styles.titleRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>{sub.template_name ?? 'Checklist'}</Text>
-          <Text style={styles.subtitle}>{fmtIST(sub.performed_at)} · {sub.performer ?? '—'} · {sub.completed_count}/{sub.entry_count} done</Text>
+          <Text style={styles.title}>{sub.location_label ?? sub.template_name ?? 'Checklist'}</Text>
+          <Text style={styles.subtitle}>
+            {sub.location_label ? `${sub.template_name ?? ''} · ` : ''}{fmtIST(sub.performed_at)} · {sub.performer ?? '—'} · {sub.completed_count}/{sub.entry_count} done
+          </Text>
+          {(sub.workers_attended != null || sub.time_in || sub.time_out) && (
+            <Text style={styles.subtitle}>
+              {sub.workers_attended != null ? `${sub.workers_attended} workers` : ''}
+              {sub.time_in ? ` · in ${fmtIST(sub.time_in)}` : ''}
+              {sub.time_out ? ` · out ${fmtIST(sub.time_out)}` : ''}
+            </Text>
+          )}
         </View>
         <View style={[styles.statusBadge, verified ? styles.stVerified : styles.stLive]}>
           <Text style={styles.statusTx}>{verified ? 'VERIFIED' : 'LIVE'}</Text>
@@ -96,7 +105,17 @@ export default function SubmissionDetailScreen() {
       {verified && <Text style={styles.verifiedBy}>Verified by {sub.verified_by ?? '—'} · {sub.verified_at ? fmtIST(sub.verified_at) : ''}</Text>}
       <ErrorText>{error}</ErrorText>
 
-      {sub.notes ? <Card style={{ marginBottom: spacing(2) }}><Text style={styles.notesLabel}>Round notes</Text><Text style={styles.notes}>{sub.notes}</Text></Card> : null}
+      {(sub.notes || sub.photos.length > 0) ? (
+        <Card style={{ marginBottom: spacing(2) }}>
+          <Text style={styles.notesLabel}>Round remarks & attachments</Text>
+          {sub.notes ? <Text style={styles.notes}>{sub.notes}</Text> : null}
+          {sub.photos.length > 0 && id && (
+            <View style={styles.photoRow}>
+              {sub.photos.map((k) => <PhotoThumb key={k} societyId={id} photoKey={k} />)}
+            </View>
+          )}
+        </Card>
+      ) : null}
 
       {groups.map((g) => (
         <View key={g.name} style={{ marginBottom: spacing(2) }}>

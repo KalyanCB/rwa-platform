@@ -114,6 +114,8 @@ export type {
   ChecklistSubmissionDetail,
   ChecklistSubmissionCreate,
   ChecklistVerifyIn,
+  ChecklistTowerOption,
+  ChecklistFloorOption,
   ActionItemOut,
   ActionItemDetail,
   ActionItemEventOut,

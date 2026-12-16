@@ -23,8 +23,10 @@ from app.models import (
     ChecklistTask,
     ChecklistTemplate,
 )
+from app.models.spatial import Cluster, SubCluster
 from app.schemas.softservices import (
     EntryOut,
+    FloorOption,
     SectionCreate,
     SectionOut,
     SectionUpdate,
@@ -38,6 +40,7 @@ from app.schemas.softservices import (
     TemplateDetail,
     TemplateOut,
     TemplateUpdate,
+    TowerOption,
     VerifyIn,
 )
 
@@ -102,9 +105,11 @@ def _submission_out(db, sub: ChecklistSubmission) -> SubmissionOut:
     ) or 0
     return SubmissionOut(
         id=sub.id, template_id=sub.template_id, template_name=tpl.name if tpl else None,
-        performed_at=sub.performed_at, performer=sub.performer, status=sub.status,
-        verified_by=sub.verified_by, verified_at=sub.verified_at, notes=sub.notes,
-        entry_count=total, completed_count=done,
+        cluster_id=sub.cluster_id, sub_cluster_id=sub.sub_cluster_id, location_label=sub.location_label,
+        performed_at=sub.performed_at, performer=sub.performer,
+        workers_attended=sub.workers_attended, time_in=sub.time_in, time_out=sub.time_out,
+        status=sub.status, verified_by=sub.verified_by, verified_at=sub.verified_at,
+        notes=sub.notes, photos=sub.photos or [], entry_count=total, completed_count=done,
     )
 
 
@@ -140,6 +145,32 @@ def _get(db, model, oid: UUID, what: str):
     if obj is None:
         raise HTTPException(status_code=404, detail=f"{what} not found")
     return obj
+
+
+# ── Location options (towers → floors) for the round picker ───────────────────────
+@router.get("/societies/{society_id}/checklist-locations", response_model=list[TowerOption],
+            dependencies=[Depends(require_softservice_view)])
+def checklist_locations(society_id: UUID) -> list[TowerOption]:
+    with tenant_session(society_id) as db:
+        towers = db.execute(
+            select(Cluster).where(Cluster.kind == "high_rise").order_by(Cluster.display_order)
+        ).scalars().all()
+        subs_by_cluster: dict[UUID, list[SubCluster]] = {}
+        if towers:
+            rows = db.execute(
+                select(SubCluster).where(SubCluster.cluster_id.in_([t.id for t in towers]))
+                .order_by(SubCluster.level_index)
+            ).scalars()
+            for s in rows:
+                subs_by_cluster.setdefault(s.cluster_id, []).append(s)
+        return [
+            TowerOption(
+                cluster_id=t.id, code=t.code, name=t.name,
+                floors=[FloorOption(sub_cluster_id=s.id, name=s.name, level_index=s.level_index)
+                        for s in subs_by_cluster.get(t.id, [])],
+            )
+            for t in towers
+        ]
 
 
 # ── Templates (view) ─────────────────────────────────────────────────────────────
@@ -264,13 +295,20 @@ def delete_task(society_id: UUID, task_id: UUID) -> None:
 @router.get("/societies/{society_id}/checklist-submissions", response_model=list[SubmissionOut],
             dependencies=[Depends(require_softservice_view)])
 def list_submissions(society_id: UUID, template_id: UUID | None = None, status: str | None = None,
-                     limit: int = 50) -> list[SubmissionOut]:
+                     cluster_id: UUID | None = None, sub_cluster_id: UUID | None = None,
+                     performer: str | None = None, limit: int = 50) -> list[SubmissionOut]:
     with tenant_session(society_id) as db:
         q = select(ChecklistSubmission)
         if template_id:
             q = q.where(ChecklistSubmission.template_id == template_id)
         if status:
             q = q.where(ChecklistSubmission.status == status)
+        if cluster_id:
+            q = q.where(ChecklistSubmission.cluster_id == cluster_id)
+        if sub_cluster_id:
+            q = q.where(ChecklistSubmission.sub_cluster_id == sub_cluster_id)
+        if performer:
+            q = q.where(ChecklistSubmission.performer == performer)
         rows = db.execute(
             q.order_by(ChecklistSubmission.performed_at.desc()).limit(min(limit, 200))
         ).scalars()
@@ -292,7 +330,10 @@ def submit_checklist(society_id: UUID, template_id: UUID, payload: SubmissionCre
         _get(db, ChecklistTemplate, template_id, "template")
         sub = ChecklistSubmission(
             society_id=society_id, template_id=template_id, performed_at=payload.performed_at,
-            performer=payload.performer, status="live", notes=payload.notes,
+            performer=payload.performer, cluster_id=payload.cluster_id, sub_cluster_id=payload.sub_cluster_id,
+            location_label=payload.location_label, workers_attended=payload.workers_attended,
+            time_in=payload.time_in, time_out=payload.time_out,
+            status="live", notes=payload.notes, photos=payload.photos,
         )
         db.add(sub)
         db.flush()

@@ -93,6 +93,7 @@ import type {
   ChecklistSubmissionDetail,
   ChecklistSubmissionCreate,
   ChecklistVerifyIn,
+  ChecklistTowerOption,
   ActionItemOut,
   ActionItemDetail,
   ActionItemCreate,
@@ -226,10 +227,11 @@ export interface RwaApi {
     addChecklistTask: (societyId: string, sectionId: string, body: ChecklistTaskCreate) => Promise<ChecklistTaskOut>;
     updateChecklistTask: (societyId: string, taskId: string, body: ChecklistTaskUpdate) => Promise<ChecklistTaskOut>;
     deleteChecklistTask: (societyId: string, taskId: string) => Promise<void>;
-    listChecklistSubmissions: (societyId: string, params?: { templateId?: string; status?: string }) => Promise<ChecklistSubmissionOut[]>;
+    listChecklistSubmissions: (societyId: string, params?: { templateId?: string; status?: string; clusterId?: string; subClusterId?: string; performer?: string }) => Promise<ChecklistSubmissionOut[]>;
     getChecklistSubmission: (societyId: string, submissionId: string) => Promise<ChecklistSubmissionDetail>;
     submitChecklist: (societyId: string, templateId: string, body: ChecklistSubmissionCreate) => Promise<ChecklistSubmissionDetail>;
     verifyChecklistSubmission: (societyId: string, submissionId: string, body: ChecklistVerifyIn) => Promise<ChecklistSubmissionDetail>;
+    getChecklistLocations: (societyId: string) => Promise<ChecklistTowerOption[]>;
     // Action Tracker (Action Board)
     listActionAssignees: (societyId: string) => Promise<MemberOut[]>;
     listActionItems: (societyId: string, params?: { status?: string; ownerRole?: string; mine?: boolean; inbox?: boolean }) => Promise<ActionItemOut[]>;
@@ -446,6 +448,9 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         const q = new URLSearchParams();
         if (params?.templateId) q.set('template_id', params.templateId);
         if (params?.status) q.set('status', params.status);
+        if (params?.clusterId) q.set('cluster_id', params.clusterId);
+        if (params?.subClusterId) q.set('sub_cluster_id', params.subClusterId);
+        if (params?.performer) q.set('performer', params.performer);
         const qs = q.toString();
         return client.get<ChecklistSubmissionOut[]>(`${s(societyId)}/checklist-submissions${qs ? `?${qs}` : ''}`);
       },
@@ -455,6 +460,8 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-templates/${templateId}/submissions`, body),
       verifyChecklistSubmission: (societyId, submissionId, body) =>
         client.post<ChecklistSubmissionDetail>(`${s(societyId)}/checklist-submissions/${submissionId}/verify`, body),
+      getChecklistLocations: (societyId) =>
+        client.get<ChecklistTowerOption[]>(`${s(societyId)}/checklist-locations`),
       // Action Tracker (Action Board)
       listActionAssignees: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/action-assignees`),
       listActionItems: (societyId, params) => {
