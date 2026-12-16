@@ -148,14 +148,9 @@ export default function SoftServicesHome() {
               <View style={styles.sectHeadRow}>
                 <Text style={styles.subtitle}>Pick a location, run the round, then FM/AFM verify.</Text>
                 <View style={styles.navRow}>
-                  <Pressable onPress={() => router.push(`/society/${id}/softservices/consolidated`)} style={styles.navChip}>
-                    <Text style={styles.navTx}>🗓 Consolidated</Text>
+                  <Pressable onPress={() => router.push(`/society/${id}/softservices/board`)} style={styles.navChip}>
+                    <Text style={styles.navTx}>📋 Checklist</Text>
                   </Pressable>
-                  {canFill && (
-                    <Pressable onPress={() => router.push(`/society/${id}/softservices/board`)} style={styles.navChip}>
-                      <Text style={styles.navTx}>📊 Live coverage</Text>
-                    </Pressable>
-                  )}
                   {canFill && <Button title="+ Log a round" onPress={() => router.push(`/society/${id}/softservices/start`)} />}
                 </View>
               </View>

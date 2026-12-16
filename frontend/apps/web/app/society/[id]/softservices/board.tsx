@@ -1,57 +1,162 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { ChecklistCoverageOut, SocietyResponse } from '@rwa/api';
+import type { ChecklistTemplateOut, ConsolidatedFloor, ConsolidatedGroup, ConsolidatedOut, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
-import { Card, ErrorText } from '../../../../src/components';
+import { Button, Card, ErrorText } from '../../../../src/components';
+import { dtIST } from '../../../../src/datetime';
+import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 
 const STATUS_COLOR: Record<string, string> = {
-  none: colors.border,
-  open: colors.warning,
-  live: colors.accent,
-  verified: colors.positive,
+  none: colors.border, open: colors.warning, live: colors.accent, verified: colors.positive,
 };
 const STATUS_LABEL: Record<string, string> = {
   none: 'Not started', open: 'In progress', live: 'Submitted', verified: 'Verified',
 };
+const roleTag = (r: string | null): string => (r ? (/superv/i.test(r) ? 'Supervisor' : r) : '');
+const floorShort = (name: string): string => name.replace(/^Floor\s*/i, '');
 
-export default function CoverageBoard() {
+export default function LiveBoard() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useAuthStore((s) => s.me);
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const role = me?.role ?? '';
+  const canConfirm = privileged || ['HK Supervisor', 'AFM', 'ASO', 'Security Officer', 'FM', 'CRM', 'MC'].includes(role);
+  const canVerify = privileged || ['AFM', 'FM', 'CRM'].includes(role);
+
   const [society, setSociety] = useState<SocietyResponse | null>(null);
-  const [cov, setCov] = useState<ChecklistCoverageOut | null>(null);
+  const [data, setData] = useState<ConsolidatedOut | null>(null);
+  const [templates, setTemplates] = useState<ChecklistTemplateOut[]>([]);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!id) return;
     setLoading(true);
-    Promise.all([api.admin.getSociety(id), api.admin.getChecklistCoverage(id)])
-      .then(([soc, c]) => { setSociety(soc); setCov(c); })
+    Promise.all([api.admin.getSociety(id), api.admin.getConsolidated(id), api.admin.listChecklistTemplates(id)])
+      .then(([soc, d, ts]) => { setSociety(soc); setData(d); setTemplates(ts); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
   }, [id]);
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const openCell = (submissionId: string | null) => {
-    if (submissionId) router.push(`/society/${id}/softservices/submission/${submissionId}`);
+  const towerTpls = templates.filter((t) => t.area === 'tower' && t.active);
+  const towerTpl = towerTpls.length === 1 ? towerTpls[0] : null;
+  const commonTpl = templates.filter((t) => t.area === 'common_area' && t.active)
+    .sort((a, b) => a.display_order - b.display_order)[0] ?? null;
+
+  const goFill = (tplId: string, q: Record<string, string>) => {
+    const qs = new URLSearchParams(q).toString();
+    router.push(`/society/${id}/softservices/fill/${tplId}${qs ? `?${qs}` : ''}`);
+  };
+  // Tap a floor → its round: open the existing one (in-progress / submitted), else start a
+  // fresh round there (not-visited).
+  const goRound = (g: ConsolidatedGroup, f: ConsolidatedFloor) => {
+    if (f.has_round && f.submission_id) { router.push(`/society/${id}/softservices/submission/${f.submission_id}`); return; }
+    const loc = `${g.name} · ${f.name}`;
+    if (g.cluster_id && f.sub_cluster_id) {
+      if (towerTpl) { goFill(towerTpl.id, { cluster_id: g.cluster_id, sub_cluster_id: f.sub_cluster_id, loc }); return; }
+    } else if (!g.cluster_id && f.section_id && commonTpl) {
+      goFill(commonTpl.id, { section_id: f.section_id, loc }); return;
+    }
+    router.push(`/society/${id}/softservices/start`);
+  };
+
+  const toggleFloor = async (g: ConsolidatedGroup, key: string, confirmed: boolean) => {
+    if (!id || !canConfirm) return;
+    setBusyKey(key); setError(null);
+    try {
+      const next = await api.admin.confirmConsolidatedFloor(id, { key, confirmed, actor: me?.name ?? null },
+        { clusterId: g.cluster_id ?? undefined });
+      setData(next);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    finally { setBusyKey(null); }
+  };
+  const verifyGroup = async (g: ConsolidatedGroup) => {
+    if (!id || !canVerify) return;
+    setBusyKey(`v:${g.cluster_id ?? 'common'}`); setError(null);
+    try {
+      const next = await api.admin.verifyConsolidated(id, { clusterId: g.cluster_id ?? undefined, actor: me?.name ?? undefined });
+      setData(next);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    finally { setBusyKey(null); }
+  };
+
+  const obsOpen = (data?.groups ?? []).reduce((n, g) => n + g.floors.reduce((m, f) => m + f.observations_open, 0), 0);
+
+  const floorRow = (g: ConsolidatedGroup, f: ConsolidatedFloor) => {
+    const key = (f.sub_cluster_id ?? f.section_id) as string;
+    const busy = busyKey === key;
+    return (
+      <View key={key} style={styles.floorRow}>
+        <Pressable style={styles.floorMain} onPress={() => goRound(g, f)}>
+          {f.has_round && <View style={[styles.statusDot, { backgroundColor: STATUS_COLOR[f.status] }]} />}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.floorName}>{f.name}</Text>
+            {f.has_round ? (
+              <Text style={styles.floorSub}>
+                {STATUS_LABEL[f.status]} · {f.completed}/{f.total}
+                {f.performer_role ? ` · ${roleTag(f.performer_role)} visited` : f.performer ? ` · ${f.performer}` : ''}
+                {f.observations_open > 0 ? ` · 🛠 ${f.observations_open}` : ''}
+              </Text>
+            ) : (
+              <Text style={styles.floorSub}>
+                {f.confirmed
+                  ? `Confirmed with staff${f.confirmed_by ? ` · ${f.confirmed_by}` : ''}`
+                  : 'Not visited — tap to take a round, or confirm with staff'}
+              </Text>
+            )}
+          </View>
+          <Text style={styles.chevRow}>›</Text>
+        </Pressable>
+        {!f.has_round && (
+          <Pressable disabled={!canConfirm || busy} onPress={() => toggleFloor(g, key, !f.confirmed)}
+            style={[styles.confirmToggle, f.confirmed && styles.confirmOn, !canConfirm && { opacity: 0.5 }]}>
+            <Text style={[styles.confirmTx, f.confirmed && styles.confirmTxOn]}>
+              {busy ? '…' : f.confirmed ? '✓ Confirmed' : 'Confirm'}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    );
+  };
+
+  const signoff = (g: ConsolidatedGroup) => {
+    const gkey = g.cluster_id ?? 'common';
+    if (g.verify_status === 'verified') {
+      return <View style={styles.verifiedPill}><Text style={styles.verifiedTx}>✓ {g.verified_role ?? 'Verified'}</Text></View>;
+    }
+    if (canVerify) {
+      return <Button title={busyKey === `v:${gkey}` ? '…' : 'Verify'} onPress={() => verifyGroup(g)} disabled={busyKey === `v:${gkey}`} />;
+    }
+    return <View style={styles.pendPill}><Text style={styles.pendTx}>Awaiting sign-off</Text></View>;
   };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
-        { label: 'Soft Services', href: `/society/${id}/softservices` }, { label: 'Coverage' },
+        { label: 'Soft Services', href: `/society/${id}/softservices` }, { label: 'Checklist' },
       ]} />
       <View style={styles.headRow}>
-        <Text style={styles.title}>Live coverage</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Daily checklist</Text>
+          {data ? (
+            <Text style={styles.subtitle}>
+              {data.day} · live coverage & sign-off
+              {data.pending_signoff > 0 ? ` · ${data.pending_signoff} awaiting sign-off` : ' · all signed off ✓'}
+            </Text>
+          ) : null}
+        </View>
         <Pressable onPress={load}><Text style={styles.refresh}>↻ Refresh</Text></Pressable>
       </View>
-      {cov ? <Text style={styles.subtitle}>{cov.day} · what's happening right now</Text> : null}
       <ErrorText>{error}</ErrorText>
 
       {/* legend */}
@@ -64,83 +169,110 @@ export default function CoverageBoard() {
         ))}
       </View>
 
-      {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} /> : cov ? (
+      {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} /> : data ? (
         <>
-          {cov.observations_open > 0 && (
+          {obsOpen > 0 && (
             <Pressable onPress={() => router.push(`/society/${id}/softservices/fixes`)}>
               <Card style={styles.obsBanner}>
-                <Text style={styles.obsTx}>🛠  {cov.observations_open} open fix{cov.observations_open > 1 ? 'es' : ''} for HK — tap to view</Text>
+                <Text style={styles.obsTx}>🛠  {obsOpen} open fix{obsOpen > 1 ? 'es' : ''} for HK — tap to view</Text>
               </Card>
             </Pressable>
           )}
 
-          <Text style={styles.section}>Towers</Text>
-          {cov.towers.map((t) => (
-            <Card key={t.cluster_id} style={styles.towerCard}>
-              <View style={styles.towerHead}>
-                <Text style={styles.towerName}>{t.name}</Text>
-                <Text style={styles.towerMeta}>{t.floors_done}/{t.floors_total} done · {t.floors_touched} touched</Text>
-              </View>
-              <View style={styles.grid}>
-                {t.floors.map((f) => (
-                  <Pressable key={f.sub_cluster_id} onPress={() => openCell(f.submission_id)}
-                    style={[styles.chip, { borderColor: STATUS_COLOR[f.status], backgroundColor: f.status === 'none' ? 'transparent' : STATUS_COLOR[f.status] + '22' }]}>
-                    <Text style={[styles.chipTx, { color: f.status === 'none' ? colors.textMuted : colors.textPrimary }]}>{f.name.replace(/^Floor\s*/i, '')}</Text>
-                    {f.observations_open > 0 ? <View style={styles.obsPin} /> : null}
-                  </Pressable>
-                ))}
-              </View>
-            </Card>
-          ))}
+          {data.groups.length === 0 && <Card><Text style={styles.muted}>No towers or common-area checklist set up yet.</Text></Card>}
 
-          <Text style={styles.section}>Common areas</Text>
-          {cov.common.map((c) => (
-            <Pressable key={c.section_id} onPress={() => openCell(c.submission_id)}>
-              <Card style={styles.commonCard}>
-                <View style={[styles.statusBar, { backgroundColor: STATUS_COLOR[c.status] }]} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.commonName}>{c.name}</Text>
-                  <Text style={styles.commonMeta}>
-                    {STATUS_LABEL[c.status]}
-                    {c.status !== 'none' ? ` · ${c.completed}/${c.total}` : ''}
-                    {c.performer ? ` · ${c.performer}` : ''}
-                  </Text>
+          {data.groups.map((g) => {
+            const gkey = g.cluster_id ?? 'common';
+            const open = !!expanded[gkey];
+            const isTower = !!g.cluster_id;
+            return (
+              <Card key={gkey} style={styles.tower}>
+                <View style={styles.towerHead}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.towerName}>{g.name}</Text>
+                    <Text style={styles.towerMeta}>{g.covered}/{g.total} covered · {g.rounds_done} rounds · {g.confirmed_count} confirmed</Text>
+                  </View>
+                  {signoff(g)}
                 </View>
-                {c.observations_open > 0 ? <Text style={styles.obsCount}>🛠 {c.observations_open}</Text> : null}
+                {g.verify_status === 'verified' && (
+                  <Text style={styles.verifiedBy}>
+                    Signed off{g.verified_by ? ` by ${g.verified_by}` : ''}{g.verified_at ? ` · ${dtIST(g.verified_at)}` : ''}
+                  </Text>
+                )}
+
+                {/* live status chips (towers — floor numbers are compact); tap a chip → round */}
+                {isTower && g.floors.length > 0 && (
+                  <View style={styles.grid}>
+                    {g.floors.map((f) => (
+                      <Pressable key={f.sub_cluster_id ?? f.section_id} onPress={() => goRound(g, f)}
+                        style={[styles.chip, { borderColor: STATUS_COLOR[f.status], backgroundColor: f.status === 'none' ? 'transparent' : STATUS_COLOR[f.status] + '22' }]}>
+                        <Text style={[styles.chipTx, { color: f.status === 'none' ? colors.textMuted : colors.textPrimary }]}>{floorShort(f.name)}</Text>
+                        {(f.observations_open > 0 || (f.confirmed && !f.has_round)) ? <View style={[styles.pin, f.confirmed && !f.has_round && { backgroundColor: colors.positive }]} /> : null}
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+
+                {/* checklist link → inline full sheet */}
+                <Pressable onPress={() => setExpanded((e) => ({ ...e, [gkey]: !e[gkey] }))} style={styles.checklistLink}>
+                  <Text style={styles.checklistTx}>{open ? '▾ Hide checklist' : '📋 Checklist'}</Text>
+                  {!open && <Text style={styles.checklistChev}>›</Text>}
+                </Pressable>
+
+                {open && (
+                  <View style={styles.floors}>
+                    {g.floors.map((f) => floorRow(g, f))}
+                    {g.floors.length === 0 && <Text style={styles.muted}>No floors/spots.</Text>}
+                  </View>
+                )}
               </Card>
-            </Pressable>
-          ))}
-          <View style={{ height: spacing(6) }} />
+            );
+          })}
         </>
       ) : null}
+      <View style={{ height: spacing(6) }} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 820, width: '100%', alignSelf: 'center' },
-  headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing(1) },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
-  refresh: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  refresh: { color: colors.accent, fontSize: 13, fontWeight: '600', paddingTop: spacing(0.5) },
   subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5), marginBottom: spacing(1) },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5), marginBottom: spacing(1.5) },
   legItem: { flexDirection: 'row', alignItems: 'center', gap: spacing(0.5) },
   dot: { width: 10, height: 10, borderRadius: 5 },
   legTx: { color: colors.textMuted, fontSize: 11.5 },
+  muted: { color: colors.textMuted, fontSize: 13 },
   obsBanner: { backgroundColor: colors.warning + '18', borderWidth: 1, borderColor: colors.warning, marginBottom: spacing(2) },
   obsTx: { color: colors.warning, fontSize: 13.5, fontWeight: '700' },
-  section: { color: colors.textSecondary, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(1), marginBottom: spacing(1) },
-  towerCard: { marginBottom: spacing(1.5) },
-  towerHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: spacing(1) },
-  towerName: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
-  towerMeta: { color: colors.textMuted, fontSize: 12 },
+  tower: { marginBottom: spacing(1.5), gap: spacing(1) },
+  towerHead: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  towerName: { color: colors.textPrimary, fontSize: 16, fontWeight: '800' },
+  towerMeta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+  verifiedPill: { borderWidth: 1, borderColor: colors.positive, backgroundColor: colors.positive + '22', borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
+  verifiedTx: { color: colors.positive, fontSize: 12, fontWeight: '800' },
+  pendPill: { borderWidth: 1, borderColor: colors.warning, borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
+  pendTx: { color: colors.warning, fontSize: 11, fontWeight: '700' },
+  verifiedBy: { color: colors.textMuted, fontSize: 11 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75) },
   chip: { minWidth: 34, height: 30, paddingHorizontal: spacing(0.75), borderWidth: 1.5, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   chipTx: { fontSize: 12, fontWeight: '700' },
-  obsPin: { position: 'absolute', top: -3, right: -3, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.warning },
-  commonCard: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), marginBottom: spacing(1), overflow: 'hidden' },
-  statusBar: { width: 5, alignSelf: 'stretch', borderRadius: 3, marginVertical: -spacing(2), marginLeft: -spacing(2) },
-  commonName: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
-  commonMeta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  obsCount: { color: colors.warning, fontSize: 13, fontWeight: '700' },
+  pin: { position: 'absolute', top: -3, right: -3, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.warning },
+  checklistLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing(1), marginTop: spacing(0.5) },
+  checklistTx: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  checklistChev: { color: colors.accent, fontSize: 20, fontWeight: '400' },
+  floors: { gap: spacing(0.5) },
+  floorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingVertical: spacing(0.75), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  floorMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  floorName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  floorSub: { color: colors.textSecondary, fontSize: 12, marginTop: 1 },
+  statusDot: { width: 14, height: 14, borderRadius: 7 },
+  chevRow: { color: colors.textMuted, fontSize: 20, fontWeight: '400' },
+  confirmToggle: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.6) },
+  confirmOn: { backgroundColor: colors.positive, borderColor: colors.positive },
+  confirmTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  confirmTxOn: { color: '#0b1016', fontWeight: '800' },
 });
