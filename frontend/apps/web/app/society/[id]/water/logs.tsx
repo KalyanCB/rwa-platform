@@ -14,8 +14,6 @@ import { colors, radius, spacing } from '../../../../src/theme';
 // "Daily Water Reading" -> "Daily"
 const shortLabel = (name: string): string =>
   name.replace(/\s*water\s*readings?$/i, '').replace(/\s*readings?$/i, '').trim() || name;
-// taken_at ISO -> YYYY-MM-DD (for date-range compare)
-const dayOf = (iso: string): string => iso.slice(0, 10);
 
 export default function WaterLogsScreen() {
   const router = useRouter();
@@ -29,14 +27,23 @@ export default function WaterLogsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Only query with a date once it's a full YYYY-MM-DD; partial typing is ignored.
+  const fromQ = /^\d{4}-\d{2}-\d{2}$/.test(from.trim()) ? from.trim() : '';
+  const toQ = /^\d{4}-\d{2}-\d{2}$/.test(to.trim()) ? to.trim() : '';
+  const rangeMode = !!(fromQ || toQ);
+
   const load = useCallback(() => {
     if (!id) return;
     setLoading(true);
-    Promise.all([api.admin.getSociety(id), api.admin.listReadingTemplates(id), api.admin.listReadingLogs(id)])
+    // Default view = last 24 hours; once the user picks a date range, fetch that instead.
+    const logReq = rangeMode
+      ? api.admin.listReadingLogs(id, { from: fromQ || undefined, to: toQ || undefined, limit: 500 })
+      : api.admin.listReadingLogs(id, { since: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), limit: 200 });
+    Promise.all([api.admin.getSociety(id), api.admin.listReadingTemplates(id), logReq])
       .then(([soc, ts, ls]) => { setSociety(soc); setTemplates(ts); setLogs(ls); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, rangeMode, fromQ, toQ]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   // Water reading templates = the 'Water Readings' group, excluding inlets (those live in Records).
@@ -47,16 +54,14 @@ export default function WaterLogsScreen() {
   const waterIds = useMemo(() => new Set(waterTemplates.map((t) => t.id)), [waterTemplates]);
   const waterNames = useMemo(() => new Set(waterTemplates.map((t) => t.name)), [waterTemplates]);
 
+  // Date range is applied server-side; here we scope to water templates + the chip filter.
   const rows = useMemo(() => logs.filter((l) => {
     const isWater = (l.template_id && waterIds.has(l.template_id)) ||
       (!!l.template_name && waterNames.has(l.template_name));
     if (!isWater) return false;
     if (tplFilter !== 'all' && l.template_id !== tplFilter) return false;
-    const d = dayOf(l.taken_at);
-    if (from.trim() && d < from.trim()) return false;
-    if (to.trim() && d > to.trim()) return false;
     return true;
-  }), [logs, waterIds, waterNames, tplFilter, from, to]);
+  }), [logs, waterIds, waterNames, tplFilter]);
 
   const chip = (key: string, label: string, on: boolean) => (
     <Pressable key={key} onPress={() => setTplFilter(key)} style={[styles.chip, on && styles.chipOn]}>
@@ -72,7 +77,9 @@ export default function WaterLogsScreen() {
       ]} />
       {id && <WaterTabs id={id} active="logs" />}
       <Text style={styles.title}>Reading Logs</Text>
-      <Text style={styles.subtitle}>Every Daily & Hourly reading round. Tap a round to see its tank levels.</Text>
+      <Text style={styles.subtitle}>
+        {rangeMode ? 'Daily & Hourly rounds in the selected range.' : 'Daily & Hourly rounds — last 24 hours. Pick a date range for more.'} Tap a round to see its tank levels.
+      </Text>
       <ErrorText>{error}</ErrorText>
 
       <View style={styles.filters}>
@@ -99,7 +106,7 @@ export default function WaterLogsScreen() {
 
       {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} /> : (
         rows.length === 0 ? (
-          <Card><Text style={styles.muted}>No reading rounds{tplFilter !== 'all' || from || to ? ' for this filter' : ' yet'}.</Text></Card>
+          <Card><Text style={styles.muted}>No reading rounds{rangeMode || tplFilter !== 'all' ? ' for this filter' : ' in the last 24 hours'}.</Text></Card>
         ) : (
           <View style={styles.list}>
             {rows.map((l) => (

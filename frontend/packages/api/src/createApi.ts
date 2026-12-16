@@ -208,7 +208,7 @@ export interface RwaApi {
     updateReadingItem: (societyId: string, itemId: string, body: ReadingItemUpdate) => Promise<ReadingItemOut>;
     deleteReadingItem: (societyId: string, itemId: string) => Promise<void>;
     submitReadingLog: (societyId: string, templateId: string, body: ReadingLogSubmit) => Promise<ReadingLogDetail>;
-    listReadingLogs: (societyId: string) => Promise<ReadingLogOut[]>;
+    listReadingLogs: (societyId: string, params?: { since?: string; from?: string; to?: string; templateId?: string; limit?: number }) => Promise<ReadingLogOut[]>;
     getReadingLog: (societyId: string, logId: string) => Promise<ReadingLogDetail>;
     listReadings: (societyId: string, params?: { assetId?: string; locationId?: string; metric?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
     createReading: (societyId: string, body: ReadingCreate) => Promise<ReadingOut>;
@@ -412,7 +412,16 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       updateReadingItem: (societyId, itemId, body) => client.patch<ReadingItemOut>(`${s(societyId)}/reading-template-items/${itemId}`, body),
       deleteReadingItem: (societyId, itemId) => client.del<void>(`${s(societyId)}/reading-template-items/${itemId}`),
       submitReadingLog: (societyId, templateId, body) => client.post<ReadingLogDetail>(`${s(societyId)}/reading-templates/${templateId}/logs`, body),
-      listReadingLogs: (societyId) => client.get<ReadingLogOut[]>(`${s(societyId)}/reading-logs`),
+      listReadingLogs: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.since) q.set('since', params.since);
+        if (params?.from) q.set('from', params.from);
+        if (params?.to) q.set('to', params.to);
+        if (params?.templateId) q.set('template_id', params.templateId);
+        if (params?.limit != null) q.set('limit', String(params.limit));
+        const qs = q.toString();
+        return client.get<ReadingLogOut[]>(`${s(societyId)}/reading-logs${qs ? `?${qs}` : ''}`);
+      },
       getReadingLog: (societyId, logId) => client.get<ReadingLogDetail>(`${s(societyId)}/reading-logs/${logId}`),
       listReadings: (societyId, params) => {
         const p = new URLSearchParams();

@@ -2,11 +2,11 @@
 and reading queries. A subject is exactly one of asset/location; corrections supersede."""
 import uuid as _uuid
 from datetime import date as date_cls
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 
 from app.auth.deps import require_console
@@ -247,9 +247,25 @@ def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDe
 
 
 @router.get("/societies/{society_id}/reading-logs", response_model=list[LogOut])
-def list_logs(society_id: UUID, limit: int = 50) -> list[LogOut]:
+def list_logs(
+    society_id: UUID,
+    limit: int = 50,
+    since: datetime | None = None,
+    from_: date_cls | None = Query(None, alias="from"),
+    to: date_cls | None = Query(None, alias="to"),
+    template_id: UUID | None = None,
+) -> list[LogOut]:
     with tenant_session(society_id) as db:
-        rows = db.execute(select(ReadingLog).order_by(ReadingLog.taken_at.desc()).limit(min(limit, 200))).scalars().all()
+        q = select(ReadingLog)
+        if template_id is not None:
+            q = q.where(ReadingLog.template_id == template_id)
+        if since is not None:
+            q = q.where(ReadingLog.taken_at >= since)
+        if from_ is not None:
+            q = q.where(ReadingLog.taken_at >= datetime.combine(from_, time.min, tzinfo=_IST))
+        if to is not None:
+            q = q.where(ReadingLog.taken_at < datetime.combine(to + timedelta(days=1), time.min, tzinfo=_IST))
+        rows = db.execute(q.order_by(ReadingLog.taken_at.desc()).limit(min(limit, 500))).scalars().all()
         tmap = {t.id: t.name for t in db.execute(select(ReadingTemplate)).scalars()}
         counts = dict(db.execute(select(Reading.log_id, func.count()).where(Reading.log_id.isnot(None)).group_by(Reading.log_id)).all())
         return [
