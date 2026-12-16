@@ -125,11 +125,15 @@ export default function PaymentRequestScreen() {
                 <View style={styles.sigWrap}>
                   <Text style={styles.sigLbl}>Signatories {rule.all ? '(all required)' : `(any ${rule.n})`}</Text>
                   <View style={styles.sigRow}>
-                    {rule.offices.map((o) => (
-                      <Pressable key={o} onPress={() => toggleSig(o)} style={[styles.sigChip, sigs.includes(o) && styles.sigChipOn]}>
-                        <Text style={[styles.sigTx, sigs.includes(o) && styles.sigTxOn]}>{o}</Text>
-                      </Pressable>
-                    ))}
+                    {rule.offices.map((o) => {
+                      const holder = r.office_holders?.[o];
+                      return (
+                        <Pressable key={o} onPress={() => toggleSig(o)} style={[styles.sigChip, sigs.includes(o) && styles.sigChipOn]}>
+                          <Text style={[styles.sigTx, sigs.includes(o) && styles.sigTxOn]}>{o}</Text>
+                          {holder ? <Text style={[styles.sigName, sigs.includes(o) && styles.sigTxOn]}>{holder}</Text> : null}
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 </View>
               )}
@@ -195,9 +199,10 @@ const styles = StyleSheet.create({
   sigWrap: { marginTop: spacing(0.5) },
   sigLbl: { color: colors.textMuted, fontSize: 12, marginBottom: spacing(0.5) },
   sigRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75) },
-  sigChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.5) },
+  sigChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.5), alignItems: 'center' },
   sigChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   sigTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  sigName: { color: colors.textMuted, fontSize: 10.5, marginTop: 1 },
   sigTxOn: { color: '#0b1016' },
   note: { color: colors.textPrimary, fontSize: 14, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1), paddingVertical: spacing(0.75), minHeight: 48 },
   actBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing(1), marginTop: spacing(0.5) },

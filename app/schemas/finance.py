@@ -89,6 +89,7 @@ class PaymentRequestOut(BaseModel):
     current_stage: WorkflowStageOut | None = None
     stages: list[WorkflowStageOut] = []      # applicable stages for this amount
     events: list[PaymentEventOut] = []
+    office_holders: dict[str, str] = {}      # signatory office code → committee member name
 
 
 class PaymentRequestCreate(BaseModel):

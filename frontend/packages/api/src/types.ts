@@ -673,6 +673,7 @@ export interface PaymentRequestOut {
   current_stage: WorkflowStageOut | null;
   stages: WorkflowStageOut[];
   events: PaymentEventOut[];
+  office_holders: Record<string, string>;
 }
 export interface PaymentRequestCreate {
   workflow_code: string;

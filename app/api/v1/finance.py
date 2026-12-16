@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from app.auth.deps import Principal, get_principal, require_finance_manage, require_finance_use, require_softservice_view
 from app.db.session import tenant_session
-from app.models import PaymentRequest, PaymentRequestEvent, WorkflowDefinition, WorkflowStage
+from app.models import Membership, PaymentRequest, PaymentRequestEvent, Person, WorkflowDefinition, WorkflowStage
 from app.schemas.finance import (
     PaymentEventOut,
     PaymentRequestCreate,
@@ -180,6 +180,49 @@ def _load_stages(db, workflow_ids: list[UUID]) -> dict[UUID, list[WorkflowStage]
     return out
 
 
+# ── Signatory offices → committee office-bearers (read from the members we already have) ──
+# Cheque signatories are abstract office codes on the workflow (T/GS/P). The holders are the
+# committee members whose designation matches — no separate office table, GS == Secretary.
+_OFFICE_ROLES: dict[str, tuple[str, ...]] = {
+    "P": ("president",),
+    "GS": ("secretary", "general secretary", "gen secretary"),
+    "T": ("treasurer",),
+    "VP": ("vice president",),
+    "JS": ("joint secretary",),
+}
+
+
+def _office_holders(db) -> dict[str, str]:
+    """Map each signatory office code → the active committee member's name holding it."""
+    rows = db.execute(
+        select(Membership.role, Person.display_name)
+        .join(Person, Person.id == Membership.person_id)
+        .where(Membership.tier == "committee", Membership.status == "active")
+    ).all()
+    by_role: dict[str, str] = {}
+    for role, name in rows:
+        if role:
+            by_role.setdefault(role.strip().lower(), name)
+    holders: dict[str, str] = {}
+    for code, aliases in _OFFICE_ROLES.items():
+        for a in aliases:
+            if a in by_role:
+                holders[code] = by_role[a]
+                break
+    return holders
+
+
+def _name_signatories(codes: list[str], holders: dict[str, str]) -> list[str]:
+    """Record each signed office as 'CODE · Name' when the office-bearer is on file."""
+    out = []
+    for c in codes:
+        c = c.strip()
+        if not c:
+            continue
+        out.append(f"{c} · {holders[c]}" if c in holders else c)
+    return out
+
+
 # ── Config: workflow definitions ────────────────────────────────────────────
 @router.get("/societies/{society_id}/payment-workflows", response_model=list[WorkflowDefinitionOut],
             dependencies=[Depends(require_softservice_view)])
@@ -285,6 +328,7 @@ def _request_out(db, r: PaymentRequest) -> PaymentRequestOut:
             id=e.id, seq=e.seq, stage_code=e.stage_code, action=e.action, actor=e.actor,
             actor_role=e.actor_role, decision=e.decision, note=e.note, signatories=list(e.signatories or []), at=e.at,
         ) for e in events],
+        office_holders=_office_holders(db) if any(s.action == "sign" for s in applicable) else {},
     )
 
 
@@ -383,11 +427,12 @@ def act_on_request(society_id: UUID, request_id: UUID, body: StageActionIn,
         if current.action == "sign" and not _signatures_ok(current.signatory_rule, body.signatories):
             raise HTTPException(status_code=422, detail=f"signatures required: {current.signatory_rule}")
 
+        signed = _name_signatories(list(body.signatories or []), _office_holders(db)) if current.action == "sign" else []
         db.add(PaymentRequestEvent(
             society_id=society_id, request_id=r.id, seq=current.seq, stage_code=current.code, action=current.action,
             actor=body.actor, actor_role=current.actor_role,
             decision=body.decision if body.decision != "done" else ("signed" if current.action == "sign" else "done"),
-            note=body.note, signatories=list(body.signatories or []), at=_ist_now(),
+            note=body.note, signatories=signed, at=_ist_now(),
         ))
         nxt = next((s for s in applicable if s.seq > current.seq), None)
         if nxt is None:
