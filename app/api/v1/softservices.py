@@ -4,7 +4,7 @@ Editor (templates → sections → tasks) is AFM-and-above; running a checklist 
 (submission) is HK-Supervisor-and-above; verifying a live submission is AFM-and-above.
 A submission stays 'live' until verified.
 """
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,7 @@ from app.auth.deps import (
     require_softservice_manage,
     require_softservice_verify,
     require_softservice_view,
+    require_staff_assign,
 )
 from app.db.session import tenant_session
 from app.models import (
@@ -26,6 +27,8 @@ from app.models import (
     ChecklistSubmission,
     ChecklistTask,
     ChecklistTemplate,
+    StaffDeployment,
+    StaffDeploymentLine,
 )
 from app.models.spatial import Cluster, SubCluster
 from app.schemas.softservices import (
@@ -42,10 +45,15 @@ from app.schemas.softservices import (
     ObservationOut,
     ObservationUpdateIn,
     ObservationVerifyIn,
+    DeepCleanTowerStatus,
     RoundOpenIn,
     SectionCreate,
     SectionOut,
     SectionUpdate,
+    StaffDeploymentOut,
+    StaffDeploymentSaveIn,
+    StaffInsightsOut,
+    StaffLineOut,
     SubmissionCreate,
     SubmissionDetail,
     SubmissionOut,
@@ -104,7 +112,7 @@ def _template_out(db, t: ChecklistTemplate) -> TemplateOut:
             .where(ChecklistTask.section_id.in_(sec_ids), ChecklistTask.active.is_(True))
         ) or 0
     return TemplateOut(
-        id=t.id, name=t.name, area=t.area, description=t.description, active=t.active,
+        id=t.id, name=t.name, kind=t.kind, area=t.area, description=t.description, active=t.active,
         display_order=t.display_order, section_count=len(sec_ids), task_count=task_n, attrs=t.attrs or {},
     )
 
@@ -202,11 +210,17 @@ def checklist_locations(society_id: UUID) -> list[TowerOption]:
 # ── Templates (view) ─────────────────────────────────────────────────────────────
 @router.get("/societies/{society_id}/checklist-templates", response_model=list[TemplateOut],
             dependencies=[Depends(require_softservice_view)])
-def list_templates(society_id: UUID, area: str | None = None) -> list[TemplateOut]:
+def list_templates(society_id: UUID, area: str | None = None, kind: str | None = None) -> list[TemplateOut]:
     with tenant_session(society_id) as db:
         q = select(ChecklistTemplate)
         if area:
             q = q.where(ChecklistTemplate.area == area)
+        # Default to checklist templates so the checklist screens don't show staff layouts;
+        # pass kind=staff for the Staff Deployments picker, or kind=all for everything.
+        if kind and kind != "all":
+            q = q.where(ChecklistTemplate.kind == kind)
+        elif not kind:
+            q = q.where(ChecklistTemplate.kind == "checklist")
         rows = db.execute(q.order_by(ChecklistTemplate.display_order, ChecklistTemplate.name)).scalars()
         return [_template_out(db, t) for t in rows]
 
@@ -719,3 +733,110 @@ def checklist_coverage(society_id: UUID, day: date | None = None) -> CoverageOut
             ).scalars():
                 common_cells.append(_cell(sec.name, sec.display_order, section_id=sec.id))
         return CoverageOut(day=d, towers=tower_out, common=common_cells, observations_open=total_obs_open)
+
+
+# ── Staff Deployments (daily sheet filled against a 'staff' template) ─────────────
+def _staff_line_out(ln: StaffDeploymentLine) -> StaffLineOut:
+    return StaffLineOut(
+        id=ln.id, task_id=ln.task_id, section_id=ln.section_id, area_label=ln.area_label,
+        tower_label=ln.tower_label, shift=ln.shift, male_count=ln.male_count,
+        female_count=ln.female_count, total=(ln.male_count or 0) + (ln.female_count or 0),
+        equipment=ln.equipment, deep_clean=ln.deep_clean, display_order=ln.display_order,
+    )
+
+
+def _staff_out(db, dep: StaffDeployment) -> StaffDeploymentOut:
+    lines = list(db.execute(
+        select(StaffDeploymentLine).where(StaffDeploymentLine.deployment_id == dep.id)
+        .order_by(StaffDeploymentLine.display_order, StaffDeploymentLine.created_at)
+    ).scalars())
+    tpl = db.get(ChecklistTemplate, dep.template_id)
+    tm = sum(ln.male_count or 0 for ln in lines)
+    tf = sum(ln.female_count or 0 for ln in lines)
+    return StaffDeploymentOut(
+        id=dep.id, template_id=dep.template_id, template_name=tpl.name if tpl else None,
+        deploy_date=dep.deploy_date, notes=dep.notes, created_by=dep.created_by,
+        updated_by=dep.updated_by, created_at=dep.created_at, updated_at=dep.updated_at,
+        lines=[_staff_line_out(ln) for ln in lines], total_staff=tm + tf, total_male=tm, total_female=tf,
+    )
+
+
+def _get_or_create_deployment(db, society_id, template_id, day, actor=None) -> StaffDeployment:
+    dep = db.execute(
+        select(StaffDeployment).where(
+            StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day)
+    ).scalar_one_or_none()
+    if dep is None:
+        dep = StaffDeployment(society_id=society_id, template_id=template_id, deploy_date=day, created_by=actor)
+        db.add(dep)
+        db.flush()
+    return dep
+
+
+@router.get("/societies/{society_id}/staff-deployments/{template_id}", response_model=StaffDeploymentOut,
+            dependencies=[Depends(require_staff_assign)])
+def get_staff_deployment(society_id: UUID, template_id: UUID, day: date | None = None) -> StaffDeploymentOut:
+    with tenant_session(society_id) as db:
+        _get(db, ChecklistTemplate, template_id, "template")
+        dep = _get_or_create_deployment(db, society_id, template_id, day or _ist_today())
+        return _staff_out(db, dep)
+
+
+@router.put("/societies/{society_id}/staff-deployments/{template_id}", response_model=StaffDeploymentOut,
+            dependencies=[Depends(require_staff_assign)])
+def save_staff_deployment(society_id: UUID, template_id: UUID, payload: StaffDeploymentSaveIn,
+                          day: date | None = None) -> StaffDeploymentOut:
+    with tenant_session(society_id) as db:
+        _get(db, ChecklistTemplate, template_id, "template")
+        dep = _get_or_create_deployment(db, society_id, template_id, day or _ist_today(), actor=payload.actor)
+        dep.notes = payload.notes
+        dep.updated_by = payload.actor
+        # Full upsert of the sheet: replace every line.
+        for old in db.execute(
+            select(StaffDeploymentLine).where(StaffDeploymentLine.deployment_id == dep.id)
+        ).scalars():
+            db.delete(old)
+        db.flush()
+        for i, ln in enumerate(payload.lines):
+            db.add(StaffDeploymentLine(
+                society_id=society_id, deployment_id=dep.id, task_id=ln.task_id, section_id=ln.section_id,
+                area_label=ln.area_label, tower_label=ln.tower_label, shift=ln.shift,
+                male_count=ln.male_count, female_count=ln.female_count, equipment=ln.equipment,
+                deep_clean=ln.deep_clean, display_order=ln.display_order or i,
+            ))
+        db.flush()
+        return _staff_out(db, dep)
+
+
+@router.get("/societies/{society_id}/staff-deployments/{template_id}/insights",
+            response_model=StaffInsightsOut, dependencies=[Depends(require_staff_assign)])
+def staff_deployment_insights(society_id: UUID, template_id: UUID, day: date | None = None,
+                              window_days: int = 7) -> StaffInsightsOut:
+    """Deep-clean compliance: per tower_label seen on deep-clean lines, the last deep-clean
+    date and whether there's been one within the window (default a week)."""
+    with tenant_session(society_id) as db:
+        as_of = day or _ist_today()
+        start = as_of - timedelta(days=max(window_days, 1) - 1)
+        rows = db.execute(
+            select(StaffDeploymentLine.tower_label, StaffDeployment.deploy_date)
+            .join(StaffDeployment, StaffDeploymentLine.deployment_id == StaffDeployment.id)
+            .where(StaffDeployment.template_id == template_id,
+                   StaffDeploymentLine.deep_clean.is_(True),
+                   StaffDeploymentLine.tower_label.isnot(None),
+                   StaffDeployment.deploy_date <= as_of)
+        ).all()
+        last_by_tower: dict[str, date] = {}
+        for tower, dd in rows:
+            if tower and (tower not in last_by_tower or dd > last_by_tower[tower]):
+                last_by_tower[tower] = dd
+        towers: list[DeepCleanTowerStatus] = []
+        overdue = 0
+        for tower in sorted(last_by_tower.keys()):
+            last = last_by_tower[tower]
+            compliant = last >= start
+            if not compliant:
+                overdue += 1
+            towers.append(DeepCleanTowerStatus(
+                tower_label=tower, last_deep_clean=last, days_ago=(as_of - last).days, compliant=compliant,
+            ))
+        return StaffInsightsOut(as_of=as_of, window_days=window_days, towers=towers, overdue_count=overdue)

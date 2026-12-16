@@ -174,6 +174,22 @@ def require_softservice_manage(request: Request, principal: Principal = Depends(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="only MC / management can edit checklist forms")
 
 
+# Staff Assignment (Daily HK Staff Deployment sheet) — the ops leads only: FM, AFM,
+# Security Officer (SO), CRM, MC (+ app management). NOT the whole HK chain (no HK
+# Supervisor / ASO), unlike the checklist rounds and the issue tracker.
+STAFF_ASSIGN_ROLES = {"AFM", "Security Officer", "FM", "CRM", "MC"}
+
+
+def require_staff_assign(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """View/edit the staff deployment sheet — App Admin, Committee (MC), or FM/AFM/SO/CRM."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in STAFF_ASSIGN_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/SO/CRM/MC required")
+
+
 # Action Tracker — community action items juggled between AFM < FM < CRM < MC.
 # Flat model: any of these roles (plus committee/admin) can view, create, move across any
 # column (anyone can close), reassign and comment. Deleting an item (drops its timeline) is

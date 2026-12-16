@@ -15,6 +15,8 @@ from app.models.softservices import (
     ChecklistSubmission,
     ChecklistTask,
     ChecklistTemplate,
+    StaffDeployment,
+    StaffDeploymentLine,
 )
 from app.models.water import TankDetail, WaterConsumptionDaily, WaterConsumptionRollup
 from app.models.locations import Location, LocationType, UnitDetail
@@ -66,6 +68,8 @@ __all__ = [
     "ChecklistEntry",
     "ChecklistObservation",
     "ChecklistObservationEvent",
+    "StaffDeployment",
+    "StaffDeploymentLine",
     "ActionItem",
     "ActionItemEvent",
     "LorawanPacket",

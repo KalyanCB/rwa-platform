@@ -55,6 +55,7 @@ class SectionOut(BaseModel):
 
 class TemplateCreate(BaseModel):
     name: str
+    kind: str = "checklist"            # checklist | staff
     area: str = "common_area"
     description: str | None = None
     active: bool = True
@@ -64,6 +65,7 @@ class TemplateCreate(BaseModel):
 
 class TemplateUpdate(BaseModel):
     name: str | None = None
+    kind: str | None = None
     area: str | None = None
     description: str | None = None
     active: bool | None = None
@@ -74,6 +76,7 @@ class TemplateUpdate(BaseModel):
 class TemplateOut(BaseModel):
     id: UUID
     name: str
+    kind: str = "checklist"
     area: str
     description: str | None
     active: bool
@@ -296,3 +299,68 @@ class CoverageOut(BaseModel):
     towers: list[CoverageTower] = []
     common: list[CoverageCell] = []
     observations_open: int = 0
+
+
+# ── Staff Deployments — daily sheet filled against a 'staff' template ────────────
+class StaffLineIn(BaseModel):
+    task_id: UUID | None = None        # the template row this fills
+    section_id: UUID | None = None     # the department (template section)
+    area_label: str
+    tower_label: str | None = None
+    shift: str | None = None           # security: morning|evening
+    male_count: int = 0
+    female_count: int = 0
+    equipment: str | None = None
+    deep_clean: bool = False
+    display_order: int = 0
+
+
+class StaffLineOut(BaseModel):
+    id: UUID
+    task_id: UUID | None = None
+    section_id: UUID | None = None
+    area_label: str
+    tower_label: str | None = None
+    shift: str | None = None
+    male_count: int = 0
+    female_count: int = 0
+    total: int = 0                     # male + female
+    equipment: str | None = None
+    deep_clean: bool = False
+    display_order: int = 0
+
+
+class StaffDeploymentSaveIn(BaseModel):
+    notes: str | None = None
+    actor: str | None = None
+    lines: list[StaffLineIn] = []
+
+
+class StaffDeploymentOut(BaseModel):
+    id: UUID
+    template_id: UUID
+    template_name: str | None = None
+    deploy_date: date
+    notes: str | None = None
+    created_by: str | None = None
+    updated_by: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    lines: list[StaffLineOut] = []
+    total_staff: int = 0
+    total_male: int = 0
+    total_female: int = 0
+
+
+class DeepCleanTowerStatus(BaseModel):
+    tower_label: str
+    last_deep_clean: date | None = None
+    days_ago: int | None = None
+    compliant: bool = False            # a deep clean within window_days
+
+
+class StaffInsightsOut(BaseModel):
+    as_of: date
+    window_days: int = 7
+    towers: list[DeepCleanTowerStatus] = []
+    overdue_count: int = 0

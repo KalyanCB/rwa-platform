@@ -5,7 +5,7 @@ entry is categorical (status / checked / remarks / photos), not a numeric readin
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -19,6 +19,9 @@ class ChecklistTemplate(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScoped
     __tablename__ = "checklist_templates"
 
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # checklist = a round of pass/fail tasks; staff = a Staff Deployment layout (sections
+    # are departments, tasks are rows/areas/posts filled with male/female headcounts daily).
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="checklist")  # checklist|staff
     area: Mapped[str] = mapped_column(String(24), nullable=False, default="common_area")  # common_area|tower
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -168,4 +171,55 @@ class ChecklistObservationEvent(Base, UUIDPrimaryKeyMixin, TimestampMixin, Socie
     status_from: Mapped[str | None] = mapped_column(String(12), nullable=True)
     status_to: Mapped[str | None] = mapped_column(String(12), nullable=True)
     actor: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class StaffDeployment(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """One daily staff-deployment sheet for a society on a given day, filled against a staff
+    template (built in the Form Builder by mgmt/MC). The template's sections are departments
+    (Housekeeping, Security, …) and its tasks are the rows (areas/posts). One sheet per
+    society per day per template. Edited by the ops leads only (FM/AFM/SO/CRM/MC)."""
+
+    __tablename__ = "staff_deployments"
+    __table_args__ = (
+        UniqueConstraint("society_id", "deploy_date", "template_id", name="uq_staff_deployment_day"),
+    )
+
+    template_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="CASCADE"), nullable=False
+    )
+    deploy_date: Mapped[date] = mapped_column(Date, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class StaffDeploymentLine(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """One filled row of a deployment sheet: a template row (task) in a department (section)
+    → staff headcount (male/female) + optional equipment/remark. For security the row is a
+    post (Main Gate, Exit Gate, Clubhouse, Tower X, Podium, Patrol) with a shift (morning/
+    evening) — one line per shift. For housekeeping, a line flagged deep_clean (e.g. 'scrubber
+    machine') records that tower's deep clean; every tower must be deep-cleaned ≥ once a week.
+    area_label/tower_label are snapshotted from the row so history survives template edits."""
+
+    __tablename__ = "staff_deployment_lines"
+
+    deployment_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("staff_deployments.id", ondelete="CASCADE"), nullable=False
+    )
+    task_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("checklist_tasks.id", ondelete="SET NULL"), nullable=True
+    )
+    section_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("checklist_sections.id", ondelete="SET NULL"), nullable=True
+    )
+    area_label: Mapped[str] = mapped_column(String(160), nullable=False)
+    tower_label: Mapped[str | None] = mapped_column(String(120), nullable=True)  # for deep-clean compliance
+    shift: Mapped[str | None] = mapped_column(String(12), nullable=True)  # security: morning|evening
+    male_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    female_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    equipment: Mapped[str | None] = mapped_column(String(200), nullable=True)  # e.g. 'Scrubber machine'
+    deep_clean: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
