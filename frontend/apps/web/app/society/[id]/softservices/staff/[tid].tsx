@@ -112,13 +112,13 @@ export default function StaffFill() {
     finally { setSaving(false); }
   };
 
-  const numInput = (key: string, field: 'male' | 'female', placeholder: string) => (
+  const numInput = (key: string, field: 'male' | 'female', placeholder: string, fill = false) => (
     <TextInput
       editable={canEdit}
       value={cells[key]?.[field] ?? ''}
       onChangeText={(v) => setCell(key, { [field]: digits(v) })}
       placeholder={placeholder} placeholderTextColor={colors.textMuted}
-      keyboardType="number-pad" style={styles.num}
+      keyboardType="number-pad" style={[styles.num, fill && styles.numFill]}
     />
   );
 
@@ -181,29 +181,40 @@ export default function StaffFill() {
                 </Card>
               ) : (
                 <Card key={task.id} style={styles.row}>
-                  <View style={styles.rowTop}>
-                    <Text style={[styles.rowName, { flex: 1 }]}>{task.text}</Text>
-                    {numInput(ck(task.id), 'male', 'M')}
-                    {numInput(ck(task.id), 'female', 'F')}
+                  <Text style={styles.rowName}>{task.text}</Text>
+                  {/* 1) deployed count — Male / Female / Total */}
+                  <View style={styles.countsRow}>
+                    <View style={styles.countField}>
+                      <Text style={styles.countLabel}>Male</Text>
+                      {numInput(ck(task.id), 'male', '0', true)}
+                    </View>
+                    <View style={styles.countField}>
+                      <Text style={styles.countLabel}>Female</Text>
+                      {numInput(ck(task.id), 'female', '0', true)}
+                    </View>
+                    <View style={styles.countField}>
+                      <Text style={styles.countLabel}>Total</Text>
+                      <Text style={styles.rowTotal}>{n(cells[ck(task.id)]?.male ?? '') + n(cells[ck(task.id)]?.female ?? '')}</Text>
+                    </View>
                   </View>
-                  <View style={styles.rowBot}>
-                    <TextInput
-                      editable={canEdit}
-                      value={cells[ck(task.id)]?.equipment ?? ''}
-                      onChangeText={(v) => setCell(ck(task.id), { equipment: v })}
-                      placeholder="Equipment / remark (e.g. Scrubber machine)" placeholderTextColor={colors.textMuted}
-                      style={styles.equip}
-                    />
-                    <Pressable
-                      disabled={!canEdit}
-                      onPress={() => setCell(ck(task.id), { deep_clean: !(cells[ck(task.id)]?.deep_clean) })}
-                      style={[styles.dcToggle, cells[ck(task.id)]?.deep_clean && styles.dcToggleOn]}
-                    >
-                      <Text style={[styles.dcToggleTx, cells[ck(task.id)]?.deep_clean && styles.dcToggleTxOn]}>
-                        {cells[ck(task.id)]?.deep_clean ? '✓ Deep clean' : 'Deep clean'}
-                      </Text>
-                    </Pressable>
-                  </View>
+                  {/* 2) machine / equipment info */}
+                  <TextInput
+                    editable={canEdit}
+                    value={cells[ck(task.id)]?.equipment ?? ''}
+                    onChangeText={(v) => setCell(ck(task.id), { equipment: v })}
+                    placeholder="Machine / equipment info (e.g. Auto scrubber)" placeholderTextColor={colors.textMuted}
+                    style={styles.equipFull}
+                  />
+                  {/* 3) deep-clean toggle */}
+                  <Pressable
+                    disabled={!canEdit}
+                    onPress={() => setCell(ck(task.id), { deep_clean: !(cells[ck(task.id)]?.deep_clean) })}
+                    style={[styles.dcToggleFull, cells[ck(task.id)]?.deep_clean && styles.dcToggleOn]}
+                  >
+                    <Text style={[styles.dcToggleTx, cells[ck(task.id)]?.deep_clean && styles.dcToggleTxOn]}>
+                      {cells[ck(task.id)]?.deep_clean ? '✓ Deep clean scheduled' : 'Mark deep clean'}
+                    </Text>
+                  </Pressable>
                 </Card>
               ))}
             </View>
@@ -246,16 +257,19 @@ const styles = StyleSheet.create({
   secHead: { color: colors.textPrimary, fontSize: 15, fontWeight: '800', marginTop: spacing(2), marginBottom: spacing(0.75) },
   muted: { color: colors.textMuted, fontSize: 13 },
   row: { marginBottom: spacing(1) },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
-  rowBot: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginTop: spacing(1) },
-  rowName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  rowName: { color: colors.textPrimary, fontSize: 15, fontWeight: '700', marginBottom: spacing(0.75) },
+  countsRow: { flexDirection: 'row', gap: spacing(1), alignItems: 'flex-end' },
+  countField: { flex: 1 },
+  countLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginBottom: 2 },
+  rowTotal: { color: colors.textPrimary, fontSize: 18, fontWeight: '800', paddingVertical: spacing(0.5), textAlign: 'center' },
   shiftRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginTop: spacing(0.75) },
   shiftLabel: { color: colors.textSecondary, fontSize: 13, flex: 1 },
-  num: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, color: colors.textPrimary, backgroundColor: colors.inputBg, width: 54, textAlign: 'center', paddingVertical: spacing(0.75), fontSize: 15 },
-  equip: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, color: colors.textPrimary, backgroundColor: colors.inputBg, paddingHorizontal: spacing(1), paddingVertical: spacing(0.75), fontSize: 13 },
-  dcToggle: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.75) },
+  num: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, color: colors.textPrimary, backgroundColor: colors.inputBg, width: 64, textAlign: 'center', paddingVertical: spacing(0.75), fontSize: 16 },
+  numFill: { width: '100%' },
+  equipFull: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, color: colors.textPrimary, backgroundColor: colors.inputBg, paddingHorizontal: spacing(1), paddingVertical: spacing(0.85), fontSize: 13, marginTop: spacing(1) },
+  dcToggleFull: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(1), alignItems: 'center', marginTop: spacing(0.75) },
   dcToggleOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  dcToggleTx: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' },
+  dcToggleTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
   dcToggleTxOn: { color: '#0b1016' },
   notes: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, color: colors.textPrimary, backgroundColor: colors.inputBg, padding: spacing(1), minHeight: 60, marginBottom: spacing(1.5) },
 });
