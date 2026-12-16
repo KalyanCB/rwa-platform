@@ -36,8 +36,8 @@ function pickFiles(): Promise<File[]> {
 
 export default function FillChecklist() {
   const router = useRouter();
-  const { id, tid, cluster_id, sub_cluster_id, loc } = useLocalSearchParams<{
-    id: string; tid: string; cluster_id?: string; sub_cluster_id?: string; loc?: string;
+  const { id, tid, cluster_id, sub_cluster_id, section_id, loc } = useLocalSearchParams<{
+    id: string; tid: string; cluster_id?: string; sub_cluster_id?: string; section_id?: string; loc?: string;
   }>();
   const me = useAuthStore((s) => s.me);
 
@@ -60,7 +60,9 @@ export default function FillChecklist() {
       .then(([soc, t]) => {
         setSociety(soc); setTpl(t);
         const init: Record<string, TaskState> = {};
-        t.sections.forEach((s) => s.tasks.forEach((tk) => { init[tk.id] = { ...EMPTY }; }));
+        t.sections
+          .filter((s) => !section_id || s.id === section_id)
+          .forEach((s) => s.tasks.forEach((tk) => { init[tk.id] = { ...EMPTY }; }));
         setSt(init);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'));
@@ -160,7 +162,7 @@ export default function FillChecklist() {
         </View>
       </Card>
 
-      {tpl.sections.map((sec) => (
+      {tpl.sections.filter((sec) => !section_id || sec.id === section_id).map((sec) => (
         <View key={sec.id} style={{ marginBottom: spacing(2) }}>
           <Text style={styles.secName}>{sec.name}</Text>
           {sec.tasks.length === 0 && <Text style={styles.muted}>No tasks.</Text>}

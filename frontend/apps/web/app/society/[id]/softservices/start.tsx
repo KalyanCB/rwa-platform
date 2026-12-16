@@ -9,7 +9,7 @@ import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 
-type Step = 'root' | 'tower' | 'floor';
+type Step = 'root' | 'tower' | 'floor' | 'common';
 
 export default function StartRound() {
   const router = useRouter();
@@ -23,6 +23,8 @@ export default function StartRound() {
 
   const [step, setStep] = useState<Step>('root');
   const [tower, setTower] = useState<ChecklistTowerOption | null>(null);
+  const [commonSections, setCommonSections] = useState<{ id: string; name: string }[]>([]);
+  const [commonBusy, setCommonBusy] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -44,6 +46,16 @@ export default function StartRound() {
 
   const pickTower = (c: ChecklistTowerOption) => { setTower(c); setStep('floor'); };
 
+  const pickCommon = async () => {
+    if (!commonTpl) return;
+    setStep('common'); setCommonBusy(true); setError(null);
+    try {
+      const detail = await api.admin.getChecklistTemplate(id!, commonTpl.id);
+      setCommonSections(detail.sections.map((s) => ({ id: s.id, name: s.name })));
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load locations'); }
+    finally { setCommonBusy(false); }
+  };
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[
@@ -58,12 +70,12 @@ export default function StartRound() {
         <>
           {step === 'root' && (
             <>
-              <Pressable onPress={() => commonTpl && goFill(commonTpl.id, { loc: 'Common area' })}>
+              <Pressable onPress={pickCommon} disabled={!commonTpl}>
                 <Card style={styles.pickCard}>
                   <Text style={styles.pickIcon}>🌳</Text>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.pickName}>Common area</Text>
-                    <Text style={styles.muted}>{commonTpl ? `${commonTpl.section_count} sections · ${commonTpl.task_count} tasks` : 'No common-area checklist set up'}</Text>
+                    <Text style={styles.pickName}>Common area → location</Text>
+                    <Text style={styles.muted}>{commonTpl ? `${commonTpl.section_count} locations · pick one` : 'No common-area checklist set up'}</Text>
                   </View>
                   <Text style={styles.chev}>›</Text>
                 </Card>
@@ -78,6 +90,26 @@ export default function StartRound() {
                   <Text style={styles.chev}>›</Text>
                 </Card>
               </Pressable>
+            </>
+          )}
+
+          {step === 'common' && (
+            <>
+              <Pressable onPress={() => setStep('root')}><Text style={styles.back}>‹ Back</Text></Pressable>
+              <Text style={styles.section}>Common area · choose location</Text>
+              {commonBusy && <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(2) }} />}
+              {!commonBusy && commonSections.length === 0 && <Card><Text style={styles.muted}>No locations in this checklist.</Text></Card>}
+              {commonSections.map((s) => (
+                <Pressable key={s.id} onPress={() => commonTpl && goFill(commonTpl.id, {
+                  section_id: s.id, loc: `Common area · ${s.name}`,
+                })}>
+                  <Card style={styles.pickCard}>
+                    <Text style={styles.pickIcon}>📍</Text>
+                    <View style={{ flex: 1 }}><Text style={styles.pickName}>{s.name}</Text></View>
+                    <Text style={styles.chev}>›</Text>
+                  </Card>
+                </Pressable>
+              ))}
             </>
           )}
 
