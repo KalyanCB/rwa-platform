@@ -6,7 +6,7 @@ import { IconTabBar, type IconTabItem } from './IconTabBar';
 import type { IconName } from './icons';
 import { useAuthStore } from './store';
 
-export type WaterTab = 'dashboard' | 'inlets' | 'records' | 'tanks' | 'template';
+export type WaterTab = 'dashboard' | 'inlets' | 'records' | 'tanks' | 'logs' | 'template';
 
 type Tpl = { tid: string; label: string };
 
@@ -57,6 +57,7 @@ export function WaterTabs({ id, active, activeTid }: { id: string; active: Water
     const on = active === 'template' && activeTid === t.tid;
     tabs.push({ key: t.tid, label: t.label, icon: tplIcon(t.label), active: on, onPress: () => go(`/society/${id}/readings/capture/${t.tid}`, on) });
   }
+  if (canReadings) tabs.push({ key: 'logs', label: 'Logs', icon: 'activity', active: active === 'logs', onPress: () => go(`/society/${id}/water/logs`, active === 'logs') });
   if (canWater) {
     tabs.push({ key: 'inlets', label: 'Inlets', icon: 'login', active: active === 'inlets', onPress: () => go(`/society/${id}/water/inlets`, active === 'inlets') });
     tabs.push({ key: 'records', label: 'Records', icon: 'book', active: active === 'records', onPress: () => go(`/society/${id}/water/records`, active === 'records') });
