@@ -4,6 +4,7 @@ from app.models.access import ChangeRequest, Role, RolePermission
 from app.models.action_tracker import ActionItem, ActionItemEvent
 from app.models.assets import Asset, AssetAttribute, AssetType
 from app.models.leases import Lease
+from app.models.lorawan import LorawanPacket
 from app.models.maintenance import AmcContract, AmcCoverage, ServiceEvent, ServiceSchedule
 from app.models.readings import Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem
 from app.models.softservices import (
@@ -65,4 +66,5 @@ __all__ = [
     "ChecklistObservation",
     "ActionItem",
     "ActionItemEvent",
+    "LorawanPacket",
 ]

@@ -56,6 +56,22 @@ services:
       - "8000:8000"
     restart: unless-stopped
 
+  lorawan:
+    image: rwa-api:local
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "app.lorawan.listener"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-rwa_app}:${APP_DB_PASSWORD:-rwa_app}@db:5432/${POSTGRES_DB:-rwa}
+      MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rwa}:${POSTGRES_PASSWORD:-rwa}@db:5432/${POSTGRES_DB:-rwa}
+      APP_DB_USER: ${APP_DB_USER:-rwa_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-rwa_app}
+      APP_ENV: development
+    ports:
+      - "1700:1700/udp"
+    restart: unless-stopped
+
 volumes:
   db_data:
   minio_data:
