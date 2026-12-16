@@ -43,6 +43,7 @@ import type {
   TankUpdate,
   RollupPoint,
   WaterDashboardOut,
+  HourlyTrendOut,
   ReadingTemplateOut,
   ReadingTemplateDetail,
   ReadingTemplateCreate,
@@ -200,6 +201,7 @@ export interface RwaApi {
     createReading: (societyId: string, body: ReadingCreate) => Promise<ReadingOut>;
     // water dashboard — live stock + persisted daily consumption
     getWaterDashboard: (societyId: string, days?: number) => Promise<WaterDashboardOut>;
+    waterHourlyTrend: (societyId: string, hours?: number) => Promise<HourlyTrendOut>;
     recomputeConsumption: (societyId: string, date?: string) => Promise<ConsumptionDayOut[]>;
     closeWaterDay: (societyId: string, date?: string) => Promise<CloseDayOut>;
     // the daily 6:30 round over the Main tanks — closes yesterday & opens today (once/day)
@@ -365,6 +367,8 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.patch<TankOut>(`${s(societyId)}/tanks/${locationId}`, body),
       getWaterDashboard: (societyId, days) =>
         client.get<WaterDashboardOut>(`${s(societyId)}/water/dashboard${days ? `?days=${days}` : ''}`),
+      waterHourlyTrend: (societyId, hours) =>
+        client.get<HourlyTrendOut>(`${s(societyId)}/water/hourly-trend${hours ? `?hours=${hours}` : ''}`),
       recomputeConsumption: (societyId, date) =>
         client.post<ConsumptionDayOut[]>(`${s(societyId)}/water/consumption/recompute${date ? `?date=${date}` : ''}`, {}),
       closeWaterDay: (societyId, date) =>

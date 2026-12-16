@@ -8,6 +8,7 @@ import type { ExecDashboard, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../src/api';
 import { Card, ErrorText } from '../../../src/components';
+import { HourlyTrendChart } from '../../../src/HourlyTrendChart';
 import { useAuthStore } from '../../../src/store';
 import { colors, radius, spacing } from '../../../src/theme';
 
@@ -164,6 +165,13 @@ function WaterFull({ d, id, router }: { d: ExecDashboard; id: string; router: Re
           </View>
         ))}
       </View>
+
+      {w.hourly && (
+        <>
+          <Text style={styles.miniHead}>Hourly consumption · last 24 h (peak {kl(w.hourly.peak_kl)} KL)</Text>
+          <HourlyTrendChart hours={w.hourly.hours} peak={w.hourly.peak_kl} height={88} />
+        </>
+      )}
 
       <Text style={styles.miniHead}>Stock by service</Text>
       {(w.stock_by_service ?? []).map((s) => {

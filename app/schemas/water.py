@@ -162,3 +162,18 @@ class MorningCloseOut(BaseModel):
     today_live: TodayLive            # today, now opened off the same 6:30 levels
     readings_recorded: int
     recalculated: bool = False       # true when this overwrote an earlier 6:30 round today
+
+
+class HourPoint(BaseModel):
+    hour: str                        # ISO-8601 start of the hour bucket (IST)
+    label: str                       # short "HH:00" label for the axis
+    consumption_kl: float            # main-tank consumption in this hour (>=0)
+    inflow_kl: float                 # water received in this hour (for an optional overlay)
+    estimated: bool                  # true when averaged across a gap with no reading
+
+
+class HourlyTrendOut(BaseModel):
+    as_of: str
+    hours: list[HourPoint]           # rolling last N hours, oldest first
+    peak_kl: float                   # max hourly consumption in the window (for scaling)
+    total_kl: float                  # summed consumption across the window

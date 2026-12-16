@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
 from app.api.v1.water import (
-    _last_completed_day, _stock_summary, _today_live, _window,
+    _hourly_trend, _last_completed_day, _stock_summary, _today_live, _window,
 )
 from app.auth.deps import require_exec_view
 from app.db.session import tenant_session
@@ -101,6 +101,7 @@ def exec_dashboard(society_id: UUID) -> dict:
                            for t in sv.tanks]}
                 for sv in stock.services
             ],
+            "hourly": _hourly_trend(db, 24).model_dump(),
         }
 
         # ── Action tracker ───────────────────────────────────────────────────

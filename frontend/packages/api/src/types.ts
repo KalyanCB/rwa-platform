@@ -383,6 +383,19 @@ export interface WaterDashboardOut {
   weekly: RollupPoint[];
   monthly: RollupPoint[];
 }
+export interface HourPoint {
+  hour: string;
+  label: string;
+  consumption_kl: number;
+  inflow_kl: number;
+  estimated: boolean;
+}
+export interface HourlyTrendOut {
+  as_of: string;
+  hours: HourPoint[];
+  peak_kl: number;
+  total_kl: number;
+}
 export interface CloseDayOut {
   closed: ConsumptionDayOut;
   week: RollupPoint | null;
@@ -529,6 +542,7 @@ export interface ExecDashboard {
       service: string; current_kl: number; capacity_kl: number;
       tanks: { name: string; current_kl: number; capacity_kl: number; pct: number | null }[];
     }[];
+    hourly: HourlyTrendOut;
   };
   actions: {
     not_started: number;

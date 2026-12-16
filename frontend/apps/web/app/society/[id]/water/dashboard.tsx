@@ -2,10 +2,11 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import type { ConsumptionDayOut, SocietyResponse, StockSummary, WaterDashboardOut } from '@rwa/api';
+import type { ConsumptionDayOut, HourlyTrendOut, SocietyResponse, StockSummary, WaterDashboardOut } from '@rwa/api';
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { HourlyTrendChart } from '../../../../src/HourlyTrendChart';
 import { WaterTabs } from '../../../../src/WaterTabs';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
@@ -207,6 +208,7 @@ export default function WaterDashboardScreen() {
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [data, setData] = useState<WaterDashboardOut | null>(null);
+  const [hourly, setHourly] = useState<HourlyTrendOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
@@ -223,8 +225,8 @@ export default function WaterDashboardScreen() {
     if (!id) return () => {};
     let active = true;
     setLoading(true);
-    Promise.all([api.admin.getSociety(id), api.admin.getWaterDashboard(id, 15)])
-      .then(([soc, d]) => { if (active) { setSociety(soc); setData(d); } })
+    Promise.all([api.admin.getSociety(id), api.admin.getWaterDashboard(id, 15), api.admin.waterHourlyTrend(id, 24)])
+      .then(([soc, d, h]) => { if (active) { setSociety(soc); setData(d); setHourly(h); } })
       .catch((e: unknown) => active && setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
@@ -349,6 +351,17 @@ export default function WaterDashboardScreen() {
             )}
           </View>
 
+          {/* Rolling hourly consumption trend (last 24 h) */}
+          {hourly && (
+            <Card style={styles.trendCard}>
+              <View style={styles.trendHead}>
+                <Text style={[styles.section, { marginTop: 0, marginBottom: spacing(1.5) }]}>Hourly consumption · last 24 h</Text>
+                <Text style={styles.trendMeta}>peak {kl(hourly.peak_kl, 1)} · total {kl(hourly.total_kl, 0)}</Text>
+              </View>
+              <HourlyTrendChart hours={hourly.hours} peak={hourly.peak_kl} height={isPhone ? 100 : 120} />
+            </Card>
+          )}
+
           {/* Current stock — all main tanks (incl. Emergency) in one row; Fire separate */}
           <Text style={styles.section}>Current Water in Stock</Text>
           <View style={styles.serviceBlock}>
@@ -453,6 +466,9 @@ const styles = StyleSheet.create({
   calWrap: { alignItems: 'center', gap: spacing(0.5) },
   calHint: { fontSize: 11, color: colors.textMuted },
   section: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginTop: spacing(4), marginBottom: spacing(2) },
+  trendCard: { marginTop: spacing(3), padding: spacing(2) },
+  trendHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' },
+  trendMeta: { color: colors.textSecondary, fontSize: 12 },
   notice: { fontSize: 13, color: colors.positive, backgroundColor: '#12301f', paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), borderRadius: radius.sm, marginTop: spacing(1) },
 
   // charts

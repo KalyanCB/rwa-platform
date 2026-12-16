@@ -25,6 +25,8 @@ from app.models import (
 from app.schemas.water import (
     CloseDayOut,
     ConsumptionDayOut,
+    HourlyTrendOut,
+    HourPoint,
     MorningCloseOut,
     MorningClosePayload,
     RollupPoint,
@@ -557,6 +559,96 @@ def water_dashboard(society_id: UUID, days: int = Query(30, ge=1, le=120)) -> Wa
             weekly=_rollups(db, society_id, "week", 12),
             monthly=_rollups(db, society_id, "month", 12),
         )
+
+
+def _hourly_trend(db, hours_back: int = 24) -> HourlyTrendOut:
+    """Rolling hourly consumption over the MAIN tanks for the last `hours_back` hours.
+
+    Levels are read at discrete times, so we take the total main-tank level at each round,
+    and for every pair of consecutive rounds compute net use = (level_start − level_end) +
+    inflow_received, then spread that evenly across the hours the pair spans. Hours with no
+    reading of their own are therefore *averaged* across the gap (flagged `estimated`). A tank
+    refill nets out against its inflow; residual measurement noise is clamped to >= 0."""
+    now = datetime.now(IST)
+    end = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)  # include current hour
+    start = end - timedelta(hours=hours_back)
+    scope = [r for r in _scope_rows(db) if r["service"] in CONSUMPTION_SERVICES]
+    ids = [r["id"] for r in scope]
+    cons = [0.0] * hours_back
+    inf = [0.0] * hours_back
+    est = [False] * hours_back
+    if ids:
+        # All main-tank level readings from a bit before the window (to anchor the first hour).
+        rows = db.execute(text(
+            """
+            SELECT location_id, value, taken_at FROM readings
+            WHERE metric='level' AND superseded_by IS NULL AND value IS NOT NULL
+              AND location_id = ANY(:ids) AND taken_at <= :end AND taken_at >= :lb
+            ORDER BY taken_at
+            """
+        ), {"ids": ids, "end": end, "lb": start - timedelta(hours=hours_back)}).mappings().all()
+        by_t: dict = {}
+        for r in rows:
+            by_t.setdefault(r["taken_at"], {})[r["location_id"]] = float(r["value"])
+        cur: dict = {}
+        points: list[tuple[datetime, float]] = []  # (IST time, total main level) once all tanks known
+        for t in sorted(by_t):
+            cur.update(by_t[t])
+            if len(cur) == len(ids):
+                points.append((t.astimezone(IST), sum(cur.values())))
+
+        def bi(dt: datetime) -> int:
+            return int((dt - start).total_seconds() // 3600)
+
+        for (ta, la), (tb, lb) in zip(points, points[1:]):
+            span = (tb - ta).total_seconds()
+            if span <= 0:
+                continue
+            inflow = float(sum(_inflows(db, ta, tb).values()))
+            net = (la - lb) + inflow                       # consumption over [ta, tb]
+            seg0, seg1 = max(ta, start), min(tb, end)
+            if seg1 <= seg0:
+                continue
+            gap = span > 3600 * 1.5                         # spans >1.5h → averaged across a gap
+            cursor = seg0
+            while cursor < seg1:
+                i = bi(cursor)
+                b_end = start + timedelta(hours=i + 1)
+                chunk_end = min(b_end, seg1)
+                frac = (chunk_end - cursor).total_seconds() / span
+                if 0 <= i < hours_back:
+                    cons[i] += net * frac
+                    inf[i] += inflow * frac
+                    if gap:
+                        est[i] = True
+                cursor = chunk_end
+    hours = [
+        HourPoint(
+            hour=(start + timedelta(hours=i)).isoformat(),
+            label=(start + timedelta(hours=i)).strftime("%H:00"),
+            consumption_kl=round(max(0.0, cons[i]), 1),
+            inflow_kl=round(max(0.0, inf[i]), 1),
+            estimated=est[i],
+        )
+        for i in range(hours_back)
+    ]
+    return HourlyTrendOut(
+        as_of=now.isoformat(),
+        hours=hours,
+        peak_kl=round(max((h.consumption_kl for h in hours), default=0.0), 1),
+        total_kl=round(sum(h.consumption_kl for h in hours), 1),
+    )
+
+
+@report_router.get(
+    "/societies/{society_id}/water/hourly-trend",
+    response_model=HourlyTrendOut,
+    dependencies=[Depends(require_water_view)],
+)
+def water_hourly_trend(society_id: UUID, hours: int = Query(24, ge=6, le=72)) -> HourlyTrendOut:
+    """Rolling hourly main-tank consumption trend for the last `hours` hours (default 24)."""
+    with tenant_session(society_id) as db:
+        return _hourly_trend(db, hours)
 
 
 @report_router.post(

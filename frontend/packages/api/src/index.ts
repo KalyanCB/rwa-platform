@@ -61,6 +61,8 @@ export type {
   MorningCloseOut,
   TodayLive,
   WaterDashboardOut,
+  HourlyTrendOut,
+  HourPoint,
   ReadingTemplateOut,
   ReadingTemplateDetail,
   ReadingTemplateCreate,
