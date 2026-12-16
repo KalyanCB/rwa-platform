@@ -12,7 +12,7 @@ import { IssueBoard } from '../../../../src/softservices/IssueBoard';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 
-type Tab = 'staff' | 'routines' | 'issues';
+type Tab = 'staff' | 'routines' | 'issues' | 'forms';
 
 export default function SoftServicesHome() {
   const router = useRouter();
@@ -26,7 +26,11 @@ export default function SoftServicesHome() {
   // Only MC (committee) + app management build/edit the FORMS (checklist AND staff layouts).
   const canManageForms = privileged;
 
-  const initialTab: Tab = tabParam === 'staff' && canStaff ? 'staff' : tabParam === 'issues' ? 'issues' : 'routines';
+  const initialTab: Tab =
+    tabParam === 'staff' && canStaff ? 'staff'
+    : tabParam === 'issues' ? 'issues'
+    : tabParam === 'forms' && canManageForms ? 'forms'
+    : 'routines';
   const [tab, setTab] = useState<Tab>(initialTab);
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
@@ -93,6 +97,7 @@ export default function SoftServicesHome() {
     { key: 'staff', label: 'Staff Deployments', show: canStaff },
     { key: 'routines', label: 'Daily Routines', show: true },
     { key: 'issues', label: 'Issue Trackers', show: true },
+    { key: 'forms', label: 'Build Forms', show: canManageForms },
   ];
 
   return (
@@ -118,12 +123,9 @@ export default function SoftServicesHome() {
           {/* ── Staff Deployments ── */}
           {tab === 'staff' && (canStaff ? (
             <>
-              <View style={styles.sectHeadRow}>
-                <Text style={styles.subtitle}>Daily staff deployment sheets. Pick a layout to fill today's numbers.</Text>
-                {canManageForms && <Button title={creatingStaff ? '…' : '+ New layout'} variant="ghost" onPress={newStaffLayout} disabled={creatingStaff} />}
-              </View>
+              <Text style={styles.subtitle}>Daily staff deployment sheets. Pick a layout to fill today's numbers.</Text>
               {staffLayouts.length === 0 && (
-                <Card><Text style={styles.muted}>No staff layouts yet.{canManageForms ? ' Tap “+ New layout” to build one in the Form Builder (sections = departments, rows = areas/posts).' : ' Ask MC/management to set one up.'}</Text></Card>
+                <Card><Text style={styles.muted}>No staff layouts yet.{canManageForms ? ' Build one in the “Build Forms” tab (departments → rows).' : ' Ask MC/management to set one up in Build Forms.'}</Text></Card>
               )}
               {staffLayouts.map((t) => (
                 <Pressable key={t.id} onPress={() => router.push(`/society/${id}/softservices/staff/${t.id}`)}>
@@ -136,9 +138,6 @@ export default function SoftServicesHome() {
                   </Card>
                 </Pressable>
               ))}
-              {canManageForms && staffLayouts.length > 0 && (
-                <Text style={styles.hint}>Edit a layout's departments/rows via the Form Builder (open it, then Edit from the checklist list), or tap “+ New layout”.</Text>
-              )}
             </>
           ) : (
             <Card><Text style={styles.muted}>Staff Deployments is restricted to FM / AFM / Security Officer / CRM / MC.</Text></Card>
@@ -158,31 +157,6 @@ export default function SoftServicesHome() {
                   {canFill && <Button title="+ Log a round" onPress={() => router.push(`/society/${id}/softservices/start`)} />}
                 </View>
               </View>
-
-              {canManageForms && (
-                <>
-                  <View style={styles.tplHeadRow}>
-                    <Text style={styles.section}>Checklist forms</Text>
-                    <Button title={creating ? '…' : '+ New form'} variant="ghost" onPress={newChecklist} disabled={creating} />
-                  </View>
-                  {templates.length === 0 && <Card><Text style={styles.muted}>No checklists yet. Tap “+ New form” to build one.</Text></Card>}
-                  {templates.map((t) => (
-                    <Card key={t.id} style={styles.tplCard}>
-                      <View style={styles.tplHead}>
-                        <Text style={styles.tplName}>{t.name}</Text>
-                        <View style={[styles.areaBadge, t.area === 'tower' ? styles.areaTower : styles.areaCommon]}>
-                          <Text style={styles.areaTx}>{t.area === 'tower' ? 'TOWER' : 'COMMON AREA'}</Text>
-                        </View>
-                        {!t.active && <View style={styles.badgeOff}><Text style={styles.badgeOffTx}>inactive</Text></View>}
-                      </View>
-                      <Text style={styles.muted}>{t.section_count} sections · {t.task_count} tasks</Text>
-                      <View style={styles.tplActions}>
-                        <Button title="Edit" variant="ghost" onPress={() => router.push(`/society/${id}/softservices/edit/${t.id}`)} />
-                      </View>
-                    </Card>
-                  ))}
-                </>
-              )}
 
               <Text style={styles.section}>Recent submissions</Text>
               {subs.length === 0 && <Card><Text style={styles.muted}>No submissions yet.</Text></Card>}
@@ -209,6 +183,55 @@ export default function SoftServicesHome() {
               })}
             </>
           )}
+
+          {/* ── Build Forms (mgmt/MC only) ── */}
+          {tab === 'forms' && (canManageForms ? (
+            <>
+              <Text style={styles.subtitle}>Build the checklist forms (daily rounds) and the staff deployment layouts here. Everyone fills them from the other tabs.</Text>
+
+              <View style={styles.tplHeadRow}>
+                <Text style={styles.section}>Checklist forms</Text>
+                <Button title={creating ? '…' : '+ New form'} variant="ghost" onPress={newChecklist} disabled={creating} />
+              </View>
+              {templates.length === 0 && <Card><Text style={styles.muted}>No checklists yet. Tap “+ New form” to build one.</Text></Card>}
+              {templates.map((t) => (
+                <Card key={t.id} style={styles.tplCard}>
+                  <View style={styles.tplHead}>
+                    <Text style={styles.tplName}>{t.name}</Text>
+                    <View style={[styles.areaBadge, t.area === 'tower' ? styles.areaTower : styles.areaCommon]}>
+                      <Text style={styles.areaTx}>{t.area === 'tower' ? 'TOWER' : 'COMMON AREA'}</Text>
+                    </View>
+                    {!t.active && <View style={styles.badgeOff}><Text style={styles.badgeOffTx}>inactive</Text></View>}
+                  </View>
+                  <Text style={styles.muted}>{t.section_count} sections · {t.task_count} tasks</Text>
+                  <View style={styles.tplActions}>
+                    <Button title="Edit" variant="ghost" onPress={() => router.push(`/society/${id}/softservices/edit/${t.id}`)} />
+                  </View>
+                </Card>
+              ))}
+
+              <View style={styles.tplHeadRow}>
+                <Text style={styles.section}>Staff layouts</Text>
+                <Button title={creatingStaff ? '…' : '+ New layout'} variant="ghost" onPress={newStaffLayout} disabled={creatingStaff} />
+              </View>
+              {staffLayouts.length === 0 && <Card><Text style={styles.muted}>No staff layouts yet. Tap “+ New layout” — sections become departments (name one “Security” for shifts), rows become areas/posts.</Text></Card>}
+              {staffLayouts.map((t) => (
+                <Card key={t.id} style={styles.tplCard}>
+                  <View style={styles.tplHead}>
+                    <Text style={styles.tplName}>{t.name}</Text>
+                    <View style={[styles.areaBadge, styles.areaStaff]}>
+                      <Text style={styles.areaTx}>STAFF</Text>
+                    </View>
+                    {!t.active && <View style={styles.badgeOff}><Text style={styles.badgeOffTx}>inactive</Text></View>}
+                  </View>
+                  <Text style={styles.muted}>{t.section_count} departments · {t.task_count} rows</Text>
+                  <View style={styles.tplActions}>
+                    <Button title="Edit" variant="ghost" onPress={() => router.push(`/society/${id}/softservices/edit/${t.id}`)} />
+                  </View>
+                </Card>
+              ))}
+            </>
+          ) : null)}
 
           {/* ── Issue Trackers (HK Issues Kanban) ── */}
           {tab === 'issues' && id && <IssueBoard societyId={id} />}
@@ -242,6 +265,7 @@ const styles = StyleSheet.create({
   areaBadge: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 2 },
   areaCommon: { backgroundColor: '#1d3a2e' },
   areaTower: { backgroundColor: '#1d2e3a' },
+  areaStaff: { backgroundColor: '#3a2e1d' },
   areaTx: { color: colors.textSecondary, fontSize: 10, fontWeight: '800' },
   tplName: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
   tplActions: { flexDirection: 'row', gap: spacing(1), marginTop: spacing(1.5) },
