@@ -278,9 +278,14 @@ export default function WaterDashboardScreen() {
             Current stock{stock?.as_of ? ` · as of ${fmtIST(stock.as_of)}` : ''}
           </Text>
         </View>
-        {canClose && <Button
-          title="Calibrate Yesterday's Consumption"
-          onPress={() => router.push(`/society/${id}/water/close`)} variant="ghost" />}
+        {canClose && (
+          <View style={styles.calWrap}>
+            <Button
+              title="Calibrate Yesterday's Consumption"
+              onPress={() => router.push(`/society/${id}/water/close`)} variant="ghost" />
+            <Text style={styles.calHint}>6:30 yesterday → 6:30 today</Text>
+          </View>
+        )}
       </View>
       <ErrorText>{error}</ErrorText>
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
@@ -445,6 +450,8 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing(2), marginTop: spacing(1) },
   title: { fontSize: 28, fontWeight: '800', color: colors.textPrimary },
   subtitle: { fontSize: 14, color: colors.textSecondary, marginTop: 2 },
+  calWrap: { alignItems: 'center', gap: spacing(0.5) },
+  calHint: { fontSize: 11, color: colors.textMuted },
   section: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginTop: spacing(4), marginBottom: spacing(2) },
   notice: { fontSize: 13, color: colors.positive, backgroundColor: '#12301f', paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), borderRadius: radius.sm, marginTop: spacing(1) },
 

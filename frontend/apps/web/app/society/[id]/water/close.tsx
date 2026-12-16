@@ -74,8 +74,8 @@ export default function MorningCloseScreen() {
       .map(([location_id, v]) => ({ location_id, value: Number(v) }));
     if (readings.length === 0) { setError('Enter at least one tank level.'); return; }
     if (alreadyDone && typeof window !== 'undefined' && !window.confirm(
-      "You are trying to recalculate — today's 6:30 round is already recorded. "
-      + 'Saving overwrites the earlier round and re-closes yesterday. Proceed?'
+      "You are about to recalibrate — today's 6:30 round is already recorded. "
+      + "Saving overwrites the earlier round and recalculates yesterday's consumption. Proceed?"
     )) return;
     setBusy(true); setError(null);
     try {
@@ -91,11 +91,11 @@ export default function MorningCloseScreen() {
       <Breadcrumb items={[
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
         { label: 'Water', href: `/society/${id}/water` },
-        { label: 'Dashboard', href: `/society/${id}/water/dashboard` }, { label: '6:30 Close' },
+        { label: 'Dashboard', href: `/society/${id}/water/dashboard` }, { label: 'Calibrate' },
       ]} />
-      <Text style={styles.title}>Morning 6:30 — Close & Open</Text>
+      <Text style={styles.title}>Calibrate Yesterday's Consumption</Text>
       <Text style={styles.subtitle}>
-        Enter today's 6:30 AM Main-tank levels. This closes yesterday and opens today off the same reading.
+        Enter today's 6:30 AM Main-tank levels (6:30 yesterday → 6:30 today). This calibrates yesterday's consumption and opens today off the same reading.
         {openTs ? `  Recorded at ${openTs}.` : ''}
       </Text>
       <ErrorText>{error}</ErrorText>
@@ -103,12 +103,12 @@ export default function MorningCloseScreen() {
       {loading ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : !canClose ? (
-        <Card style={styles.note}><Text style={styles.noteTx}>Only AFM and above can record the 6:30 close.</Text></Card>
+        <Card style={styles.note}><Text style={styles.noteTx}>Only AFM and above can calibrate the 6:30 round.</Text></Card>
       ) : (
         <>
           {alreadyDone && (
             <Card style={styles.note}>
-              <Text style={styles.noteTx}>⚠ Today's 6:30 is already recorded. Saving again will recalculate it — it overwrites the earlier round and re-closes yesterday.</Text>
+              <Text style={styles.noteTx}>⚠ Today's 6:30 is already recorded. Saving again will recalibrate it — overwriting the earlier round and recalculating yesterday's consumption.</Text>
             </Card>
           )}
           {MAIN.map((m) => {
@@ -138,7 +138,7 @@ export default function MorningCloseScreen() {
             );
           })}
           <Button
-            title={busy ? 'Saving…' : alreadyDone ? 'Recalculate 6:30 — Close & Re-open' : 'Record 6:30 — Close Yesterday & Open Today'}
+            title={busy ? 'Saving…' : alreadyDone ? "Recalibrate Yesterday's Consumption" : "Calibrate Yesterday's Consumption"}
             onPress={save} disabled={busy} />
           <Text style={styles.footHint}>Fire tanks are a static reserve — not part of the daily round.</Text>
         </>
