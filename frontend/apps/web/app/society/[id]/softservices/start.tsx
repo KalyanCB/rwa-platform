@@ -9,7 +9,7 @@ import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 
-type Step = 'root' | 'tower' | 'floor' | 'common';
+type Step = 'root' | 'commonForm' | 'common' | 'towerForm' | 'tower' | 'floor';
 
 export default function StartRound() {
   const router = useRouter();
@@ -23,6 +23,7 @@ export default function StartRound() {
 
   const [step, setStep] = useState<Step>('root');
   const [tower, setTower] = useState<ChecklistTowerOption | null>(null);
+  const [picked, setPicked] = useState<ChecklistTemplateOut | null>(null);
   const [commonSections, setCommonSections] = useState<{ id: string; name: string }[]>([]);
   const [commonBusy, setCommonBusy] = useState(false);
 
@@ -36,8 +37,10 @@ export default function StartRound() {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  const commonTpl = templates.find((t) => t.area === 'common_area' && t.active) ?? templates.find((t) => t.area === 'common_area');
-  const towerTpl = templates.find((t) => t.area === 'tower' && t.active) ?? templates.find((t) => t.area === 'tower');
+  // There can be several forms per area (e.g. a daily Common Area Round + a monthly
+  // dusting). Only active forms are runnable; when >1 we let the user pick the form first.
+  const commonTpls = templates.filter((t) => t.area === 'common_area' && t.active);
+  const towerTpls = templates.filter((t) => t.area === 'tower' && t.active);
 
   const goFill = (tplId: string, q: Record<string, string>) => {
     const qs = new URLSearchParams(q).toString();
@@ -46,14 +49,26 @@ export default function StartRound() {
 
   const pickTower = (c: ChecklistTowerOption) => { setTower(c); setStep('floor'); };
 
-  const pickCommon = async () => {
-    if (!commonTpl) return;
-    setStep('common'); setCommonBusy(true); setError(null);
+  // Load a chosen common-area form's sections (the pickable micro-locations).
+  const openCommonForm = async (tpl: ChecklistTemplateOut) => {
+    setPicked(tpl); setStep('common'); setCommonBusy(true); setError(null); setCommonSections([]);
     try {
-      const detail = await api.admin.getChecklistTemplate(id!, commonTpl.id);
+      const detail = await api.admin.getChecklistTemplate(id!, tpl.id);
       setCommonSections(detail.sections.map((s) => ({ id: s.id, name: s.name })));
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load locations'); }
     finally { setCommonBusy(false); }
+  };
+
+  const startCommon = () => {
+    const only = commonTpls.length === 1 ? commonTpls[0] : null;
+    if (only) return openCommonForm(only);
+    if (commonTpls.length > 1) setStep('commonForm');
+  };
+
+  const startTower = () => {
+    const only = towerTpls.length === 1 ? towerTpls[0] : null;
+    if (only) { setPicked(only); setStep('tower'); return; }
+    if (towerTpls.length > 1) setStep('towerForm');
   };
 
   return (
@@ -70,22 +85,30 @@ export default function StartRound() {
         <>
           {step === 'root' && (
             <>
-              <Pressable onPress={pickCommon} disabled={!commonTpl}>
+              <Pressable onPress={startCommon} disabled={commonTpls.length === 0}>
                 <Card style={styles.pickCard}>
                   <Text style={styles.pickIcon}>🌳</Text>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.pickName}>Common area → location</Text>
-                    <Text style={styles.muted}>{commonTpl ? `${commonTpl.section_count} locations · pick one` : 'No common-area checklist set up'}</Text>
+                    <Text style={styles.pickName}>Common area{commonTpls.length > 1 ? ' → form' : ' → location'}</Text>
+                    <Text style={styles.muted}>
+                      {commonTpls.length === 0 ? 'No common-area checklist set up'
+                        : commonTpls.length === 1 ? `${commonTpls[0]?.section_count ?? 0} locations · pick one`
+                        : `${commonTpls.length} checklists · pick one`}
+                    </Text>
                   </View>
                   <Text style={styles.chev}>›</Text>
                 </Card>
               </Pressable>
-              <Pressable onPress={() => setStep('tower')}>
+              <Pressable onPress={startTower} disabled={towerTpls.length === 0}>
                 <Card style={styles.pickCard}>
                   <Text style={styles.pickIcon}>🏢</Text>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.pickName}>Tower → floor</Text>
-                    <Text style={styles.muted}>{towers.length} towers · one floor per round</Text>
+                    <Text style={styles.pickName}>Tower{towerTpls.length > 1 ? ' → form' : ' → floor'}</Text>
+                    <Text style={styles.muted}>
+                      {towerTpls.length === 0 ? 'No tower checklist set up'
+                        : towerTpls.length === 1 ? `${towers.length} towers · one floor per round`
+                        : `${towerTpls.length} checklists · pick one`}
+                    </Text>
                   </View>
                   <Text style={styles.chev}>›</Text>
                 </Card>
@@ -93,14 +116,46 @@ export default function StartRound() {
             </>
           )}
 
-          {step === 'common' && (
+          {step === 'commonForm' && (
             <>
               <Pressable onPress={() => setStep('root')}><Text style={styles.back}>‹ Back</Text></Pressable>
-              <Text style={styles.section}>Common area · choose location</Text>
+              <Text style={styles.section}>Common area · choose checklist</Text>
+              {commonTpls.map((t) => (
+                <Pressable key={t.id} onPress={() => openCommonForm(t)}>
+                  <Card style={styles.pickCard}>
+                    <Text style={styles.pickIcon}>🧾</Text>
+                    <View style={{ flex: 1 }}><Text style={styles.pickName}>{t.name}</Text><Text style={styles.muted}>{t.section_count} locations</Text></View>
+                    <Text style={styles.chev}>›</Text>
+                  </Card>
+                </Pressable>
+              ))}
+            </>
+          )}
+
+          {step === 'towerForm' && (
+            <>
+              <Pressable onPress={() => setStep('root')}><Text style={styles.back}>‹ Back</Text></Pressable>
+              <Text style={styles.section}>Tower · choose checklist</Text>
+              {towerTpls.map((t) => (
+                <Pressable key={t.id} onPress={() => { setPicked(t); setStep('tower'); }}>
+                  <Card style={styles.pickCard}>
+                    <Text style={styles.pickIcon}>🧾</Text>
+                    <View style={{ flex: 1 }}><Text style={styles.pickName}>{t.name}</Text><Text style={styles.muted}>{t.section_count} sections</Text></View>
+                    <Text style={styles.chev}>›</Text>
+                  </Card>
+                </Pressable>
+              ))}
+            </>
+          )}
+
+          {step === 'common' && (
+            <>
+              <Pressable onPress={() => setStep(commonTpls.length > 1 ? 'commonForm' : 'root')}><Text style={styles.back}>‹ Back</Text></Pressable>
+              <Text style={styles.section}>{picked?.name ?? 'Common area'} · choose location</Text>
               {commonBusy && <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(2) }} />}
               {!commonBusy && commonSections.length === 0 && <Card><Text style={styles.muted}>No locations in this checklist.</Text></Card>}
               {commonSections.map((s) => (
-                <Pressable key={s.id} onPress={() => commonTpl && goFill(commonTpl.id, {
+                <Pressable key={s.id} onPress={() => picked && goFill(picked.id, {
                   section_id: s.id, loc: `Common area · ${s.name}`,
                 })}>
                   <Card style={styles.pickCard}>
@@ -115,8 +170,8 @@ export default function StartRound() {
 
           {step === 'tower' && (
             <>
-              <Pressable onPress={() => setStep('root')}><Text style={styles.back}>‹ Back</Text></Pressable>
-              <Text style={styles.section}>Choose a tower</Text>
+              <Pressable onPress={() => setStep(towerTpls.length > 1 ? 'towerForm' : 'root')}><Text style={styles.back}>‹ Back</Text></Pressable>
+              <Text style={styles.section}>{towerTpls.length > 1 && picked ? `${picked.name} · ` : ''}Choose a tower</Text>
               {towers.length === 0 && <Card><Text style={styles.muted}>No towers found.</Text></Card>}
               {towers.map((c) => (
                 <Pressable key={c.cluster_id} onPress={() => pickTower(c)}>
@@ -137,7 +192,7 @@ export default function StartRound() {
               {tower.floors.length === 0 && <Card><Text style={styles.muted}>No floors found.</Text></Card>}
               <View style={styles.floorGrid}>
                 {[...tower.floors].reverse().map((f) => (
-                  <Pressable key={f.sub_cluster_id} onPress={() => towerTpl && goFill(towerTpl.id, {
+                  <Pressable key={f.sub_cluster_id} onPress={() => picked && goFill(picked.id, {
                     cluster_id: tower.cluster_id, sub_cluster_id: f.sub_cluster_id,
                     loc: `${tower.name} · ${f.name}`,
                   })} style={styles.floorChip}>
