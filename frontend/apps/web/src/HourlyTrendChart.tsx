@@ -58,7 +58,7 @@ export function HourlyTrendChart({ hours, peak, height = 100 }: {
           const bh = on ? Math.max(3, (h.consumption_kl / max) * barMax) : 0;
           const isSel = sel === i;
           const isNow = i === 0;
-          const xlabel = isNow ? 'now' : (i % 6 === 0 ? fmtHour(h.label) : '');
+          const xlabel = isNow ? 'now' : fmtHour(h.label);
           return (
             <Pressable
               key={h.hour}
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   barArea: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   bar: { width: '72%', borderRadius: 2, minHeight: 0 },
   inflowDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#3dd6c4', marginBottom: 2 },
-  xlabel: { color: colors.textMuted, fontSize: 9, marginTop: 3, height: X_ROW },
+  xlabel: { color: colors.textMuted, fontSize: 8, marginTop: 3, height: X_ROW },
   xlabelNow: { color: colors.accent, fontWeight: '800' },
   dirCaption: { color: colors.textMuted, fontSize: 10, marginTop: 4 },
   legend: { flexDirection: 'row', gap: spacing(1.5), marginTop: spacing(1), flexWrap: 'wrap' },
