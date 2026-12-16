@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { api } from '../src/api';
+import { Icon } from '../src/icons';
 import { buildConsoleMenu } from '../src/nav';
 import { useAuthStore } from '../src/store';
 import { colors, spacing } from '../src/theme';
@@ -121,12 +122,20 @@ function ConsoleMenu({ societyId, onClose, onChangePin, onSignOut }: {
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: spacing(2) }}>
             <Pressable style={drawer.item} onPress={() => go(`/society/${societyId}`)}>
-              <Text style={drawer.itemTitle}>🏠  Console home</Text>
+              <View style={drawer.itemRow}>
+                <Icon name="home" size={20} color={colors.textSecondary} />
+                <Text style={drawer.itemTitle}>Console home</Text>
+              </View>
             </Pressable>
             {items.map((it) => (
               <Pressable key={it.key} style={drawer.item} onPress={() => go(it.href)}>
-                <Text style={drawer.itemTitle}>{it.icon ? `${it.icon}  ` : ''}{it.title}</Text>
-                <Text style={drawer.itemDesc} numberOfLines={1}>{it.desc}</Text>
+                <View style={drawer.itemRow}>
+                  {it.icon && <Icon name={it.icon} size={20} color={colors.textSecondary} />}
+                  <View style={{ flex: 1 }}>
+                    <Text style={drawer.itemTitle}>{it.title}</Text>
+                    <Text style={drawer.itemDesc} numberOfLines={1}>{it.desc}</Text>
+                  </View>
+                </View>
               </Pressable>
             ))}
             <View style={drawer.sep} />
@@ -152,6 +161,7 @@ const drawer = StyleSheet.create({
   title: { color: colors.textPrimary, fontSize: 18, fontWeight: '800' },
   close: { color: colors.textSecondary, fontSize: 18, fontWeight: '800' },
   item: { paddingHorizontal: spacing(2.5), paddingVertical: spacing(1.5), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5) },
   itemTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   itemDesc: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
   sep: { height: spacing(1) },

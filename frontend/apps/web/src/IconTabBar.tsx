@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Icon, type IconName } from './icons';
 import { colors, radius, spacing } from './theme';
 
 export type IconTabItem = {
   key: string;
   label: string;
-  icon: string;          // emoji glyph
+  icon: IconName;
   active: boolean;
   onPress: () => void;
 };
@@ -18,11 +19,17 @@ export type IconTabItem = {
  */
 export function IconTabBar({ tabs }: { tabs: IconTabItem[] }) {
   const [hover, setHover] = useState<string | null>(null);
+  // Touch devices have no hover, so icon-only tabs could never reveal their label there.
+  // On those (coarse pointer / no hover) show every tab's label; keep collapse on desktop.
+  const canHover = useMemo(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true;
+    return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  }, []);
   return (
     <View style={styles.bar}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {tabs.map((t) => {
-          const expanded = t.active || hover === t.key;
+          const expanded = t.active || hover === t.key || !canHover;
           return (
             <Pressable
               key={t.key}
@@ -33,7 +40,7 @@ export function IconTabBar({ tabs }: { tabs: IconTabItem[] }) {
               hitSlop={4}
               accessibilityLabel={t.label}
             >
-              <Text style={[styles.icon, t.active && styles.iconOn]}>{t.icon}</Text>
+              <Icon name={t.icon} size={19} color={t.active ? colors.accent : colors.textSecondary} />
               {expanded && (
                 <Text numberOfLines={1} style={[styles.label, t.active && styles.labelOn]}>{t.label}</Text>
               )}
@@ -56,8 +63,6 @@ const styles = StyleSheet.create({
   },
   tabWide: { backgroundColor: colors.panel },
   tabOn: { borderBottomColor: colors.accent, backgroundColor: 'transparent' },
-  icon: { fontSize: 17 },
-  iconOn: {},
   label: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
   labelOn: { color: colors.accent, fontWeight: '800' },
 });

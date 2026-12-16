@@ -9,6 +9,7 @@ import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { fmtIST } from '../../../../src/datetime';
 import { IconTabBar } from '../../../../src/IconTabBar';
+import type { IconName } from '../../../../src/icons';
 import { IssueBoard } from '../../../../src/softservices/IssueBoard';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
@@ -94,11 +95,11 @@ export default function SoftServicesHome() {
     } finally { setCreatingStaff(false); }
   };
 
-  const TABS: { key: Tab; label: string; icon: string; show: boolean }[] = [
-    { key: 'staff', label: 'Staff Deployments', icon: '👥', show: canStaff },
-    { key: 'routines', label: 'Daily Routines', icon: '📋', show: true },
-    { key: 'issues', label: 'Issue Trackers', icon: '🛠', show: true },
-    { key: 'forms', label: 'Build Forms', icon: '🏗', show: canManageForms },
+  const TABS: { key: Tab; label: string; icon: IconName; show: boolean }[] = [
+    { key: 'staff', label: 'Staff Deployments', icon: 'users', show: canStaff },
+    { key: 'routines', label: 'Daily Routines', icon: 'checklist', show: true },
+    { key: 'issues', label: 'Issue Trackers', icon: 'tool', show: true },
+    { key: 'forms', label: 'Build Forms', icon: 'edit', show: canManageForms },
   ];
 
   return (

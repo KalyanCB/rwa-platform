@@ -2,10 +2,12 @@
 // used by the console landing page (tiles) and the top-bar hamburger menu.
 import type { Me } from '@rwa/api';
 
+import type { IconName } from './icons';
+
 export type MenuItem = {
   key: string;
   title: string;
-  icon?: string; // section glyph, shared with the hamburger menu
+  icon?: IconName; // section glyph, shared with the hamburger menu
   desc: string;
   href?: string;
   soon?: boolean;
@@ -20,10 +22,11 @@ const HK_ROLES = ['HK Supervisor', 'AFM', 'Security Officer', 'FM', 'CRM', 'MC']
 const ACTION_ROLES = ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
 
 // One glyph per section — shared between the console tiles and the hamburger menu.
-const SECTION_ICONS: Record<string, string> = {
-  exec: '📈', clusters: '🏢', amc: '📄', water: '💧', softservices: '🧹',
-  action: '🗂', assets: '🔧', readings: '📊', members: '👥', access: '🔐',
-  approvals: '☑️', leases: '🔑', compliance: '📋',
+const SECTION_ICONS: Record<string, IconName> = {
+  exec: 'trending-up', clusters: 'layers', amc: 'file-text', water: 'droplet',
+  softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
+  members: 'users', access: 'lock', approvals: 'check-circle', leases: 'key',
+  compliance: 'shield',
 };
 
 /** The role-filtered console menu for a society, derived entirely from `me`. */
@@ -70,5 +73,5 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
       if (it.exec) return privileged || me?.tier === 'management';
       return can(it.perm);
     })
-    .map((it) => ({ ...it, icon: it.icon ?? SECTION_ICONS[it.key] ?? '•' }));
+    .map((it) => ({ ...it, icon: it.icon ?? SECTION_ICONS[it.key] }));
 }
