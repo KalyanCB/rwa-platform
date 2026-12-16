@@ -13,27 +13,33 @@ export type IconTabItem = {
 };
 
 /**
- * A compact, space-saving tab strip: the active tab shows icon + label, the rest show
- * only their icon. Hovering an icon-only tab expands it to reveal the label (web), and
- * navigating to a tab keeps it expanded. Horizontally scrollable so it never overflows.
+ * A compact, space-saving tab strip: the active tab shows icon + label, the rest collapse
+ * to just their icon. Desktop reveals a collapsed tab's label on hover. Touch has no hover,
+ * so the first tap on a collapsed tab expands it (peek) and a second tap navigates.
+ * Horizontally scrollable so it never overflows.
  */
 export function IconTabBar({ tabs }: { tabs: IconTabItem[] }) {
   const [hover, setHover] = useState<string | null>(null);
-  // Touch devices have no hover, so icon-only tabs could never reveal their label there.
-  // On those (coarse pointer / no hover) show every tab's label; keep collapse on desktop.
+  const [peek, setPeek] = useState<string | null>(null); // touch: tab revealed but not yet navigated
   const canHover = useMemo(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return true;
     return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   }, []);
+
+  const press = (t: IconTabItem) => {
+    if (canHover || t.active || peek === t.key) { setPeek(null); t.onPress(); }
+    else setPeek(t.key); // first tap on a collapsed tab reveals its label
+  };
+
   return (
     <View style={styles.bar}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {tabs.map((t) => {
-          const expanded = t.active || hover === t.key || !canHover;
+          const expanded = t.active || hover === t.key || peek === t.key;
           return (
             <Pressable
               key={t.key}
-              onPress={t.onPress}
+              onPress={() => press(t)}
               onHoverIn={() => setHover(t.key)}
               onHoverOut={() => setHover((h) => (h === t.key ? null : h))}
               style={[styles.tab, expanded && styles.tabWide, t.active && styles.tabOn]}
