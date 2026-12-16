@@ -186,6 +186,33 @@ def require_softservice_manage(request: Request, principal: Principal = Depends(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="only MC / management can edit checklist forms")
 
 
+# Payments & Procurement — the finance workflow engine.
+#   manage (edit workflow config): MC (committee) + app management only.
+#   use (raise requests, act on stages): the ops + finance chain; stage-level role is
+#   enforced per stage inside the engine, this is the coarse gate.
+FINANCE_USE_ROLES = {"AFM", "FM", "CRM", "MC", "Accountant", "Security Officer"}
+
+
+def require_finance_manage(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Edit the Payments & Procurement workflow config — MC (committee) / app management only."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee":
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="only MC / management can edit payment workflows")
+
+
+def require_finance_use(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Raise/act on payment requests — App Admin, Committee, or the FM/AFM/CRM/Accountant chain."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier in ("committee", "management") or principal.role in FINANCE_USE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM/Accountant/MC required")
+
+
 # Staff Assignment (Daily HK Staff Deployment sheet) — the ops leads only: FM, AFM,
 # Security Officer (SO), CRM, MC (+ app management). NOT the whole HK chain (no HK
 # Supervisor / ASO), unlike the checklist rounds and the issue tracker.
