@@ -279,7 +279,7 @@ export default function WaterDashboardScreen() {
           </Text>
         </View>
         {canClose && <Button
-          title={today?.opening_fresh ? '6:30 recorded today · edit' : 'Close Yesterday'}
+          title={today?.opening_fresh ? "Edit today's 6:30" : 'Close Yesterday'}
           onPress={() => router.push(`/society/${id}/water/close`)} variant="ghost" />}
       </View>
       <ErrorText>{error}</ErrorText>
