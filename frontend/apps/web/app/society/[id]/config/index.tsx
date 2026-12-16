@@ -32,6 +32,27 @@ function groups(id: string): Group[] {
         { title: 'AMC / Equipment Contracts', desc: 'Asset maintenance contracts · warranty · PPM', href: `/society/${id}/contracts` },
       ],
     },
+    {
+      key: 'structure', title: 'Estate Structure', desc: 'The physical layout everything hangs off.',
+      items: [
+        { title: 'Clusters & Towers', desc: 'Towers, clubhouse, podium — sub-clusters & floors', href: `/society/${id}/clusters` },
+        { title: 'Assets', desc: 'Equipment directory across the society, by cluster', href: `/society/${id}/assets` },
+      ],
+    },
+    {
+      key: 'people', title: 'People & Access', desc: 'Who is in the system and what they can do.',
+      items: [
+        { title: 'Members', desc: 'Committee, management & staff directory', href: `/society/${id}/members` },
+        { title: 'Role Access (RBAC)', desc: 'What each role can do, per resource', href: `/society/${id}/access` },
+        { title: 'Approvals', desc: 'Maker-checker queue for committee-sensitive changes', href: `/society/${id}/approvals` },
+      ],
+    },
+    {
+      key: 'society', title: 'Society Settings', desc: 'Tenant-wide defaults.',
+      items: [
+        { title: 'Society Settings', desc: 'Operational-day boundary, timezone, slug & branding', soon: true },
+      ],
+    },
   ];
 }
 
