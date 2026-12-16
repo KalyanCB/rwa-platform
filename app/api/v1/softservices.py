@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 
 from app.auth.deps import (
     require_softservice_fill,
+    require_softservice_manage,
     require_softservice_verify,
     require_softservice_view,
 )
@@ -213,9 +214,9 @@ def get_template(society_id: UUID, template_id: UUID) -> TemplateDetail:
         return _template_detail(db, _get(db, ChecklistTemplate, template_id, "template"))
 
 
-# ── Templates / sections / tasks editing (verify = AFM and above) ─────────────────
+# ── Templates / sections / tasks editing (manage = MC / app management only) ──────
 @router.post("/societies/{society_id}/checklist-templates", response_model=TemplateDetail, status_code=201,
-             dependencies=[Depends(require_softservice_verify)])
+             dependencies=[Depends(require_softservice_manage)])
 def create_template(society_id: UUID, payload: TemplateCreate) -> TemplateDetail:
     with tenant_session(society_id) as db:
         t = ChecklistTemplate(society_id=society_id, **payload.model_dump())
@@ -225,7 +226,7 @@ def create_template(society_id: UUID, payload: TemplateCreate) -> TemplateDetail
 
 
 @router.patch("/societies/{society_id}/checklist-templates/{template_id}", response_model=TemplateOut,
-              dependencies=[Depends(require_softservice_verify)])
+              dependencies=[Depends(require_softservice_manage)])
 def update_template(society_id: UUID, template_id: UUID, payload: TemplateUpdate) -> TemplateOut:
     with tenant_session(society_id) as db:
         t = _get(db, ChecklistTemplate, template_id, "template")
@@ -236,14 +237,14 @@ def update_template(society_id: UUID, template_id: UUID, payload: TemplateUpdate
 
 
 @router.delete("/societies/{society_id}/checklist-templates/{template_id}", status_code=204,
-               dependencies=[Depends(require_softservice_verify)])
+               dependencies=[Depends(require_softservice_manage)])
 def delete_template(society_id: UUID, template_id: UUID) -> None:
     with tenant_session(society_id) as db:
         db.delete(_get(db, ChecklistTemplate, template_id, "template"))
 
 
 @router.post("/societies/{society_id}/checklist-templates/{template_id}/sections", response_model=SectionOut,
-             status_code=201, dependencies=[Depends(require_softservice_verify)])
+             status_code=201, dependencies=[Depends(require_softservice_manage)])
 def add_section(society_id: UUID, template_id: UUID, payload: SectionCreate) -> SectionOut:
     with tenant_session(society_id) as db:
         _get(db, ChecklistTemplate, template_id, "template")
@@ -263,7 +264,7 @@ def add_section(society_id: UUID, template_id: UUID, payload: SectionCreate) -> 
 
 
 @router.patch("/societies/{society_id}/checklist-sections/{section_id}", response_model=SectionOut,
-              dependencies=[Depends(require_softservice_verify)])
+              dependencies=[Depends(require_softservice_manage)])
 def update_section(society_id: UUID, section_id: UUID, payload: SectionUpdate) -> SectionOut:
     with tenant_session(society_id) as db:
         s = _get(db, ChecklistSection, section_id, "section")
@@ -274,14 +275,14 @@ def update_section(society_id: UUID, section_id: UUID, payload: SectionUpdate) -
 
 
 @router.delete("/societies/{society_id}/checklist-sections/{section_id}", status_code=204,
-               dependencies=[Depends(require_softservice_verify)])
+               dependencies=[Depends(require_softservice_manage)])
 def delete_section(society_id: UUID, section_id: UUID) -> None:
     with tenant_session(society_id) as db:
         db.delete(_get(db, ChecklistSection, section_id, "section"))
 
 
 @router.post("/societies/{society_id}/checklist-sections/{section_id}/tasks", response_model=TaskOut,
-             status_code=201, dependencies=[Depends(require_softservice_verify)])
+             status_code=201, dependencies=[Depends(require_softservice_manage)])
 def add_task(society_id: UUID, section_id: UUID, payload: TaskCreate) -> TaskOut:
     with tenant_session(society_id) as db:
         _get(db, ChecklistSection, section_id, "section")
@@ -295,7 +296,7 @@ def add_task(society_id: UUID, section_id: UUID, payload: TaskCreate) -> TaskOut
 
 
 @router.patch("/societies/{society_id}/checklist-tasks/{task_id}", response_model=TaskOut,
-              dependencies=[Depends(require_softservice_verify)])
+              dependencies=[Depends(require_softservice_manage)])
 def update_task(society_id: UUID, task_id: UUID, payload: TaskUpdate) -> TaskOut:
     with tenant_session(society_id) as db:
         t = _get(db, ChecklistTask, task_id, "task")
@@ -306,7 +307,7 @@ def update_task(society_id: UUID, task_id: UUID, payload: TaskUpdate) -> TaskOut
 
 
 @router.delete("/societies/{society_id}/checklist-tasks/{task_id}", status_code=204,
-               dependencies=[Depends(require_softservice_verify)])
+               dependencies=[Depends(require_softservice_manage)])
 def delete_task(society_id: UUID, task_id: UUID) -> None:
     with tenant_session(society_id) as db:
         db.delete(_get(db, ChecklistTask, task_id, "task"))

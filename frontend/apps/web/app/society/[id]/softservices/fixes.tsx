@@ -25,7 +25,7 @@ export default function Fixes() {
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const canVerify = privileged || ['AFM', 'Security Officer', 'FM'].includes(me?.role ?? '');
-  const canFill = canVerify || me?.role === 'HK Supervisor';
+  const canFill = privileged || ['HK Supervisor', 'AFM', 'Security Officer', 'FM', 'CRM', 'MC'].includes(me?.role ?? '');
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [tab, setTab] = useState('open');

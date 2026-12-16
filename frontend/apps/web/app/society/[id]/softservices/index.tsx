@@ -16,8 +16,11 @@ export default function SoftServicesHome() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  // The whole section is open to the ops chain (HK/AFM/FM/CRM/MC) to view + submit.
+  const canFill = privileged || ['HK Supervisor', 'AFM', 'Security Officer', 'FM', 'CRM', 'MC'].includes(me?.role ?? '');
   const canVerify = privileged || ['AFM', 'Security Officer', 'FM'].includes(me?.role ?? '');
-  const canFill = canVerify || me?.role === 'HK Supervisor';
+  // Only the Managing Committee (MC) + app management can build/edit the checklist forms.
+  const canManageForms = privileged;
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [templates, setTemplates] = useState<ChecklistTemplateOut[]>([]);
@@ -83,7 +86,7 @@ export default function SoftServicesHome() {
         {canFill && <Button title="+ Log a round" onPress={() => router.push(`/society/${id}/softservices/start`)} />}
       </View>
       <View style={styles.navRow}>
-        {canVerify && (
+        {canFill && (
           <Pressable onPress={() => router.push(`/society/${id}/softservices/board`)} style={styles.navChip}>
             <Text style={styles.navTx}>📊 Live coverage</Text>
           </Pressable>
@@ -98,7 +101,7 @@ export default function SoftServicesHome() {
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : (
         <>
-          {canVerify && (
+          {canManageForms && (
             <>
               <View style={styles.tplHeadRow}>
                 <Text style={styles.section}>Checklist forms</Text>

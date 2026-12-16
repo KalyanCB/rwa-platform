@@ -22,16 +22,22 @@ export const fmtISTDate = (iso?: string | null): string => {
 /** "14 Dec 2026, 6:30 pm" (alias of fmtIST but never null → dash). */
 export const dtIST = (iso?: string | null): string => fmtIST(iso) ?? '—';
 
-/** Current IST wall-clock as "YYYY-MM-DD HH:MM" for the taken-at input default. */
-export function nowIST(): string {
+/** A Date as IST wall-clock "YYYY-MM-DD HH:MM" for the taken-at / time-in inputs. */
+export function istLocal(d: Date = new Date()): string {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {
       timeZone: IST, year: 'numeric', month: '2-digit', day: '2-digit',
       hour: '2-digit', minute: '2-digit', hour12: false,
-    }).formatToParts(new Date()).map((x) => [x.type, x.value]),
+    }).formatToParts(d).map((x) => [x.type, x.value]),
   );
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
+
+/** Current IST wall-clock as "YYYY-MM-DD HH:MM" for the taken-at input default. */
+export const nowIST = (): string => istLocal();
+
+/** A stored UTC ISO instant back to IST wall-clock "YYYY-MM-DD HH:MM" for editing. */
+export const isoToIstLocal = (iso?: string | null): string => (iso ? istLocal(new Date(iso)) : '');
 
 /** Interpret a "YYYY-MM-DD HH:MM" entry as IST wall-clock and return the UTC ISO instant. */
 export function istLocalToIso(local: string): string {

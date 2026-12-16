@@ -7,7 +7,7 @@ import type { ChecklistTemplateDetail, SocietyResponse } from '@rwa/api';
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { Button, Card, ErrorText, Field } from '../../../../../src/components';
-import { istLocalToIso } from '../../../../../src/datetime';
+import { isoToIstLocal, istLocalToIso, nowIST } from '../../../../../src/datetime';
 import { useAuthStore } from '../../../../../src/store';
 import { colors, radius, spacing } from '../../../../../src/theme';
 
@@ -84,6 +84,9 @@ export default function FillChecklist() {
         if (round.performer) setPerformer(round.performer);
         else if (me?.name) setPerformer(me.name);
         if (round.workers_attended != null) setWorkers(String(round.workers_attended));
+        // Time in / out default to now (IST), editable; a resumed round keeps its saved times.
+        setTimeIn(round.time_in ? isoToIstLocal(round.time_in) : nowIST());
+        setTimeOut(round.time_out ? isoToIstLocal(round.time_out) : nowIST());
         if (round.notes) setNotes(round.notes);
         setRoundPhotos((round.photos ?? []).map((k) => ({ key: k, preview: '' })));
       })

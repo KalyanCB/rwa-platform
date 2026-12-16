@@ -10,12 +10,12 @@ export type MenuItem = {
   soon?: boolean;
   perm?: string; // permission required (members); omitted = privileged-only
   privilegedOnly?: boolean; // committee / platform-admin only
-  hk?: boolean; // Soft Services — HK Supervisor / AFM / Security Officer / FM (+ privileged)
+  hk?: boolean; // Soft Services — HK Supervisor / AFM / Security Officer / FM / CRM / MC (+ privileged)
   action?: boolean; // Action Board — AFM / Security Officer / FM / CRM / MC (+ privileged)
   exec?: boolean; // Executive Dashboard — committee (MC) + management
 };
 
-const HK_ROLES = ['HK Supervisor', 'AFM', 'Security Officer', 'FM'];
+const HK_ROLES = ['HK Supervisor', 'AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
 const ACTION_ROLES = ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
 
 /** The role-filtered console menu for a society, derived entirely from `me`. */

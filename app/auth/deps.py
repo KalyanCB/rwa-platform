@@ -126,14 +126,16 @@ def require_inlet_correct(request: Request, principal: Principal = Depends(get_p
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM/MC required")
 
 
-# Soft Services (housekeeping) hierarchy: HK Supervisor » AFM » FM (» Committee » App Admin).
-# HK Supervisor runs a checklist round; AFM and above verify it and manage templates.
-SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "Security Officer", "FM"}
+# Soft Services (housekeeping). The whole section is given to the full ops chain —
+# HK Supervisor, AFM, FM, CRM, MC — who can all view + submit (run) a checklist round.
+# AFM and above verify a live round. Only the Managing Committee (MC) and app management
+# can build/edit the checklist FORMS (templates) — everyone else just submits them.
+SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "Security Officer", "FM", "CRM", "MC"}
 SOFTSERVICE_VERIFY_ROLES = {"AFM", "Security Officer", "FM"}
 
 
 def require_softservice_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
-    """View soft-services checklists — App Admin, Committee, or the HK chain (HK Supervisor/AFM/FM)."""
+    """View soft-services checklists — App Admin, Committee, or the ops chain (HK/AFM/FM/CRM/MC)."""
     if principal.kind == "platform_admin":
         return principal
     _scope_society(principal, request)
@@ -143,23 +145,33 @@ def require_softservice_view(request: Request, principal: Principal = Depends(ge
 
 
 def require_softservice_fill(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
-    """Run a checklist round (submit a filled form) — HK Supervisor and above."""
+    """Run a checklist round (submit a filled form) — the ops chain (HK/AFM/FM/CRM/MC)."""
     if principal.kind == "platform_admin":
         return principal
     _scope_society(principal, request)
     if principal.tier == "committee" or principal.role in SOFTSERVICE_FILL_ROLES:
         return principal
-    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HK Supervisor and above required")
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="soft-services submit access required")
 
 
 def require_softservice_verify(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
-    """Verify a live submission, or build/edit templates — AFM and above."""
+    """Verify a live submission (and raise/verify observations) — AFM and above."""
     if principal.kind == "platform_admin":
         return principal
     _scope_society(principal, request)
     if principal.tier == "committee" or principal.role in SOFTSERVICE_VERIFY_ROLES:
         return principal
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM and above required")
+
+
+def require_softservice_manage(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Create/edit checklist FORMS (templates/sections/tasks) — only MC (committee) and app management."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee":
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="only MC / management can edit checklist forms")
 
 
 # Action Tracker — community action items juggled between AFM < FM < CRM < MC.
