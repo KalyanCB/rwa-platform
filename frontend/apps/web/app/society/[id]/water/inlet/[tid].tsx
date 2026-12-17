@@ -19,8 +19,23 @@ type Photo = { key: string; preview: string };
 type ItemState = { end: string; tds: string; ph: string; tanker_no: string; supplier: string; recvStart: string; recvEnd: string; photos: Photo[] };
 const EMPTY: ItemState = { end: '', tds: '', ph: '', tanker_no: '', supplier: '', recvStart: '', recvEnd: '', photos: [] };
 
-// "YYYY-MM-DD HH:MM" (IST) valid? blank → ok(null); bad → undefined
+// picker value "YYYY-MM-DDTHH:MM" (IST) valid? blank → ok; bad → false
 function winOk(s: string): boolean { return s.trim() === '' || /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s.trim()); }
+
+// Native date+time picker (web). India-only → value is IST wall-clock.
+function DateTimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={styles.subLabel}>{label}</Text>
+      {React.createElement('input', {
+        type: 'datetime-local',
+        value,
+        onChange: (e: { target: { value: string } }) => onChange(e.target.value),
+        style: { height: 38, background: colors.inputBg, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 4, padding: '0 10px', fontSize: 14, width: '100%', boxSizing: 'border-box', colorScheme: 'dark' },
+      })}
+    </View>
+  );
+}
 
 // Web-only file picker → returns the chosen File(s).
 function pickFiles(): Promise<File[]> {
@@ -165,10 +180,10 @@ export default function InletCaptureScreen() {
 
                 <Text style={styles.subLabel}>Receiving window — long fills (optional)</Text>
                 <View style={styles.qualityRow}>
-                  <View style={{ flex: 1 }}><Field label="Started" value={s.recvStart} onChangeText={(t) => upd(i.id, { recvStart: t })} placeholder="YYYY-MM-DD HH:MM" /></View>
-                  <View style={{ flex: 1 }}><Field label="Stopped" value={s.recvEnd} onChangeText={(t) => upd(i.id, { recvEnd: t })} placeholder="YYYY-MM-DD HH:MM" /></View>
+                  <DateTimeField label="Started" value={s.recvStart} onChange={(t) => upd(i.id, { recvStart: t })} />
+                  <DateTimeField label="Stopped" value={s.recvEnd} onChange={(t) => upd(i.id, { recvEnd: t })} />
                 </View>
-                <Text style={styles.windowHint}>If the supply ran over a span (Manjeera line or a slow tanker), set when it started and stopped — the volume spreads across those hours instead of one. Leave blank for an instant delivery.</Text>
+                <Text style={styles.windowHint}>If the supply ran over a span (Manjeera line or a slow tanker), pick when it started and stopped — the volume spreads across those hours instead of one. Leave blank for an instant delivery.</Text>
 
                 {isTanker && (
                   <>

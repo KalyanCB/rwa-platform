@@ -153,16 +153,32 @@ export default function RecordsScreen() {
   );
 }
 
-// "2026-12-16 23:00" (IST) → "2026-12-16T23:00:00+05:30"; blank → null; bad format → undefined
+// "2026-12-16T23:00" (picker value, IST) → "2026-12-16T23:00:00+05:30"; blank → null; bad → undefined
 function toIstIso(s: string): string | null | undefined {
   const t = s.trim();
   if (!t) return null;
   const m = t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
   return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+05:30` : undefined;
 }
+// stored IST ISO → "YYYY-MM-DDTHH:MM" for a datetime-local picker
 function fmtWin(iso?: string | null): string {
   const m = iso ? String(iso).match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/) : null;
-  return m ? `${m[1]} ${m[2]}` : '';
+  return m ? `${m[1]}T${m[2]}` : '';
+}
+
+// Native date+time picker (web). The app is India-only, so the value is IST wall-clock.
+function DateTimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={styles.subLbl}>{label}</Text>
+      {React.createElement('input', {
+        type: 'datetime-local',
+        value,
+        onChange: (e: { target: { value: string } }) => onChange(e.target.value),
+        style: { height: 38, background: colors.inputBg, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 4, padding: '0 10px', fontSize: 14, width: '100%', boxSizing: 'border-box', colorScheme: 'dark' },
+      })}
+    </View>
+  );
 }
 
 function EditModal({ societyId, rec, onClose, onSaved }: {
@@ -240,16 +256,10 @@ function EditModal({ societyId, rec, onClose, onSaved }: {
 
             <Lbl t="Receiving window — long fills (optional)" />
             <View style={styles.row2}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.subLbl}>Started</Text>
-                <TextInput value={recvStart} onChangeText={setRecvStart} placeholder="YYYY-MM-DD HH:MM" placeholderTextColor={colors.textMuted} style={styles.input} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.subLbl}>Stopped</Text>
-                <TextInput value={recvEnd} onChangeText={setRecvEnd} placeholder="YYYY-MM-DD HH:MM" placeholderTextColor={colors.textMuted} style={styles.input} />
-              </View>
+              <DateTimeField label="Started" value={recvStart} onChange={setRecvStart} />
+              <DateTimeField label="Stopped" value={recvEnd} onChange={setRecvEnd} />
             </View>
-            <Text style={styles.hint}>If the supply ran over a span (Manjeera line or a slow tanker), set when it started and stopped — the volume is spread across those hours instead of landing in one. Leave blank for an instant delivery.</Text>
+            <Text style={styles.hint}>If the supply ran over a span (Manjeera line or a slow tanker), pick when it started and stopped — the volume is spread across those hours instead of landing in one. Leave blank for an instant delivery.</Text>
 
             {isTanker && (
               <>
