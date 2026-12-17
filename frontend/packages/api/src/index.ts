@@ -82,6 +82,7 @@ export type {
   TankerReceiptOut,
   EleDashboardOut,
   EleMeterOut,
+  EleDieselOut,
   ExecDashboard,
   InletTodayTemplate,
   InletTodayItem,

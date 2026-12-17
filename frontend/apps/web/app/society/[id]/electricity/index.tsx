@@ -6,6 +6,7 @@ import type { EleDashboardOut, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { ElectricityTabs } from '../../../../src/ElectricityTabs';
 import { Button, Card, ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 
@@ -17,6 +18,10 @@ const shiftDay = (iso: string, days: number) => {
 };
 const kwh = (n: number | null | undefined) =>
   n == null ? '—' : `${n.toLocaleString(undefined, { maximumFractionDigits: 0 })} kWh`;
+const units = (n: number | null | undefined) =>
+  n == null ? '—' : n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+const litres = (n: number | null | undefined) =>
+  n == null ? '—' : `${n.toLocaleString(undefined, { maximumFractionDigits: 0 })} L`;
 const dayLabel = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -46,12 +51,10 @@ export default function ElectricityDashboard() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` }, { label: 'Electricity' }]} />
+      <ElectricityTabs id={id ?? ''} active="dashboard" />
 
-      <View style={styles.headRow}>
-        <Text style={styles.h1}>Electricity</Text>
-        <Button title="Enter today's readings" onPress={() => router.push(`/society/${id}/readings` as never)} />
-      </View>
-      <Text style={styles.sub}>Daily HT + sub-meter closing readings → total vs common consumption.</Text>
+      <Text style={styles.h1}>Electricity</Text>
+      <Text style={styles.sub}>Daily consumption split, DG generation & diesel. Pick a form from the tabs above to enter readings.</Text>
 
       <View style={styles.dateBar}>
         <Pressable style={styles.navBtn} onPress={() => setDate((d) => shiftDay(d, -1))}><Text style={styles.navBtnTxt}>‹ Prev</Text></Pressable>
@@ -108,6 +111,26 @@ export default function ElectricityDashboard() {
               <View key={m.label} style={styles.meterRow}><Text style={styles.meterName}>{m.name ?? m.key ?? m.label}</Text><Text style={styles.meterVal}>{kwh(m.consumption)}</Text></View>
             ))}
           </Card>
+
+          {(data.dg_units_total != null || data.dg_meters.length > 0) && (
+            <Card>
+              <Text style={styles.cardH}>DG generation{data.dg_units_total != null ? ` · ${units(data.dg_units_total)} units today` : ''}</Text>
+              {data.dg_meters.length === 0 && <Text style={styles.empty}>No DG meter readings for this day.</Text>}
+              {data.dg_meters.map((m) => (
+                <View key={m.label} style={styles.meterRow}><Text style={styles.meterName}>{m.name ?? m.label}</Text><Text style={styles.meterVal}>{m.consumption == null ? '—' : `${units(m.consumption)} kWh`}</Text></View>
+              ))}
+            </Card>
+          )}
+
+          {data.diesel && (
+            <Card>
+              <Text style={styles.cardH}>Diesel (litres)</Text>
+              <View style={styles.meterRow}><Text style={styles.meterName}>Opening</Text><Text style={styles.meterVal}>{litres(data.diesel.opening)}</Text></View>
+              <View style={styles.meterRow}><Text style={styles.meterName}>Received</Text><Text style={styles.meterVal}>{litres(data.diesel.received)}</Text></View>
+              <View style={styles.meterRow}><Text style={styles.meterName}>Consumed</Text><Text style={styles.meterVal}>{litres(data.diesel.consumed)}</Text></View>
+              <View style={styles.meterRow}><Text style={[styles.meterName, { fontWeight: '700' }]}>Closing (available)</Text><Text style={[styles.meterVal, { color: colors.positive }]}>{litres(data.diesel.closing)}</Text></View>
+            </Card>
+          )}
 
           {data.missing.length > 0 && (
             <Text style={styles.note}>⚠ Needs two consecutive daily readings to show consumption: {data.missing.join(', ')}.</Text>

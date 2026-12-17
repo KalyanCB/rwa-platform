@@ -468,6 +468,7 @@ export interface ReadingTemplateOut {
   cadence: string | null;
   active: boolean;
   item_count: number;
+  display_order?: number | null;
   attrs?: Record<string, any>;
 }
 export interface ReadingTemplateCreate { name: string; description?: string | null; cadence?: string | null; active?: boolean; attrs?: Record<string, any>; }
@@ -754,13 +755,20 @@ export interface TankerReceiptOut {
 }
 export interface EleMeterOut {
   label: string;
-  role: string;                 // common | tower_csp
+  role: string;                 // common | tower_csp | dg_kwh
   key: string | null;
   name: string | null;
-  consumption: number | null;   // kWh for the day
+  consumption: number | null;   // units for the day
+}
+export interface EleDieselOut {
+  opening: number | null;
+  received: number | null;
+  consumed: number | null;
+  closing: number | null;
 }
 export interface EleDashboardOut {
   date: string;
+  configured: boolean;
   total_kwh: number | null;
   common_kwh: number;
   flats_kwh: number | null;
@@ -770,8 +778,10 @@ export interface EleDashboardOut {
   max_demand_kva: number | null;
   common_meters: EleMeterOut[];
   towers: EleMeterOut[];
+  dg_units_total: number | null;
+  dg_meters: EleMeterOut[];
+  diesel: EleDieselOut | null;
   missing: string[];
-  configured: boolean;
 }
 export interface ReadingOut {
   id: string;
