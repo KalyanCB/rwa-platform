@@ -141,6 +141,7 @@ export type {
   DayPlanItemOut,
   DayPlanOut,
   DayPlanUpsertIn,
+  DeptOption,
   FloorConfirmIn,
   ServiceContractOut,
   ServiceContractIn,

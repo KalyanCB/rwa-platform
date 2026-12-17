@@ -480,18 +480,28 @@ class DayPlanItemOut(BaseModel):
     included: bool
     cluster_id: UUID | None = None              # set for tower-area forms (one row per tower)
     cluster_label: str | None = None            # tower name, when cluster_id is set
-    assignee_membership_id: UUID | None = None
+    assignee_membership_id: UUID | None = None  # primary (back-compat / HK single-assignee)
     assignee_name: str | None = None
+    assignee_ids: list[UUID] = []               # all assignees (MEP forms can have one or more)
+    assignee_labels: list[str] = []
+
+
+class DeptOption(BaseModel):
+    code: str
+    label: str
 
 
 class DayPlanOut(BaseModel):
     day: date
-    frozen: bool = False                          # FM/AFM froze the plan for this day
+    department: str = "HK"                        # which department's plan this is
+    departments: list[DeptOption] = []            # departments that have checklist forms (for the picker)
+    frozen: bool = False                          # FM/AFM froze THIS department's plan for the day
     frozen_by: str | None = None
     frozen_at: datetime | None = None
     daily: list[DayPlanItemOut] = []
     weekly: list[DayPlanItemOut] = []
     monthly: list[DayPlanItemOut] = []
+    quarterly: list[DayPlanItemOut] = []
 
 
 class DayPlanFreezeIn(BaseModel):
@@ -499,10 +509,12 @@ class DayPlanFreezeIn(BaseModel):
 
 
 class DayPlanUpsertIn(BaseModel):
-    """FM/AFM set a form's inclusion and/or primary assignee for a day. Only the fields sent
-    are changed (assignee_membership_id null is an explicit clear)."""
+    """FM/AFM set a form's inclusion and/or assignee(s) for a day. Only the fields sent are
+    changed. assignee_membership_ids (list) is the multi-assignee path (MEP); the singular
+    assignee_membership_id stays for HK (null is an explicit clear)."""
     template_id: UUID
     cluster_id: UUID | None = None               # target a specific tower's row (tower-area forms)
     included: bool | None = None
     assignee_membership_id: UUID | None = None
+    assignee_membership_ids: list[UUID] | None = None
     actor: str | None = None

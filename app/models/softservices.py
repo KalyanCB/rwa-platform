@@ -339,9 +339,10 @@ class ChecklistDayPlanLock(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietySco
 
     __tablename__ = "checklist_day_plan_locks"
     __table_args__ = (
-        UniqueConstraint("society_id", "plan_date", name="uq_checklist_day_plan_lock"),
+        UniqueConstraint("society_id", "plan_date", "department", name="uq_checklist_day_plan_lock"),
     )
 
     plan_date: Mapped[date] = mapped_column(Date, nullable=False)
+    department: Mapped[str] = mapped_column(String(24), nullable=False, default="HK")
     frozen_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

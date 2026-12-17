@@ -16,7 +16,16 @@ import { colors, radius, spacing } from '../../../../src/theme';
 
 type Tab = 'staff' | 'routines' | 'issues' | 'forms';
 
-const CADENCE_ASSIGN_ROLES = ['HK Supervisor', 'AFM'];
+// Which member roles can be the assignee(s) for a department's checklists.
+const ASSIGN_ROLES_BY_DEPT: Record<string, string[]> = {
+  HK: ['HK Supervisor', 'AFM'],
+  MEP: ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician'],
+};
+// A staff member's own department (one-department staff land straight on it).
+const DEPT_FOR_ROLE: Record<string, string> = {
+  Housekeeping: 'HK', 'HK Supervisor': 'HK',
+  MEP: 'MEP', 'MEP Supervisor': 'MEP', Plumber: 'MEP', Electrician: 'MEP',
+};
 
 // Web-only app → use native <select>/<checkbox> directly (same approach as DateField).
 function WebSelect({ value, onChange, options, disabled }: {
@@ -35,6 +44,26 @@ function WebSelect({ value, onChange, options, disabled }: {
     React.createElement('option', { key: '_', value: '' }, '— assignee —'),
     ...options.map((o) => React.createElement('option', { key: o.value, value: o.value }, o.label)),
   ]);
+}
+
+// Multi-assignee picker (MEP: one or more of MEP Supervisor / Plumber / Electrician).
+function WebMultiSelect({ values, onChange, options, disabled }: {
+  values: string[]; onChange: (v: string[]) => void;
+  options: { value: string; label: string }[]; disabled?: boolean;
+}) {
+  const sel = new Set(values);
+  return React.createElement('select', {
+    multiple: true, disabled,
+    value: values,
+    onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+      onChange(Array.from(e.target.selectedOptions).map((o) => o.value)),
+    title: options.filter((o) => sel.has(o.value)).map((o) => o.label).join(', ') || 'assignees',
+    style: {
+      background: colors.inputBg, color: colors.textPrimary, border: `1px solid ${colors.border}`,
+      borderRadius: 7, padding: '2px 4px', fontSize: 11.5, width: 120, minWidth: 120, maxWidth: 120,
+      height: 46, opacity: disabled ? 0.6 : 1,
+    },
+  }, options.map((o) => React.createElement('option', { key: o.value, value: o.value }, o.label)));
 }
 
 function WebToggle({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -58,6 +87,9 @@ export default function SoftServicesHome() {
   const canPlan = privileged || ['FM', 'AFM', 'MC'].includes(me?.role ?? '');
   // Only MC (committee) + app management build/edit the FORMS (checklist AND staff layouts).
   const canManageForms = privileged;
+  // FM / management / committee can switch departments; one-department staff are pinned to theirs.
+  const canSelectDept = privileged || ['FM', 'AFM', 'CRM', 'MC', 'Project Supervisor'].includes(me?.role ?? '');
+  const [dept, setDept] = useState<string>(DEPT_FOR_ROLE[me?.role ?? ''] ?? 'HK');
 
   const initialTab: Tab =
     tabParam === 'staff' && canStaff ? 'staff'
@@ -91,7 +123,7 @@ export default function SoftServicesHome() {
       api.admin.listChecklistSubmissions(id),
       api.admin.listChecklistTemplates(id, undefined, 'staff').catch(() => []),
       api.admin.getConsolidated(id).catch(() => null),
-      api.admin.getDayPlan(id).catch(() => null),
+      api.admin.getDayPlan(id, undefined, dept).catch(() => null),
       api.admin.getMembers(id).catch(() => []),
     ])
       .then(([soc, ts, ss, staff, cons, plan, mem]) => {
@@ -100,7 +132,7 @@ export default function SoftServicesHome() {
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, dept]);
   useEffect(() => { load(); }, [load]);
 
   const goToSub = (sub: ChecklistSubmissionOut) => {
@@ -117,10 +149,12 @@ export default function SoftServicesHome() {
     }
   };
 
-  // Assignee pool = HK Supervisors + AFM (the specific members).
+  // Assignee pool depends on the department (HK Supervisors+AFM / MEP roles). MEP allows multiple.
+  const assignRoles = ASSIGN_ROLES_BY_DEPT[dept] ?? [];
   const assignOptions = members
-    .filter((m) => CADENCE_ASSIGN_ROLES.includes(m.role ?? ''))
+    .filter((m) => assignRoles.includes(m.role ?? ''))
     .map((m) => ({ value: m.id, label: m.name }));
+  const multiAssign = dept === 'MEP';
 
   // A plan row is identified by form + tower (tower-area forms expand to one row per tower).
   const planKey = (i: DayPlanItemOut) => `${i.template_id}:${i.cluster_id ?? ''}`;
@@ -132,19 +166,27 @@ export default function SoftServicesHome() {
       return { ...dp, daily: fix(dp.daily), weekly: fix(dp.weekly), monthly: fix(dp.monthly) };
     });
 
-  const updatePlan = async (item: DayPlanItemOut, body: { included?: boolean; assignee_membership_id?: string | null }) => {
+  const updatePlan = async (
+    item: DayPlanItemOut,
+    body: { included?: boolean; assignee_membership_id?: string | null; assignee_membership_ids?: string[] },
+  ) => {
     if (!id) return;
     setPlanBusy(planKey(item)); setError(null);
     const optimistic: Partial<DayPlanItemOut> = { ...body };
     if ('assignee_membership_id' in body) {
       optimistic.assignee_name = members.find((m) => m.id === body.assignee_membership_id)?.name ?? null;
     }
+    if ('assignee_membership_ids' in body) {
+      const ids = body.assignee_membership_ids ?? [];
+      optimistic.assignee_ids = ids;
+      optimistic.assignee_labels = ids.map((i) => members.find((m) => m.id === i)?.name ?? '?');
+    }
     patchPlanItem(planKey(item), optimistic);
     try {
-      await api.admin.upsertDayPlan(id, { template_id: item.template_id, cluster_id: item.cluster_id, ...body, actor: me?.name ?? null });
+      await api.admin.upsertDayPlan(id, { template_id: item.template_id, cluster_id: item.cluster_id, ...body, actor: me?.name ?? null }, undefined, dept);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update plan');
-      api.admin.getDayPlan(id).then(setDayPlan).catch(() => {});
+      api.admin.getDayPlan(id, undefined, dept).then(setDayPlan).catch(() => {});
     } finally { setPlanBusy(null); }
   };
 
@@ -152,7 +194,9 @@ export default function SoftServicesHome() {
     if (!id) return;
     setFreezing(true); setError(null);
     try {
-      setDayPlan(freeze ? await api.admin.freezeDayPlan(id, me?.name ?? null) : await api.admin.unfreezeDayPlan(id));
+      setDayPlan(freeze
+        ? await api.admin.freezeDayPlan(id, me?.name ?? null, undefined, dept)
+        : await api.admin.unfreezeDayPlan(id, undefined, dept));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Freeze failed');
     } finally { setFreezing(false); }
@@ -165,9 +209,10 @@ export default function SoftServicesHome() {
     (item.cluster_id ? su.cluster_id === item.cluster_id : true) &&
     isoToIstLocal(su.performed_at).slice(0, 10) === todayISO);
   const goChecklist = (item: DayPlanItemOut) => {
-    // Daily rounds (towers + common area) are per floor/location → open the consolidated board
-    // so the right floor is picked there. Standalone weekly/monthly forms open their fill directly.
-    if (item.mandatory) { router.push(`/society/${id}/softservices/board?focus=${item.cluster_id ?? 'common'}`); return; }
+    // HK daily rounds (towers + common area) are per floor/location → open the consolidated board
+    // so the right floor is picked there. Everything else (weekly/monthly, and all non-HK forms
+    // like MEP pump logs) opens its fill directly.
+    if (dept === 'HK' && item.mandatory) { router.push(`/society/${id}/softservices/board?focus=${item.cluster_id ?? 'common'}`); return; }
     const sub = subForItem(item);
     if (sub && sub.status !== 'open') { router.push(`/society/${id}/softservices/submission/${sub.id}`); return; }
     router.push(`/society/${id}/softservices/fill/${item.template_id}`);
@@ -255,12 +300,27 @@ export default function SoftServicesHome() {
                 </View>
               </View>
 
+              {/* Department picker — FM/management switch departments; staff are pinned to theirs. */}
+              {canSelectDept && (dayPlan?.departments?.length ?? 0) > 1 && (
+                <View style={styles.deptRow}>
+                  {dayPlan!.departments.map((d) => {
+                    const on = d.code === dept;
+                    return (
+                      <Pressable key={d.code} onPress={() => setDept(d.code)}
+                        style={StyleSheet.flatten([styles.deptChip, on && styles.deptChipOn])}>
+                        <Text style={StyleSheet.flatten([styles.deptChipTx, on && styles.deptChipTxOn])}>{d.label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+
               {/* ── My checklists today ── role-first: the activities assigned to the logged-in person,
                    tap-to-fill. Most useful for supervisors; shown to anyone who has assignments today. */}
               {(() => {
                 const mine = dayPlan
                   ? [...dayPlan.daily, ...dayPlan.weekly, ...dayPlan.monthly]
-                      .filter((i) => i.included && !!i.assignee_membership_id && i.assignee_membership_id === me?.membership_id)
+                      .filter((i) => i.included && !!me?.membership_id && (i.assignee_ids?.includes(me.membership_id) || i.assignee_membership_id === me.membership_id))
                   : [];
                 if (mine.length === 0) return null;
                 return (
@@ -299,12 +359,12 @@ export default function SoftServicesHome() {
                   <Text style={styles.frozenTx}>🔒 Frozen{dayPlan.frozen_by ? ` by ${dayPlan.frozen_by}` : ''} — view only. Unfreeze to edit.</Text>
                 </View>
               )}
-              {!dayPlan || (dayPlan.daily.length + dayPlan.weekly.length + dayPlan.monthly.length) === 0 ? (
+              {!dayPlan || (dayPlan.daily.length + dayPlan.weekly.length + dayPlan.monthly.length + dayPlan.quarterly.length) === 0 ? (
                 <Card><Text style={styles.muted}>No checklist forms to plan yet.</Text></Card>
-              ) : (['daily', 'weekly', 'monthly'] as const).map((cad) => {
+              ) : (['daily', 'weekly', 'monthly', 'quarterly'] as const).map((cad) => {
                 const items = dayPlan[cad];
                 if (items.length === 0) return null;
-                const label = cad === 'daily' ? 'Daily — mandatory' : cad === 'weekly' ? 'Weekly' : 'Monthly';
+                const label = cad === 'daily' ? 'Daily — mandatory' : cad === 'weekly' ? 'Weekly' : cad === 'monthly' ? 'Monthly' : 'Quarterly';
                 const editable = canPlan && !dayPlan.frozen;
                 const open = openGroups[cad] ?? (cad === 'daily');
                 const onCount = items.filter((i) => i.included).length;
@@ -330,8 +390,10 @@ export default function SoftServicesHome() {
                             ? <WebToggle on={item.included} onChange={(v) => updatePlan(item, { included: v })} disabled={busy} />
                             : <Text style={styles.rowFlag}>{item.included ? '✓' : '○'}</Text>)}
                           {editable
-                            ? <WebSelect value={item.assignee_membership_id} onChange={(mid) => updatePlan(item, { assignee_membership_id: mid })} options={assignOptions} disabled={busy} />
-                            : <Text numberOfLines={1} style={styles.rowAssignee}>{item.assignee_name ?? 'unassigned'}</Text>}
+                            ? (multiAssign
+                                ? <WebMultiSelect values={item.assignee_ids ?? []} onChange={(ids) => updatePlan(item, { assignee_membership_ids: ids })} options={assignOptions} disabled={busy} />
+                                : <WebSelect value={item.assignee_membership_id} onChange={(mid) => updatePlan(item, { assignee_membership_id: mid })} options={assignOptions} disabled={busy} />)
+                            : <Text numberOfLines={1} style={styles.rowAssignee}>{(item.assignee_labels && item.assignee_labels.length ? item.assignee_labels.join(', ') : item.assignee_name) ?? 'unassigned'}</Text>}
                           <Pressable onPress={() => goChecklist(item)} style={styles.rowGo} hitSlop={6}>
                             <Text style={StyleSheet.flatten([styles.rowGoTx, !!subForItem(item) && { color: colors.positive }])}>{subForItem(item) ? '✓' : '📋'}</Text>
                           </Pressable>
@@ -342,8 +404,9 @@ export default function SoftServicesHome() {
                 );
               })}
               {canPlan && !dayPlan?.frozen && assignOptions.length === 0 && (
-                <Text style={styles.hint}>No HK Supervisor / AFM members found to assign — add them in People &amp; Access.</Text>
+                <Text style={styles.hint}>No {dept === 'MEP' ? 'MEP / MEP Supervisor / Plumber / Electrician' : 'HK Supervisor / AFM'} members found to assign — add them in People &amp; Access.</Text>
               )}
+              {dept === 'MEP' && <Text style={styles.hint}>MEP pump checklists can be assigned to one or more of MEP Supervisor / Plumber / Electrician, and are verified by FM.</Text>}
 
               <Text style={styles.hint}>Tap the 📋 on any activity to run its checklist (✓ = done today). Full coverage &amp; verification is in the 📋 Checklist board above.</Text>
             </>
@@ -416,6 +479,11 @@ const styles = StyleSheet.create({
   sectHeadRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(2), flexWrap: 'wrap', marginBottom: spacing(1) },
   subtitle: { color: colors.textSecondary, fontSize: 13, flex: 1, minWidth: 180 },
   navRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', alignItems: 'center' },
+  deptRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', marginBottom: spacing(1.5) },
+  deptChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.75) },
+  deptChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  deptChipTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  deptChipTxOn: { color: '#fff' },
   navChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.5) },
   navTx: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   hint: { color: colors.textMuted, fontSize: 12, marginTop: spacing(1) },

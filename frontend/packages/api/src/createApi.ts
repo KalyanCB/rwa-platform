@@ -240,7 +240,7 @@ export interface RwaApi {
     uploadReadingPhoto: (societyId: string, file: Blob) => Promise<UploadResult>;
     fetchReadingPhoto: (societyId: string, key: string) => Promise<Blob>;
     // Soft Services (housekeeping) checklists
-    listChecklistTemplates: (societyId: string, area?: string, kind?: string) => Promise<ChecklistTemplateOut[]>;
+    listChecklistTemplates: (societyId: string, area?: string, kind?: string, department?: string) => Promise<ChecklistTemplateOut[]>;
     getChecklistTemplate: (societyId: string, templateId: string) => Promise<ChecklistTemplateDetail>;
     createChecklistTemplate: (societyId: string, body: ChecklistTemplateCreate) => Promise<ChecklistTemplateDetail>;
     updateChecklistTemplate: (societyId: string, templateId: string, body: ChecklistTemplateUpdate) => Promise<ChecklistTemplateOut>;
@@ -263,10 +263,10 @@ export interface RwaApi {
     getConsolidated: (societyId: string, day?: string) => Promise<ConsolidatedOut>;
     confirmConsolidatedFloor: (societyId: string, body: FloorConfirmIn, opts?: { clusterId?: string; day?: string }) => Promise<ConsolidatedOut>;
     verifyConsolidated: (societyId: string, opts?: { clusterId?: string; day?: string; actor?: string }) => Promise<ConsolidatedOut>;
-    getDayPlan: (societyId: string, day?: string) => Promise<DayPlanOut>;
-    upsertDayPlan: (societyId: string, body: DayPlanUpsertIn, day?: string) => Promise<DayPlanItemOut>;
-    freezeDayPlan: (societyId: string, actor?: string | null, day?: string) => Promise<DayPlanOut>;
-    unfreezeDayPlan: (societyId: string, day?: string) => Promise<DayPlanOut>;
+    getDayPlan: (societyId: string, day?: string, department?: string) => Promise<DayPlanOut>;
+    upsertDayPlan: (societyId: string, body: DayPlanUpsertIn, day?: string, department?: string) => Promise<DayPlanItemOut>;
+    freezeDayPlan: (societyId: string, actor?: string | null, day?: string, department?: string) => Promise<DayPlanOut>;
+    unfreezeDayPlan: (societyId: string, day?: string, department?: string) => Promise<DayPlanOut>;
     listChecklistObservations: (societyId: string, params?: { status?: string; clusterId?: string; subClusterId?: string; sectionId?: string; assignedTo?: string }) => Promise<ChecklistObservationOut[]>;
     createChecklistObservation: (societyId: string, body: ChecklistObservationCreate) => Promise<ChecklistObservationOut>;
     fixChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationFixIn) => Promise<ChecklistObservationOut>;
@@ -490,10 +490,11 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       fetchReadingPhoto: (societyId, key) =>
         client.getBlob(`${s(societyId)}/reading-uploads/${key}`),
       // Soft Services (housekeeping) checklists
-      listChecklistTemplates: (societyId, area, kind) => {
+      listChecklistTemplates: (societyId, area, kind, department) => {
         const q = new URLSearchParams();
         if (area) q.set('area', area);
         if (kind) q.set('kind', kind);
+        if (department) q.set('department', department);
         const qs = q.toString();
         return client.get<ChecklistTemplateOut[]>(`${s(societyId)}/checklist-templates${qs ? `?${qs}` : ''}`);
       },
@@ -545,14 +546,34 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.get<ChecklistCoverageOut>(`${s(societyId)}/checklist-coverage${day ? `?day=${day}` : ''}`),
       getConsolidated: (societyId, day) =>
         client.get<ConsolidatedOut>(`${s(societyId)}/softservices/consolidated${day ? `?day=${day}` : ''}`),
-      getDayPlan: (societyId, day) =>
-        client.get<DayPlanOut>(`${s(societyId)}/softservices/day-plan${day ? `?day=${day}` : ''}`),
-      upsertDayPlan: (societyId, body, day) =>
-        client.put<DayPlanItemOut>(`${s(societyId)}/softservices/day-plan${day ? `?day=${day}` : ''}`, body),
-      freezeDayPlan: (societyId, actor, day) =>
-        client.post<DayPlanOut>(`${s(societyId)}/softservices/day-plan/freeze${day ? `?day=${day}` : ''}`, { actor: actor ?? null }),
-      unfreezeDayPlan: (societyId, day) =>
-        client.post<DayPlanOut>(`${s(societyId)}/softservices/day-plan/unfreeze${day ? `?day=${day}` : ''}`, {}),
+      getDayPlan: (societyId, day, department) => {
+        const q = new URLSearchParams();
+        if (day) q.set('day', day);
+        if (department) q.set('department', department);
+        const qs = q.toString();
+        return client.get<DayPlanOut>(`${s(societyId)}/softservices/day-plan${qs ? `?${qs}` : ''}`);
+      },
+      upsertDayPlan: (societyId, body, day, department) => {
+        const q = new URLSearchParams();
+        if (day) q.set('day', day);
+        if (department) q.set('department', department);
+        const qs = q.toString();
+        return client.put<DayPlanItemOut>(`${s(societyId)}/softservices/day-plan${qs ? `?${qs}` : ''}`, body);
+      },
+      freezeDayPlan: (societyId, actor, day, department) => {
+        const q = new URLSearchParams();
+        if (day) q.set('day', day);
+        if (department) q.set('department', department);
+        const qs = q.toString();
+        return client.post<DayPlanOut>(`${s(societyId)}/softservices/day-plan/freeze${qs ? `?${qs}` : ''}`, { actor: actor ?? null });
+      },
+      unfreezeDayPlan: (societyId, day, department) => {
+        const q = new URLSearchParams();
+        if (day) q.set('day', day);
+        if (department) q.set('department', department);
+        const qs = q.toString();
+        return client.post<DayPlanOut>(`${s(societyId)}/softservices/day-plan/unfreeze${qs ? `?${qs}` : ''}`, {});
+      },
       confirmConsolidatedFloor: (societyId, body, opts) => {
         const q = new URLSearchParams();
         if (opts?.clusterId) q.set('cluster_id', opts.clusterId);

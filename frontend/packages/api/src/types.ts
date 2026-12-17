@@ -1416,23 +1416,33 @@ export interface DayPlanItemOut {
   included: boolean;
   cluster_id: string | null;    // set for tower-area forms (one row per tower)
   cluster_label: string | null; // tower name, when cluster_id is set
-  assignee_membership_id: string | null;
+  assignee_membership_id: string | null;  // primary (HK single-assignee / back-compat)
   assignee_name: string | null;
+  assignee_ids: string[];                  // all assignees (MEP forms can have one or more)
+  assignee_labels: string[];
+}
+export interface DeptOption {
+  code: string;
+  label: string;
 }
 export interface DayPlanOut {
   day: string;
+  department: string;              // HK | MEP — which department's plan this is
+  departments: DeptOption[];       // departments that have forms (for the FM/mgmt picker)
   frozen: boolean;
   frozen_by: string | null;
   frozen_at: string | null;
   daily: DayPlanItemOut[];
   weekly: DayPlanItemOut[];
   monthly: DayPlanItemOut[];
+  quarterly: DayPlanItemOut[];
 }
 export interface DayPlanUpsertIn {
   template_id: string;
   cluster_id?: string | null;   // target a specific tower's row (tower-area forms)
   included?: boolean;
   assignee_membership_id?: string | null;
+  assignee_membership_ids?: string[];   // multi-assignee (MEP)
   actor?: string | null;
 }
 
