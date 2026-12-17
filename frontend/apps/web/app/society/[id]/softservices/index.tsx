@@ -291,13 +291,20 @@ export default function SoftServicesHome() {
           {tab === 'routines' && (
             <>
               <View style={styles.sectHeadRow}>
-                <Text style={styles.subtitle}>Pick a location, run the round, then FM/AFM verify.</Text>
-                <View style={styles.navRow}>
-                  <Pressable onPress={() => router.push(`/society/${id}/softservices/board`)} style={styles.navChip}>
-                    <Text style={styles.navTx}>📋 Checklist</Text>
-                  </Pressable>
-                  {canFill && <Button title="+ Log a round" onPress={() => router.push(`/society/${id}/softservices/start`)} />}
-                </View>
+                <Text style={styles.subtitle}>
+                  {dept === 'HK'
+                    ? 'Pick a location, run the round, then FM/AFM verify.'
+                    : 'Assign each checklist, run it, then FM verifies.'}
+                </Text>
+                {/* The consolidated board + round logging are HK tower/floor rounds — HK only. */}
+                {dept === 'HK' && (
+                  <View style={styles.navRow}>
+                    <Pressable onPress={() => router.push(`/society/${id}/softservices/board`)} style={styles.navChip}>
+                      <Text style={styles.navTx}>📋 Checklist</Text>
+                    </Pressable>
+                    {canFill && <Button title="+ Log a round" onPress={() => router.push(`/society/${id}/softservices/start`)} />}
+                  </View>
+                )}
               </View>
 
               {/* Department picker — FM/management switch departments; staff are pinned to theirs. */}
@@ -408,7 +415,7 @@ export default function SoftServicesHome() {
               )}
               {dept === 'MEP' && <Text style={styles.hint}>MEP pump checklists can be assigned to one or more of MEP Supervisor / Plumber / Electrician, and are verified by FM.</Text>}
 
-              <Text style={styles.hint}>Tap the 📋 on any activity to run its checklist (✓ = done today). Full coverage &amp; verification is in the 📋 Checklist board above.</Text>
+              <Text style={styles.hint}>Tap the 📋 on any activity to run its checklist (✓ = done today).{dept === 'HK' ? ' Full coverage & verification is in the 📋 Checklist board above.' : ''}</Text>
             </>
           )}
 
