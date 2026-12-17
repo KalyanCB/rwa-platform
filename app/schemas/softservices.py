@@ -466,3 +466,33 @@ class ServiceContractIn(BaseModel):
     display_order: int = 0
     active: bool = True
     notes: str | None = None
+
+
+# ── Planned for Today (day plan) ────────────────────────────────────────────────
+class DayPlanItemOut(BaseModel):
+    """One checklist form in today's plan. Daily (towers + common area) are mandatory;
+    weekly/monthly are opt-in. Every planned form carries one primary assignee."""
+    template_id: UUID
+    name: str
+    area: str                                   # common_area | tower
+    cadence: str                                # daily | weekly | monthly
+    mandatory: bool                             # daily => always planned, can't be switched off
+    included: bool
+    assignee_membership_id: UUID | None = None
+    assignee_name: str | None = None
+
+
+class DayPlanOut(BaseModel):
+    day: date
+    daily: list[DayPlanItemOut] = []
+    weekly: list[DayPlanItemOut] = []
+    monthly: list[DayPlanItemOut] = []
+
+
+class DayPlanUpsertIn(BaseModel):
+    """FM/AFM set a form's inclusion and/or primary assignee for a day. Only the fields sent
+    are changed (assignee_membership_id null is an explicit clear)."""
+    template_id: UUID
+    included: bool | None = None
+    assignee_membership_id: UUID | None = None
+    actor: str | None = None

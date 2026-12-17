@@ -303,3 +303,27 @@ class ServiceContract(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMi
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class ChecklistDayPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """What checklist forms are planned for a given day, and who owns each.
+
+    Daily forms (towers + common area) are always planned — mandatory, can't be switched off.
+    Weekly/monthly forms (cadence lives in ChecklistTemplate.attrs.cadence) are opt-in: FM/AFM
+    toggle `included` per day. Every planned form carries one primary assignee — an HK
+    Supervisor or the AFM. One row per (society, plan_date, template)."""
+
+    __tablename__ = "checklist_day_plans"
+    __table_args__ = (
+        UniqueConstraint("society_id", "plan_date", "template_id", name="uq_checklist_day_plan"),
+    )
+
+    plan_date: Mapped[date] = mapped_column(Date, nullable=False)
+    template_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="CASCADE"), nullable=False
+    )
+    included: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    assignee_membership_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("memberships.id", ondelete="SET NULL"), nullable=True
+    )
+    attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

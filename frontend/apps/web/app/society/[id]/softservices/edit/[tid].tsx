@@ -17,6 +17,7 @@ export default function EditChecklist() {
   const [tpl, setTpl] = useState<ChecklistTemplateDetail | null>(null);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
+  const [cadence, setCadence] = useState('daily');   // daily | weekly | monthly (checklist forms)
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [newSection, setNewSection] = useState('');
@@ -26,7 +27,11 @@ export default function EditChecklist() {
   const load = useCallback(() => {
     if (!id || !tid) return;
     Promise.all([api.admin.getSociety(id), api.admin.getChecklistTemplate(id, tid)])
-      .then(([soc, t]) => { setSociety(soc); setTpl(t); setName(t.name); setDesc(t.description ?? ''); })
+      .then(([soc, t]) => {
+        setSociety(soc); setTpl(t); setName(t.name); setDesc(t.description ?? '');
+        const c = (t.attrs as { cadence?: string } | undefined)?.cadence;
+        setCadence(c === 'weekly' || c === 'monthly' ? c : 'daily');
+      })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'));
   }, [id, tid]);
 
@@ -39,7 +44,10 @@ export default function EditChecklist() {
     finally { setBusy(false); }
   };
 
-  const saveMeta = () => run(() => api.admin.updateChecklistTemplate(id!, tid!, { name: name.trim() || 'Checklist', description: desc.trim() || null }));
+  const saveMeta = () => run(() => api.admin.updateChecklistTemplate(id!, tid!, {
+    name: name.trim() || 'Checklist', description: desc.trim() || null,
+    ...(tpl?.kind === 'staff' ? {} : { attrs: { ...(tpl?.attrs ?? {}), cadence } }),
+  }));
   const addSection = () => { const n = newSection.trim(); if (!n) return; setNewSection(''); run(() => api.admin.addChecklistSection(id!, tid!, { name: n, display_order: (tpl?.sections.length ?? 0) + 1 })); };
   const delSection = (sidv: string) => { if (typeof window !== 'undefined' && !window.confirm('Delete this section and its tasks?')) return; run(() => api.admin.deleteChecklistSection(id!, sidv)); };
   const addTask = (sectionId: string) => {
@@ -75,6 +83,19 @@ export default function EditChecklist() {
       <Card style={{ marginBottom: spacing(2) }}>
         <Field label={tpl.kind === 'staff' ? 'Layout name' : 'Checklist name'} value={name} onChangeText={setName} placeholder={tpl.kind === 'staff' ? 'e.g. Daily Staff Deployment' : 'e.g. Common Area HK Round'} />
         <Field label="Description" value={desc} onChangeText={setDesc} placeholder="Optional" />
+        {tpl.kind !== 'staff' && (
+          <View style={{ marginBottom: spacing(1.5) }}>
+            <Text style={styles.fieldLabel}>Cadence</Text>
+            <View style={styles.cadenceRow}>
+              {(['daily', 'weekly', 'monthly'] as const).map((c) => (
+                <Pressable key={c} onPress={() => setCadence(c)} style={StyleSheet.flatten([styles.cadChip, cadence === c && styles.cadChipOn])}>
+                  <Text style={StyleSheet.flatten([styles.cadChipTx, cadence === c && styles.cadChipTxOn])}>{{ daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' }[c]}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.cadHint}>Daily forms are mandatory in “Planned for Today”; weekly/monthly are opt-in each day.</Text>
+          </View>
+        )}
         <Button title="Save" onPress={saveMeta} disabled={busy} />
       </Card>
 
@@ -135,4 +156,11 @@ const styles = StyleSheet.create({
   boxOn: { backgroundColor: colors.positive, borderColor: colors.positive },
   tick: { color: '#0b1016', fontSize: 12, fontWeight: '900' },
   chkLabel: { color: colors.textSecondary, fontSize: 13 },
+  fieldLabel: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginBottom: spacing(0.75) },
+  cadenceRow: { flexDirection: 'row', gap: spacing(1) },
+  cadChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingVertical: spacing(0.75), paddingHorizontal: spacing(2) },
+  cadChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  cadChipTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  cadChipTxOn: { color: '#0b1016' },
+  cadHint: { color: colors.textMuted, fontSize: 12, marginTop: spacing(0.75) },
 });

@@ -25,6 +25,7 @@ from app.auth.deps import (
 from app.db.session import tenant_session
 from app.models import (
     ChecklistConsolidation,
+    ChecklistDayPlan,
     ChecklistEntry,
     ChecklistObservation,
     ChecklistObservationEvent,
@@ -36,12 +37,16 @@ from app.models import (
     StaffDeployment,
     StaffDeploymentLine,
 )
+from app.models.tenancy import Membership, Person
 from app.models.spatial import Cluster, SubCluster
 from app.schemas.softservices import (
     CommonSpotOption,
     ConsolidatedFloor,
     ConsolidatedGroup,
     ConsolidatedOut,
+    DayPlanItemOut,
+    DayPlanOut,
+    DayPlanUpsertIn,
     CoverageCell,
     CoverageOut,
     CoverageTower,
@@ -980,6 +985,96 @@ def _get_or_create_deployment(db, society_id, template_id, day, shift="", actor=
         db.add(dep)
         db.flush()
     return dep
+
+
+# ── Planned for Today (day plan) ────────────────────────────────────────────────
+_CADENCES = ("daily", "weekly", "monthly")
+
+
+def _cadence_of(t: ChecklistTemplate) -> str:
+    """Cadence lives in the template's attrs; anything unset/unknown is a daily (mandatory) form."""
+    c = (t.attrs or {}).get("cadence")
+    return c if c in _CADENCES else "daily"
+
+
+def _assignee_names(db, society_id: UUID) -> dict[UUID, str]:
+    """membership_id -> person display name, for this society's assignable members."""
+    rows = db.execute(
+        select(Membership.id, Person.display_name)
+        .join(Person, Person.id == Membership.person_id)
+        .where(Membership.society_id == society_id)
+    ).all()
+    return {mid: name for mid, name in rows}
+
+
+@router.get("/societies/{society_id}/softservices/day-plan", response_model=DayPlanOut,
+            dependencies=[Depends(require_softservice_view)])
+def get_day_plan(society_id: UUID, day: date | None = None) -> DayPlanOut:
+    """Today's checklist plan, grouped by cadence. Daily forms (one per tower + Common Area)
+    are mandatory and always included; weekly/monthly are opt-in (default off until FM/AFM
+    switch them on). Every form shows its primary assignee."""
+    with tenant_session(society_id) as db:
+        d = day or datetime.now(IST).date()
+        tpls = db.execute(
+            select(ChecklistTemplate).where(
+                ChecklistTemplate.kind == "checklist", ChecklistTemplate.active.is_(True)
+            )
+        ).scalars().all()
+        plans = {
+            p.template_id: p
+            for p in db.execute(
+                select(ChecklistDayPlan).where(ChecklistDayPlan.plan_date == d)
+            ).scalars().all()
+        }
+        names = _assignee_names(db, society_id)
+        buckets: dict[str, list[DayPlanItemOut]] = {c: [] for c in _CADENCES}
+        for t in tpls:
+            cad = _cadence_of(t)
+            plan = plans.get(t.id)
+            mandatory = cad == "daily"
+            included = True if mandatory else (plan.included if plan else False)
+            aid = plan.assignee_membership_id if plan else None
+            buckets[cad].append(DayPlanItemOut(
+                template_id=t.id, name=t.name, area=t.area, cadence=cad, mandatory=mandatory,
+                included=included, assignee_membership_id=aid,
+                assignee_name=names.get(aid) if aid else None,
+            ))
+        for c in _CADENCES:
+            buckets[c].sort(key=lambda i: i.name.lower())
+        return DayPlanOut(day=d, daily=buckets["daily"], weekly=buckets["weekly"], monthly=buckets["monthly"])
+
+
+@router.put("/societies/{society_id}/softservices/day-plan", response_model=DayPlanItemOut,
+            dependencies=[Depends(require_staff_submit)])
+def upsert_day_plan(society_id: UUID, payload: DayPlanUpsertIn, day: date | None = None) -> DayPlanItemOut:
+    """FM/AFM toggle a weekly/monthly form on/off for a day and/or set its primary assignee."""
+    with tenant_session(society_id) as db:
+        d = day or datetime.now(IST).date()
+        t = _get(db, ChecklistTemplate, payload.template_id, "template")
+        plan = db.execute(
+            select(ChecklistDayPlan).where(
+                ChecklistDayPlan.plan_date == d, ChecklistDayPlan.template_id == payload.template_id
+            )
+        ).scalar_one_or_none()
+        if plan is None:
+            plan = ChecklistDayPlan(society_id=society_id, plan_date=d, template_id=payload.template_id)
+            db.add(plan)
+        fields = payload.model_fields_set
+        if "included" in fields and payload.included is not None:
+            plan.included = payload.included
+        if "assignee_membership_id" in fields:
+            plan.assignee_membership_id = payload.assignee_membership_id
+        db.flush()
+        cad = _cadence_of(t)
+        mandatory = cad == "daily"
+        name = None
+        if plan.assignee_membership_id:
+            name = _assignee_names(db, society_id).get(plan.assignee_membership_id)
+        return DayPlanItemOut(
+            template_id=t.id, name=t.name, area=t.area, cadence=cad, mandatory=mandatory,
+            included=True if mandatory else plan.included,
+            assignee_membership_id=plan.assignee_membership_id, assignee_name=name,
+        )
 
 
 @router.get("/societies/{society_id}/staff-deployments/{template_id}", response_model=StaffDeploymentOut,

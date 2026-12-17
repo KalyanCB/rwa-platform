@@ -107,6 +107,9 @@ import type {
   ChecklistObservationUpdateIn,
   ChecklistCoverageOut,
   ConsolidatedOut,
+  DayPlanItemOut,
+  DayPlanOut,
+  DayPlanUpsertIn,
   FloorConfirmIn,
   ServiceContractOut,
   ServiceContractIn,
@@ -260,6 +263,8 @@ export interface RwaApi {
     getConsolidated: (societyId: string, day?: string) => Promise<ConsolidatedOut>;
     confirmConsolidatedFloor: (societyId: string, body: FloorConfirmIn, opts?: { clusterId?: string; day?: string }) => Promise<ConsolidatedOut>;
     verifyConsolidated: (societyId: string, opts?: { clusterId?: string; day?: string; actor?: string }) => Promise<ConsolidatedOut>;
+    getDayPlan: (societyId: string, day?: string) => Promise<DayPlanOut>;
+    upsertDayPlan: (societyId: string, body: DayPlanUpsertIn, day?: string) => Promise<DayPlanItemOut>;
     listChecklistObservations: (societyId: string, params?: { status?: string; clusterId?: string; subClusterId?: string; sectionId?: string; assignedTo?: string }) => Promise<ChecklistObservationOut[]>;
     createChecklistObservation: (societyId: string, body: ChecklistObservationCreate) => Promise<ChecklistObservationOut>;
     fixChecklistObservation: (societyId: string, obsId: string, body: ChecklistObservationFixIn) => Promise<ChecklistObservationOut>;
@@ -538,6 +543,10 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.get<ChecklistCoverageOut>(`${s(societyId)}/checklist-coverage${day ? `?day=${day}` : ''}`),
       getConsolidated: (societyId, day) =>
         client.get<ConsolidatedOut>(`${s(societyId)}/softservices/consolidated${day ? `?day=${day}` : ''}`),
+      getDayPlan: (societyId, day) =>
+        client.get<DayPlanOut>(`${s(societyId)}/softservices/day-plan${day ? `?day=${day}` : ''}`),
+      upsertDayPlan: (societyId, body, day) =>
+        client.put<DayPlanItemOut>(`${s(societyId)}/softservices/day-plan${day ? `?day=${day}` : ''}`, body),
       confirmConsolidatedFloor: (societyId, body, opts) => {
         const q = new URLSearchParams();
         if (opts?.clusterId) q.set('cluster_id', opts.clusterId);

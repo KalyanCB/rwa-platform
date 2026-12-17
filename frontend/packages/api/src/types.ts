@@ -1083,6 +1083,7 @@ export interface ChecklistTemplateUpdate {
   description?: string | null;
   active?: boolean;
   display_order?: number;
+  attrs?: Record<string, unknown>;   // e.g. { cadence: 'daily' | 'weekly' | 'monthly' }
 }
 export interface ChecklistTaskCreate {
   text: string;
@@ -1397,6 +1398,30 @@ export interface ConsolidatedOut {
 export interface FloorConfirmIn {
   key: string;
   confirmed: boolean;
+  actor?: string | null;
+}
+
+// ── Planned for Today (day plan) ───────────────────────────────────────────────
+export interface DayPlanItemOut {
+  template_id: string;
+  name: string;
+  area: string;                 // common_area | tower
+  cadence: string;              // daily | weekly | monthly
+  mandatory: boolean;           // daily => always planned
+  included: boolean;
+  assignee_membership_id: string | null;
+  assignee_name: string | null;
+}
+export interface DayPlanOut {
+  day: string;
+  daily: DayPlanItemOut[];
+  weekly: DayPlanItemOut[];
+  monthly: DayPlanItemOut[];
+}
+export interface DayPlanUpsertIn {
+  template_id: string;
+  included?: boolean;
+  assignee_membership_id?: string | null;
   actor?: string | null;
 }
 
