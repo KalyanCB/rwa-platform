@@ -8,7 +8,7 @@ export type IconName =
   | 'users' | 'checklist' | 'tool' | 'edit' | 'bar-chart' | 'calendar' | 'clock'
   | 'droplet' | 'login' | 'book' | 'tank' | 'home' | 'trending-up' | 'layers'
   | 'file-text' | 'clipboard' | 'grid' | 'settings' | 'activity' | 'lock'
-  | 'check-circle' | 'key' | 'shield';
+  | 'check-circle' | 'key' | 'shield' | 'zap';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   users: (
@@ -137,6 +137,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   key: <Path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3" />,
   shield: <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />,
+  zap: <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />,
 };
 
 export function Icon({ name, size = 18, color, strokeWidth = 1.8 }: {

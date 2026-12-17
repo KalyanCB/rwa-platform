@@ -4,13 +4,16 @@ Rides the generic Readings engine: templates with attrs.group=='Electricity Read
 items are tagged in attrs.ele_role:
   ht_kwh | ht_kvah | ht_md | common | tower_csp     (Daily Electricity Reading)
   dg_kwh                                             (DG Unit Generation)
-  diesel_opening | diesel_received | diesel_consumed (Diesel Stock)
+  diesel_tank | diesel_barrels                       (DG Diesel Availability)
 Capture happens on the Readings forms; this endpoint computes consumption = closing(date) −
-previous closing (diff meters) or the direct value (is_diff:false), keyed by template_item_id."""
+previous closing (diff meters) or the direct value (is_diff:false), keyed by template_item_id.
+
+Diesel stock is DERIVED, not entered: closing = Σ availability today, opening = Σ availability
+yesterday, received = Diesel Receipts (pending form), consumed = opening + received − closing."""
 from __future__ import annotations
 
 from datetime import date as date_cls
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -51,6 +54,7 @@ def _consumption(db, item_id: UUID, upto: datetime, is_diff: bool) -> float | No
 def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
     d = date_cls.fromisoformat(date) if date else datetime.now(IST).date()
     upto = datetime.combine(d, time.max, tzinfo=IST).astimezone(timezone.utc)
+    prev_upto = datetime.combine(d - timedelta(days=1), time.max, tzinfo=IST).astimezone(timezone.utc)
 
     with tenant_session(society_id) as db:
         tpl_ids = db.execute(select(ReadingTemplate.id).where(
@@ -70,7 +74,7 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
         towers: list[EleMeterOut] = []
         dg_meters: list[EleMeterOut] = []
         dg_total: float | None = None
-        diesel: dict[str, float | None] = {"opening": None, "received": None, "consumed": None}
+        avail_ids: list[UUID] = []   # DG-wise diesel availability items (tanks + barrels)
         missing: list[str] = []
 
         for it in items:
@@ -100,18 +104,26 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
                     dg_total = (dg_total or 0.0) + val
                 dg_meters.append(EleMeterOut(label=label, role=role, key=str(a.get("dg") or ""),
                                              name=a.get("dg_name"), consumption=val))
-            elif role in ("diesel_opening", "diesel_received", "diesel_consumed"):
-                diesel[role.split("_", 1)[1]] = val
+            elif role in ("diesel_tank", "diesel_barrels"):
+                avail_ids.append(it.id)
 
         flats = (total - common_total) if total is not None else None
         pct = (common_total / total * 100.0) if total else None
         pf = (total / ht_kvah) if (total is not None and ht_kvah) else None
 
+        # Diesel is DERIVED from DG-wise availability: closing = Σ today, opening = Σ yesterday,
+        # received = Diesel Receipts (pending), consumed = opening + received − closing.
         diesel_out = None
-        if any(v is not None for v in diesel.values()):
-            o, r, c = diesel["opening"], diesel["received"], diesel["consumed"]
-            closing = (o or 0) + (r or 0) - (c or 0)
-            diesel_out = EleDieselOut(opening=o, received=r, consumed=c, closing=closing)
+        if avail_ids:
+            today_vals = [v for i in avail_ids if (v := _consumption(db, i, upto, False)) is not None]
+            prev_vals = [v for i in avail_ids if (v := _consumption(db, i, prev_upto, False)) is not None]
+            closing = round(sum(today_vals), 2) if today_vals else None
+            opening = round(sum(prev_vals), 2) if prev_vals else None
+            received = None   # from the Diesel Receipts form (not built yet)
+            consumed = (round((opening or 0) + (received or 0) - (closing or 0), 2)
+                        if (opening is not None and closing is not None) else None)
+            if opening is not None or closing is not None:
+                diesel_out = EleDieselOut(opening=opening, received=received, consumed=consumed, closing=closing)
 
         return EleDashboardOut(
             date=d.isoformat(), configured=True, total_kwh=total, common_kwh=round(common_total, 2),

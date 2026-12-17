@@ -26,7 +26,7 @@ const FINANCE_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant', 'Security Officer
 // One glyph per section — shared between the console tiles and the hamburger menu.
 const SECTION_ICONS: Record<string, IconName> = {
   exec: 'trending-up', clusters: 'layers', amc: 'file-text', water: 'droplet',
-  softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
+  electricity: 'zap', softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
   members: 'users', access: 'lock', approvals: 'check-circle', leases: 'key',
   compliance: 'shield', config: 'settings', payments: 'file-text',
 };
