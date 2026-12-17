@@ -60,6 +60,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
   const memberItems: MenuItem[] = [
     { key: 'exec', title: 'Executive Dashboard', desc: 'Estate at a glance — water, actions & approvals', href: `/society/${id}/exec-dashboard`, exec: true },
     { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
+    { key: 'electricity', title: 'Electricity', desc: 'HT · DG · diesel — consumption split & generation', href: `/society/${id}/electricity`, perm: 'readings:view' },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
     { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },
