@@ -7,7 +7,7 @@ import type { ChecklistSubmissionOut, ChecklistTemplateOut, SocietyResponse } fr
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Button, Card, ErrorText } from '../../../../src/components';
-import { fmtIST } from '../../../../src/datetime';
+import { fmtIST, isoToIstLocal, nowIST } from '../../../../src/datetime';
 import { IconTabBar } from '../../../../src/IconTabBar';
 import type { IconName } from '../../../../src/icons';
 import { IssueBoard } from '../../../../src/softservices/IssueBoard';
@@ -155,9 +155,12 @@ export default function SoftServicesHome() {
                 </View>
               </View>
 
-              <Text style={styles.section}>Recent submissions</Text>
-              {subs.length === 0 && <Card><Text style={styles.muted}>No submissions yet.</Text></Card>}
-              {subs.map((sub) => {
+              <Text style={styles.section}>Today's checklists</Text>
+              {(() => {
+                const today = nowIST().slice(0, 10);
+                const todaySubs = subs.filter((s) => isoToIstLocal(s.performed_at).slice(0, 10) === today);
+                if (todaySubs.length === 0) return <Card><Text style={styles.muted}>No checklists logged today yet.</Text></Card>;
+                return todaySubs.map((sub) => {
                 const open = sub.status === 'open';
                 const badgeStyle = sub.status === 'verified' ? styles.stVerified : open ? styles.stOpen : styles.stLive;
                 const badgeLabel = sub.status === 'verified' ? 'VERIFIED' : open ? 'OPEN' : 'SUBMITTED';
@@ -177,7 +180,8 @@ export default function SoftServicesHome() {
                     </Card>
                   </Pressable>
                 );
-              })}
+                });
+              })()}
             </>
           )}
 
