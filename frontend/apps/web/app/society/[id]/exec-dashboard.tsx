@@ -76,7 +76,7 @@ export default function ExecDashboardScreen() {
                 <ActionsFull d={d} id={id!} router={router} />
               </Collapsible>
               {hasStaffing && (
-                <Collapsible title="Soft Services" icon="🧹" summary={<StaffingSummary d={d} />}>
+                <Collapsible title="Housekeeping" icon="🧹" summary={<StaffingSummary d={d} />}>
                   <StaffingFull d={d} id={id!} router={router} canManage={canManage} />
                 </Collapsible>
               )}
@@ -90,7 +90,7 @@ export default function ExecDashboardScreen() {
                 <ActionsSummary d={d} /><View style={styles.sep} /><ActionsFull d={d} id={id!} router={router} />
               </Card>
               {hasStaffing && (
-                <Card style={styles.col}><SectionHead title="Soft Services" />
+                <Card style={styles.col}><SectionHead title="Housekeeping" />
                   <StaffingSummary d={d} /><View style={styles.sep} /><StaffingFull d={d} id={id!} router={router} canManage={canManage} />
                 </Card>
               )}
@@ -267,7 +267,7 @@ function StaffingFull({ d, id, router, canManage }: {
   const ss = d.soft_services; if (!ss) return null;
   return (
     <View>
-      {ss.staffing.map((s) => {
+      {[...ss.staffing].sort((a, b) => (b.department === 'HK' ? 1 : 0) - (a.department === 'HK' ? 1 : 0)).map((s) => {
         const roles = Object.entries(s.roster).map(([k, v]) => `${v} ${k}`).join(' · ');
         const pct = s.has_data && s.agreed_total ? Math.min(100, Math.round(((s.present ?? 0) / s.agreed_total) * 100)) : 0;
         const barC = s.short === 0 ? colors.positive : (s.agreed_total && s.short / s.agreed_total >= 0.1 ? colors.negative : colors.warning);

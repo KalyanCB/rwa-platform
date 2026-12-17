@@ -255,6 +255,37 @@ export default function SoftServicesHome() {
                 </View>
               </View>
 
+              {/* ── My checklists today ── role-first: the activities assigned to the logged-in person,
+                   tap-to-fill. Most useful for supervisors; shown to anyone who has assignments today. */}
+              {(() => {
+                const mine = dayPlan
+                  ? [...dayPlan.daily, ...dayPlan.weekly, ...dayPlan.monthly]
+                      .filter((i) => i.included && !!i.assignee_membership_id && i.assignee_membership_id === me?.membership_id)
+                  : [];
+                if (mine.length === 0) return null;
+                return (
+                  <>
+                    <Text style={styles.section}>My checklists today</Text>
+                    {mine.map((item) => {
+                      const done = !!subForItem(item);
+                      return (
+                        <Pressable key={planKey(item)} onPress={() => goChecklist(item)} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
+                          <Card style={styles.subCard}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.subName}>{item.cluster_label ?? item.name}</Text>
+                              <Text style={styles.muted}>{item.cluster_label ? `${item.name} · ` : ''}{item.cadence}</Text>
+                            </View>
+                            <View style={[styles.statusBadge, done ? styles.stVerified : styles.stTodo]}>
+                              <Text style={styles.statusTx}>{done ? 'DONE' : 'TO DO'}</Text>
+                            </View>
+                          </Card>
+                        </Pressable>
+                      );
+                    })}
+                  </>
+                );
+              })()}
+
               {/* ── Planned for Today ── daily (mandatory) + weekly/monthly opt-in, each with a primary assignee.
                    Compact one-row-per-item. Editable by AFM & above; HK supervisors view-only; FM/AFM freeze. */}
               <View style={styles.planHeadRow}>
