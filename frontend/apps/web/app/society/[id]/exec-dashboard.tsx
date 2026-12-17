@@ -250,13 +250,13 @@ function ActionsFull({ d, id, router }: { d: ExecDashboard; id: string; router: 
 
 function StaffingSummary({ d }: { d: ExecDashboard }) {
   const ss = d.soft_services; if (!ss) return null;
-  const tracked = ss.staffing.filter((s) => s.tracked);
-  const sheetsIn = tracked.filter((s) => s.has_data).length;
+  const hk = ss.staffing.find((s) => s.department === 'HK');
+  if (!hk) return null;
   return (
     <View style={styles.statRow}>
-      <Stat label="Departments" value={String(ss.staffing.length)} />
-      <Stat label="Short today" value={String(ss.short_count)} />
-      <Stat label="Sheets in" value={`${sheetsIn}/${tracked.length}`} />
+      <Stat label="Agreed" value={String(hk.agreed_total)} />
+      <Stat label="On duty" value={hk.has_data ? String(hk.present ?? 0) : '—'} />
+      <Stat label="Short" value={hk.has_data ? String(hk.short) : 'no sheet'} />
     </View>
   );
 }
@@ -267,7 +267,7 @@ function StaffingFull({ d, id, router, canManage }: {
   const ss = d.soft_services; if (!ss) return null;
   return (
     <View>
-      {[...ss.staffing].sort((a, b) => (b.department === 'HK' ? 1 : 0) - (a.department === 'HK' ? 1 : 0)).map((s) => {
+      {ss.staffing.filter((s) => s.department === 'HK').map((s) => {
         const roles = Object.entries(s.roster).map(([k, v]) => `${v} ${k}`).join(' · ');
         const pct = s.has_data && s.agreed_total ? Math.min(100, Math.round(((s.present ?? 0) / s.agreed_total) * 100)) : 0;
         const barC = s.short === 0 ? colors.positive : (s.agreed_total && s.short / s.agreed_total >= 0.1 ? colors.negative : colors.warning);
