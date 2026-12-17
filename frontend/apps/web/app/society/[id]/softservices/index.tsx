@@ -75,6 +75,8 @@ export default function SoftServicesHome() {
   const [members, setMembers] = useState<MemberOut[]>([]);
   const [planBusy, setPlanBusy] = useState<string | null>(null);
   const [freezing, setFreezing] = useState(false);
+  // Collapsible cadence groups — Daily open, Weekly/Monthly collapsed by default (mobile).
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ daily: true, weekly: false, monthly: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -258,10 +260,18 @@ export default function SoftServicesHome() {
                 if (items.length === 0) return null;
                 const label = cad === 'daily' ? 'Daily — mandatory' : cad === 'weekly' ? 'Weekly' : 'Monthly';
                 const editable = canPlan && !dayPlan.frozen;
+                const open = openGroups[cad] ?? (cad === 'daily');
+                const onCount = items.filter((i) => i.included).length;
                 return (
                   <View key={cad} style={styles.planGroupBox}>
-                    <Text style={styles.planGroup}>{label}</Text>
-                    {items.map((item) => {
+                    <Pressable onPress={() => setOpenGroups((g) => ({ ...g, [cad]: !open }))} style={styles.planGroupHead}>
+                      <Text style={styles.planGroup}>{label}</Text>
+                      <View style={styles.planHeadRight}>
+                        <Text style={styles.planCount}>{cad === 'daily' ? `${items.length}` : `${onCount}/${items.length} on`}</Text>
+                        <Text style={styles.planChevron}>{open ? '▾' : '▸'}</Text>
+                      </View>
+                    </Pressable>
+                    {open && items.map((item) => {
                       const off = !item.mandatory && !item.included;
                       const busy = planBusy === planKey(item);
                       return (
@@ -443,7 +453,11 @@ const styles = StyleSheet.create({
   frozenBar: { backgroundColor: colors.warning + '22', borderRadius: radius.sm, paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.25), marginBottom: spacing(1) },
   frozenTx: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '600' },
   planGroupBox: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, marginBottom: spacing(1.25), overflow: 'hidden' },
-  planGroup: { color: colors.textSecondary, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, backgroundColor: colors.panel, paddingVertical: spacing(0.5), paddingHorizontal: spacing(1.25) },
+  planGroupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.panel, paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.25) },
+  planGroup: { color: colors.textSecondary, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
+  planHeadRight: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  planCount: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
+  planChevron: { color: colors.textSecondary, fontSize: 12, width: 14, textAlign: 'center' },
   planRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.25), borderTopWidth: 1, borderTopColor: colors.border },
   rowName: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '600' },
   rowSub: { color: colors.textMuted, fontSize: 10.5 },
