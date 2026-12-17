@@ -28,7 +28,7 @@ function WebSelect({ value, onChange, options, disabled }: {
     onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value || null),
     style: {
       background: colors.inputBg, color: colors.textPrimary, border: `1px solid ${colors.border}`,
-      borderRadius: 7, padding: '3px 6px', fontSize: 12, minWidth: 116, maxWidth: 170,
+      borderRadius: 7, padding: '3px 4px', fontSize: 11.5, width: 96, minWidth: 96, maxWidth: 96,
       opacity: disabled ? 0.6 : 1,
     },
   }, [
@@ -118,7 +118,7 @@ export default function SoftServicesHome() {
   // Assignee pool = HK Supervisors + AFM (the specific members).
   const assignOptions = members
     .filter((m) => CADENCE_ASSIGN_ROLES.includes(m.role ?? ''))
-    .map((m) => ({ value: m.id, label: m.role ? `${m.name} · ${m.role}` : m.name }));
+    .map((m) => ({ value: m.id, label: m.name }));
 
   // A plan row is identified by form + tower (tower-area forms expand to one row per tower).
   const planKey = (i: DayPlanItemOut) => `${i.template_id}:${i.cluster_id ?? ''}`;
@@ -410,7 +410,7 @@ const styles = StyleSheet.create({
   rowName: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '600' },
   rowSub: { color: colors.textMuted, fontSize: 10.5 },
   rowFlag: { color: colors.textMuted, fontSize: 14, width: 16, textAlign: 'center' },
-  rowAssignee: { color: colors.textSecondary, fontSize: 12, maxWidth: 150, textAlign: 'right' },
+  rowAssignee: { color: colors.textSecondary, fontSize: 11.5, maxWidth: 96, textAlign: 'right' },
   subName: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   statusBadge: { borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
   stOpen: { backgroundColor: colors.warning },
