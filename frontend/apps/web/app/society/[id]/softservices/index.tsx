@@ -165,10 +165,12 @@ export default function SoftServicesHome() {
     (item.cluster_id ? su.cluster_id === item.cluster_id : true) &&
     isoToIstLocal(su.performed_at).slice(0, 10) === todayISO);
   const goChecklist = (item: DayPlanItemOut) => {
+    // Daily rounds (towers + common area) are per floor/location → open the consolidated board
+    // so the right floor is picked there. Standalone weekly/monthly forms open their fill directly.
+    if (item.mandatory) { router.push(`/society/${id}/softservices/board`); return; }
     const sub = subForItem(item);
     if (sub && sub.status !== 'open') { router.push(`/society/${id}/softservices/submission/${sub.id}`); return; }
-    const q = item.cluster_id ? `?cluster_id=${item.cluster_id}&loc=${encodeURIComponent(item.cluster_label ?? '')}` : '';
-    router.push(`/society/${id}/softservices/fill/${item.template_id}${q}`);
+    router.push(`/society/${id}/softservices/fill/${item.template_id}`);
   };
 
   const newChecklist = async () => {
