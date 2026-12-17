@@ -31,6 +31,36 @@ export function Field({
   );
 }
 
+// Native pickers (web). India-only, so values are IST wall-clock.
+// DateField value = "YYYY-MM-DD"; DateTimeField value = "YYYY-MM-DDTHH:MM".
+function PickerInput({ label, value, onChange, kind, editable = true }: {
+  label: string; value: string; onChange: (v: string) => void; kind: 'date' | 'datetime-local'; editable?: boolean;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      {React.createElement('input', {
+        type: kind,
+        value: (value || '').replace(' ', 'T'),
+        disabled: !editable,
+        onChange: (e: { target: { value: string } }) => onChange(e.target.value),
+        style: {
+          height: 42, background: colors.inputBg, color: colors.textPrimary,
+          border: `1px solid ${colors.border}`, borderRadius: radius.md,
+          padding: '0 12px', fontSize: 15, width: '100%', boxSizing: 'border-box', colorScheme: 'dark',
+          opacity: editable ? 1 : 0.6,
+        },
+      })}
+    </View>
+  );
+}
+export function DateField(p: { label: string; value: string; onChange: (v: string) => void; editable?: boolean }) {
+  return <PickerInput {...p} kind="date" />;
+}
+export function DateTimeField(p: { label: string; value: string; onChange: (v: string) => void; editable?: boolean }) {
+  return <PickerInput {...p} kind="datetime-local" />;
+}
+
 export function SelectField({
   label,
   value,

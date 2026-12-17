@@ -7,7 +7,7 @@ import type { AssetBrief, ContractDetail, SocietyResponse } from '@rwa/api';
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { ConfirmDeleteButton } from '../../../../src/ConfirmDeleteButton';
-import { Button, Card, ErrorText, Field, SelectField } from '../../../../src/components';
+import { Button, Card, DateField, ErrorText, Field, SelectField } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 
 const COVERAGE = ['comprehensive', 'non_comprehensive', 'parts_only', 'labour_only'] as const;
@@ -126,8 +126,8 @@ export default function ContractDetailScreen() {
             <SelectField label="Coverage" value={coverage} options={COVERAGE} onChange={setCoverage} />
             <SelectField label="PPM frequency" value={ppm} options={PPM} onChange={setPpm} />
             <SelectField label="Status" value={status} options={STATUS} onChange={setStatus} />
-            <Field label="Start (YYYY-MM-DD)" value={startOn} onChangeText={setStartOn} />
-            <Field label="End (YYYY-MM-DD)" value={endOn} onChangeText={setEndOn} />
+            <DateField label="Start" value={startOn} onChange={setStartOn} />
+            <DateField label="End" value={endOn} onChange={setEndOn} />
             <Field label="Cost" value={cost} onChangeText={setCost} keyboardType="numeric" />
             <SelectField label="Cost period" value={costPeriod} options={COST_PERIOD} onChange={setCostPeriod} />
             <Field label="Notes" value={notes} onChangeText={setNotes} />

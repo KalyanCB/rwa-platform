@@ -9,7 +9,7 @@ import type { ActionItemDetail, ActionItemOut, MemberOut, SocietyResponse } from
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
-import { Button, Card, ErrorText } from '../../../../src/components';
+import { Button, Card, DateField, ErrorText } from '../../../../src/components';
 import { fmtIST, fmtISTDate } from '../../../../src/datetime';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
@@ -382,7 +382,7 @@ function CreateModal({ societyId, members, onClose, onCreated }: { societyId: st
       </Labeled>
       <Labeled label="Category / area"><TextInput value={category} onChangeText={setCategory} placeholder="e.g. Electrical, Fire, Swimming Pool" placeholderTextColor={colors.textMuted} style={styles.input} /></Labeled>
       <Labeled label="Priority"><ChipRow options={PRIORITIES} value={priority} onPick={setPriority} colorMap={PRIO_COLOR} /></Labeled>
-      <Labeled label="Due date (YYYY-MM-DD)"><TextInput value={due} onChangeText={setDue} placeholder="optional" placeholderTextColor={colors.textMuted} style={styles.input} /></Labeled>
+      <DateField label="Due date (optional)" value={due} onChange={setDue} />
       <ErrorText>{err}</ErrorText>
       <View style={styles.modalActions}>
         <Button title="Cancel" variant="ghost" onPress={onClose} />

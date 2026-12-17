@@ -9,7 +9,7 @@ import type { ReadingOut, SocietyResponse } from '@rwa/api';
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { WaterTabs } from '../../../../src/WaterTabs';
-import { Button, Card, ErrorText } from '../../../../src/components';
+import { Button, Card, DateField, DateTimeField, ErrorText } from '../../../../src/components';
 import { fmtISTDate, fmtISTTime } from '../../../../src/datetime';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
@@ -73,8 +73,8 @@ export default function RecordsScreen() {
           ))}
         </View>
         <View style={styles.dateRow}>
-          <TextInput value={from} onChangeText={setFrom} placeholder="From YYYY-MM-DD" placeholderTextColor={colors.textMuted} style={styles.dateInput} />
-          <TextInput value={to} onChangeText={setTo} placeholder="To YYYY-MM-DD" placeholderTextColor={colors.textMuted} style={styles.dateInput} />
+          <View style={{ flex: 1 }}><DateField label="From" value={from} onChange={setFrom} /></View>
+          <View style={{ flex: 1 }}><DateField label="To" value={to} onChange={setTo} /></View>
           <Button title="Apply" onPress={load} />
         </View>
       </View>
@@ -166,20 +166,6 @@ function fmtWin(iso?: string | null): string {
   return m ? `${m[1]}T${m[2]}` : '';
 }
 
-// Native date+time picker (web). The app is India-only, so the value is IST wall-clock.
-function DateTimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <View style={{ flex: 1 }}>
-      <Text style={styles.subLbl}>{label}</Text>
-      {React.createElement('input', {
-        type: 'datetime-local',
-        value,
-        onChange: (e: { target: { value: string } }) => onChange(e.target.value),
-        style: { height: 38, background: colors.inputBg, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 4, padding: '0 10px', fontSize: 14, width: '100%', boxSizing: 'border-box', colorScheme: 'dark' },
-      })}
-    </View>
-  );
-}
 
 function EditModal({ societyId, rec, onClose, onSaved }: {
   societyId: string; rec: ReadingOut; onClose: () => void; onSaved: () => void;

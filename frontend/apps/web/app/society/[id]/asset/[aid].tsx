@@ -11,7 +11,7 @@ import { AssetAttributes } from '../../../../src/AssetAttributes';
 import { MoveAssetModal } from '../../../../src/MoveAssetModal';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { ConfirmDeleteButton } from '../../../../src/ConfirmDeleteButton';
-import { Button, Card, ErrorText, Field, SelectField } from '../../../../src/components';
+import { Button, Card, DateField, ErrorText, Field, SelectField } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 
 const STATUS = ['active', 'inactive', 'removed'] as const;
@@ -133,10 +133,10 @@ export default function AssetDetailScreen() {
             <Field label="Make" value={make} onChangeText={setMake} />
             <Field label="Provider" value={provider} onChangeText={setProvider} />
             <Field label="Cost (₹)" value={cost} onChangeText={setCost} keyboardType="numeric" placeholder="e.g. 6500000" />
-            <Field label="Installed on (YYYY-MM-DD)" value={installedOn} onChangeText={setInstalledOn} placeholder="2024-01-01" />
+            <DateField label="Installed on" value={installedOn} onChange={setInstalledOn} />
             <SelectField label="Status" value={status} options={STATUS} onChange={setStatus} />
             <Text style={styles.sectionTitle}>Warranty</Text>
-            <Field label="Under warranty until (YYYY-MM-DD)" value={warrantyUntil} onChangeText={setWarrantyUntil} placeholder="2027-01-01" />
+            <DateField label="Under warranty until" value={warrantyUntil} onChange={setWarrantyUntil} />
             <Field label="Warranty provider" value={warrantyProvider} onChangeText={setWarrantyProvider} />
             <View style={styles.saveRow}>
               <Button title="Save changes" onPress={saveIdentity} loading={saving} nativeID="asset-save" />
@@ -330,9 +330,9 @@ function ServiceEventModal({ societyId, assetId, contracts, onClose, onSaved }: 
             {eventType === 'breakdown' && <SelectField label="Severity" value={severity} options={SEVERITY} onChange={setSeverity} />}
             <Field label="Vendor" value={vendor} onChangeText={setVendor} />
             <Field label="Technician" value={technician} onChangeText={setTechnician} />
-            <Field label="Reported (YYYY-MM-DD)" value={reported} onChangeText={setReported} placeholder="2026-02-01" />
-            <Field label="Responded / on-site (YYYY-MM-DD)" value={responded} onChangeText={setResponded} />
-            <Field label="Restored (YYYY-MM-DD)" value={restored} onChangeText={setRestored} />
+            <DateField label="Reported" value={reported} onChange={setReported} />
+            <DateField label="Responded / on-site" value={responded} onChange={setResponded} />
+            <DateField label="Restored" value={restored} onChange={setRestored} />
             <Field label="Downtime (minutes)" value={downtime} onChangeText={setDowntime} keyboardType="numeric" />
             <Field label="Notes" value={notes} onChangeText={setNotes} />
             <ErrorText>{err}</ErrorText>

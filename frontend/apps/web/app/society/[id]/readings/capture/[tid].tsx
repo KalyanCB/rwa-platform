@@ -8,7 +8,7 @@ import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { WaterTabs } from '../../../../../src/WaterTabs';
 import { nowIST, istLocalToIso } from '../../../../../src/datetime';
-import { Button, Card, ErrorText, Field } from '../../../../../src/components';
+import { Button, Card, DateTimeField, ErrorText, Field } from '../../../../../src/components';
 import { colors, spacing } from '../../../../../src/theme';
 
 // taken-at field is IST wall-clock (India app): default = now in IST, submit = IST → UTC
@@ -81,7 +81,7 @@ export default function CaptureScreen() {
           <Text style={styles.title}>Take reading · {tpl.name}</Text>
           <Card style={styles.metaCard}>
             <View style={styles.rangeRow}>
-              <View style={{ flex: 1.4 }}><Field label="Taken at" value={takenAt} onChangeText={setTakenAt} placeholder="YYYY-MM-DD HH:MM" /></View>
+              <View style={{ flex: 1.4 }}><DateTimeField label="Taken at" value={takenAt} onChange={setTakenAt} /></View>
               <View style={{ flex: 1 }}><Field label="Reader" value={reader} onChangeText={setReader} placeholder="e.g. HK-2" /></View>
             </View>
           </Card>

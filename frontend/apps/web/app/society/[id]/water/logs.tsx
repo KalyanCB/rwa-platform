@@ -7,7 +7,7 @@ import type { ReadingLogOut, ReadingTemplateOut, SocietyResponse } from '@rwa/ap
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { WaterTabs } from '../../../../src/WaterTabs';
-import { Card, ErrorText } from '../../../../src/components';
+import { Card, DateField, ErrorText } from '../../../../src/components';
 import { dtIST } from '../../../../src/datetime';
 import { colors, radius, spacing } from '../../../../src/theme';
 
@@ -87,16 +87,8 @@ export default function WaterLogsScreen() {
         {waterTemplates.map((t) => chip(t.id, shortLabel(t.name), tplFilter === t.id))}
       </View>
       <View style={styles.dateRow}>
-        <View style={styles.dateField}>
-          <Text style={styles.dateLabel}>From</Text>
-          <TextInput value={from} onChangeText={setFrom} placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.textMuted} style={styles.dateInput} />
-        </View>
-        <View style={styles.dateField}>
-          <Text style={styles.dateLabel}>To</Text>
-          <TextInput value={to} onChangeText={setTo} placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.textMuted} style={styles.dateInput} />
-        </View>
+        <View style={styles.dateField}><DateField label="From" value={from} onChange={setFrom} /></View>
+        <View style={styles.dateField}><DateField label="To" value={to} onChange={setTo} /></View>
         {(from || to) ? (
           <Pressable onPress={() => { setFrom(''); setTo(''); }} style={styles.clearBtn}>
             <Text style={styles.clearTx}>Clear</Text>

@@ -6,7 +6,7 @@ import type { ChecklistTemplateDetail, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
-import { Button, Card, ErrorText, Field } from '../../../../../src/components';
+import { Button, Card, DateTimeField, ErrorText, Field } from '../../../../../src/components';
 import { isoToIstLocal, istLocalToIso, nowIST } from '../../../../../src/datetime';
 import { PhotoThumb } from '../../../../../src/PhotoThumb';
 import { pickImages } from '../../../../../src/pickImages';
@@ -190,8 +190,8 @@ export default function FillChecklist() {
           <View style={{ flex: 1 }}><Field label="Workers attended" value={workers} onChangeText={(t) => { setWorkers(t); setSavedAt(null); }} placeholder="e.g. 3" keyboardType="number-pad" /></View>
         </View>
         <View style={styles.metaRow}>
-          <View style={{ flex: 1 }}><Field label="Time in" value={timeIn} onChangeText={(t) => { setTimeIn(t); setSavedAt(null); }} placeholder="YYYY-MM-DD HH:MM" /></View>
-          <View style={{ flex: 1 }}><Field label="Time out" value={timeOut} onChangeText={(t) => { setTimeOut(t); setSavedAt(null); }} placeholder="YYYY-MM-DD HH:MM" /></View>
+          <View style={{ flex: 1 }}><DateTimeField label="Time in" value={timeIn} onChange={(t) => { setTimeIn(t); setSavedAt(null); }} /></View>
+          <View style={{ flex: 1 }}><DateTimeField label="Time out" value={timeOut} onChange={(t) => { setTimeOut(t); setSavedAt(null); }} /></View>
         </View>
       </Card>
 

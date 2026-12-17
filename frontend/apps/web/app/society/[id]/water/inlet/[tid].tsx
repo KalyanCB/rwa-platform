@@ -6,7 +6,7 @@ import type { InletSupplier, ReadingTemplateDetail, SocietyResponse } from '@rwa
 
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
-import { Button, Card, ErrorText, Field } from '../../../../../src/components';
+import { Button, Card, DateTimeField, ErrorText, Field } from '../../../../../src/components';
 import { colors, radius, spacing } from '../../../../../src/theme';
 import { nowIST, istLocalToIso } from '../../../../../src/datetime';
 
@@ -21,21 +21,6 @@ const EMPTY: ItemState = { end: '', tds: '', ph: '', tanker_no: '', supplier: ''
 
 // picker value "YYYY-MM-DDTHH:MM" (IST) valid? blank → ok; bad → false
 function winOk(s: string): boolean { return s.trim() === '' || /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s.trim()); }
-
-// Native date+time picker (web). India-only → value is IST wall-clock.
-function DateTimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <View style={{ flex: 1 }}>
-      <Text style={styles.subLabel}>{label}</Text>
-      {React.createElement('input', {
-        type: 'datetime-local',
-        value,
-        onChange: (e: { target: { value: string } }) => onChange(e.target.value),
-        style: { height: 38, background: colors.inputBg, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 4, padding: '0 10px', fontSize: 14, width: '100%', boxSizing: 'border-box', colorScheme: 'dark' },
-      })}
-    </View>
-  );
-}
 
 // Web-only file picker → returns the chosen File(s).
 function pickFiles(): Promise<File[]> {
@@ -153,7 +138,7 @@ export default function InletCaptureScreen() {
           <Text style={styles.title}>Record · {tpl.name}</Text>
           <Card style={{ marginBottom: spacing(1.5) }}>
             <View style={styles.metaRow}>
-              <View style={{ flex: 1.4 }}><Field label="Taken at" value={takenAt} onChangeText={setTakenAt} placeholder="YYYY-MM-DD HH:MM" /></View>
+              <View style={{ flex: 1.4 }}><DateTimeField label="Taken at" value={takenAt} onChange={setTakenAt} /></View>
               <View style={{ flex: 1 }}><Field label="Recorded by" value={reader} onChangeText={setReader} placeholder="e.g. FM" /></View>
             </View>
           </Card>

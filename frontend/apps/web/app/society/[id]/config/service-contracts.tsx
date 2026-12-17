@@ -6,7 +6,7 @@ import type { ChecklistTemplateOut, ServiceContractOut, SocietyResponse } from '
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
-import { Button, Card, ErrorText } from '../../../../src/components';
+import { Button, Card, DateField, ErrorText } from '../../../../src/components';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 
@@ -173,12 +173,8 @@ export default function ServiceContractsScreen() {
                   onChangeText={(v) => update(i, { reference: v })} />
               </View>
               <View style={styles.row2}>
-                <TextInput style={styles.in} value={d.startOn} editable={canManage}
-                  placeholder="Start YYYY-MM-DD" placeholderTextColor={colors.textMuted}
-                  onChangeText={(v) => update(i, { startOn: v })} />
-                <TextInput style={styles.in} value={d.endOn} editable={canManage}
-                  placeholder="End YYYY-MM-DD" placeholderTextColor={colors.textMuted}
-                  onChangeText={(v) => update(i, { endOn: v })} />
+                <View style={{ flex: 1 }}><DateField label="Start" value={d.startOn} editable={canManage} onChange={(v) => update(i, { startOn: v })} /></View>
+                <View style={{ flex: 1 }}><DateField label="End" value={d.endOn} editable={canManage} onChange={(v) => update(i, { endOn: v })} /></View>
               </View>
               <View style={styles.row2}>
                 <TextInput style={styles.in} value={d.cost} editable={canManage} keyboardType="numeric"
