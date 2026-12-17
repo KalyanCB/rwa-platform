@@ -1021,26 +1021,39 @@ def get_day_plan(society_id: UUID, day: date | None = None) -> DayPlanOut:
             )
         ).scalars().all()
         plans = {
-            p.template_id: p
+            (p.template_id, p.cluster_id): p
             for p in db.execute(
                 select(ChecklistDayPlan).where(ChecklistDayPlan.plan_date == d)
             ).scalars().all()
         }
         names = _assignee_names(db, society_id)
+        towers = db.execute(
+            select(Cluster).where(Cluster.kind == "high_rise").order_by(Cluster.display_order)
+        ).scalars().all()
         buckets: dict[str, list[DayPlanItemOut]] = {c: [] for c in _CADENCES}
+
+        def _item(t: ChecklistTemplate, cad: str, mandatory: bool, cluster) -> DayPlanItemOut:
+            cid = cluster.id if cluster else None
+            plan = plans.get((t.id, cid))
+            aid = plan.assignee_membership_id if plan else None
+            return DayPlanItemOut(
+                template_id=t.id, name=t.name, area=t.area, cadence=cad, mandatory=mandatory,
+                included=True if mandatory else (plan.included if plan else False),
+                cluster_id=cid, cluster_label=cluster.name if cluster else None,
+                assignee_membership_id=aid, assignee_name=names.get(aid) if aid else None,
+            )
+
         for t in tpls:
             cad = _cadence_of(t)
-            plan = plans.get(t.id)
             mandatory = cad == "daily"
-            included = True if mandatory else (plan.included if plan else False)
-            aid = plan.assignee_membership_id if plan else None
-            buckets[cad].append(DayPlanItemOut(
-                template_id=t.id, name=t.name, area=t.area, cadence=cad, mandatory=mandatory,
-                included=included, assignee_membership_id=aid,
-                assignee_name=names.get(aid) if aid else None,
-            ))
+            # Tower-area forms are planned & assigned once per tower; everything else once.
+            if t.area == "tower" and towers:
+                for tw in towers:
+                    buckets[cad].append(_item(t, cad, mandatory, tw))
+            else:
+                buckets[cad].append(_item(t, cad, mandatory, None))
         for c in _CADENCES:
-            buckets[c].sort(key=lambda i: i.name.lower())
+            buckets[c].sort(key=lambda i: (i.name.lower(), i.cluster_label or ""))
         return DayPlanOut(day=d, daily=buckets["daily"], weekly=buckets["weekly"], monthly=buckets["monthly"])
 
 
@@ -1051,13 +1064,15 @@ def upsert_day_plan(society_id: UUID, payload: DayPlanUpsertIn, day: date | None
     with tenant_session(society_id) as db:
         d = day or datetime.now(IST).date()
         t = _get(db, ChecklistTemplate, payload.template_id, "template")
-        plan = db.execute(
-            select(ChecklistDayPlan).where(
-                ChecklistDayPlan.plan_date == d, ChecklistDayPlan.template_id == payload.template_id
-            )
-        ).scalar_one_or_none()
+        q = select(ChecklistDayPlan).where(
+            ChecklistDayPlan.plan_date == d, ChecklistDayPlan.template_id == payload.template_id
+        )
+        q = q.where(ChecklistDayPlan.cluster_id.is_(None) if payload.cluster_id is None
+                    else ChecklistDayPlan.cluster_id == payload.cluster_id)
+        plan = db.execute(q).scalar_one_or_none()
         if plan is None:
-            plan = ChecklistDayPlan(society_id=society_id, plan_date=d, template_id=payload.template_id)
+            plan = ChecklistDayPlan(society_id=society_id, plan_date=d,
+                                    template_id=payload.template_id, cluster_id=payload.cluster_id)
             db.add(plan)
         fields = payload.model_fields_set
         if "included" in fields and payload.included is not None:
@@ -1070,9 +1085,14 @@ def upsert_day_plan(society_id: UUID, payload: DayPlanUpsertIn, day: date | None
         name = None
         if plan.assignee_membership_id:
             name = _assignee_names(db, society_id).get(plan.assignee_membership_id)
+        cluster_label = None
+        if plan.cluster_id:
+            tw = db.get(Cluster, plan.cluster_id)
+            cluster_label = tw.name if tw else None
         return DayPlanItemOut(
             template_id=t.id, name=t.name, area=t.area, cadence=cad, mandatory=mandatory,
             included=True if mandatory else plan.included,
+            cluster_id=plan.cluster_id, cluster_label=cluster_label,
             assignee_membership_id=plan.assignee_membership_id, assignee_name=name,
         )
 

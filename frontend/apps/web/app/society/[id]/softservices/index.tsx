@@ -119,23 +119,26 @@ export default function SoftServicesHome() {
     .filter((m) => CADENCE_ASSIGN_ROLES.includes(m.role ?? ''))
     .map((m) => ({ value: m.id, label: m.role ? `${m.name} · ${m.role}` : m.name }));
 
-  const patchPlanItem = (tid: string, patch: Partial<DayPlanItemOut>) =>
+  // A plan row is identified by form + tower (tower-area forms expand to one row per tower).
+  const planKey = (i: DayPlanItemOut) => `${i.template_id}:${i.cluster_id ?? ''}`;
+
+  const patchPlanItem = (key: string, patch: Partial<DayPlanItemOut>) =>
     setDayPlan((dp) => {
       if (!dp) return dp;
-      const fix = (arr: DayPlanItemOut[]) => arr.map((i) => (i.template_id === tid ? { ...i, ...patch } : i));
+      const fix = (arr: DayPlanItemOut[]) => arr.map((i) => (planKey(i) === key ? { ...i, ...patch } : i));
       return { ...dp, daily: fix(dp.daily), weekly: fix(dp.weekly), monthly: fix(dp.monthly) };
     });
 
   const updatePlan = async (item: DayPlanItemOut, body: { included?: boolean; assignee_membership_id?: string | null }) => {
     if (!id) return;
-    setPlanBusy(item.template_id); setError(null);
+    setPlanBusy(planKey(item)); setError(null);
     const optimistic: Partial<DayPlanItemOut> = { ...body };
     if ('assignee_membership_id' in body) {
       optimistic.assignee_name = members.find((m) => m.id === body.assignee_membership_id)?.name ?? null;
     }
-    patchPlanItem(item.template_id, optimistic);
+    patchPlanItem(planKey(item), optimistic);
     try {
-      await api.admin.upsertDayPlan(id, { template_id: item.template_id, ...body, actor: me?.name ?? null });
+      await api.admin.upsertDayPlan(id, { template_id: item.template_id, cluster_id: item.cluster_id, ...body, actor: me?.name ?? null });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update plan');
       api.admin.getDayPlan(id).then(setDayPlan).catch(() => {});
@@ -237,14 +240,14 @@ export default function SoftServicesHome() {
                     <Text style={styles.planGroup}>{label}</Text>
                     {items.map((item) => {
                       const off = !item.mandatory && !item.included;
-                      const busy = planBusy === item.template_id;
+                      const busy = planBusy === planKey(item);
                       return (
-                        <Card key={item.template_id} style={StyleSheet.flatten([styles.planCard, off && { opacity: 0.55 }])}>
+                        <Card key={planKey(item)} style={StyleSheet.flatten([styles.planCard, off && { opacity: 0.55 }])}>
                           <View style={{ flex: 1, minWidth: 140 }}>
-                            <Text style={styles.subName}>{item.name}</Text>
+                            <Text style={styles.subName}>{item.cluster_label ?? item.name}</Text>
                             <Text style={styles.muted}>
-                              {item.area === 'tower' ? 'Tower' : 'Common area'}
-                              {item.mandatory ? ' · mandatory' : item.included ? ' · active today' : ' · not today'}
+                              {item.cluster_label ? `${item.name} · ` : item.area === 'tower' ? 'Tower · ' : 'Common area · '}
+                              {item.mandatory ? 'mandatory' : item.included ? 'active today' : 'not today'}
                             </Text>
                           </View>
                           {!item.mandatory && (canPlan

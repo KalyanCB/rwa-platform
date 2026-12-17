@@ -314,13 +314,17 @@ class ChecklistDayPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedM
     Supervisor or the AFM. One row per (society, plan_date, template)."""
 
     __tablename__ = "checklist_day_plans"
-    __table_args__ = (
-        UniqueConstraint("society_id", "plan_date", "template_id", name="uq_checklist_day_plan"),
-    )
+    # Uniqueness is a functional index (society, plan_date, template, COALESCE(cluster,0)) in
+    # migration 0038 — a tower-area form has one row per tower, everything else a single row.
 
     plan_date: Mapped[date] = mapped_column(Date, nullable=False)
     template_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="CASCADE"), nullable=False
+    )
+    # The tower this plan row is for (tower-area forms are planned & assigned per tower). NULL
+    # for common-area / weekly / monthly single forms.
+    cluster_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("clusters.id", ondelete="CASCADE"), nullable=True
     )
     included: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     assignee_membership_id: Mapped[UUID | None] = mapped_column(

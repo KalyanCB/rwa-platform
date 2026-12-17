@@ -478,6 +478,8 @@ class DayPlanItemOut(BaseModel):
     cadence: str                                # daily | weekly | monthly
     mandatory: bool                             # daily => always planned, can't be switched off
     included: bool
+    cluster_id: UUID | None = None              # set for tower-area forms (one row per tower)
+    cluster_label: str | None = None            # tower name, when cluster_id is set
     assignee_membership_id: UUID | None = None
     assignee_name: str | None = None
 
@@ -493,6 +495,7 @@ class DayPlanUpsertIn(BaseModel):
     """FM/AFM set a form's inclusion and/or primary assignee for a day. Only the fields sent
     are changed (assignee_membership_id null is an explicit clear)."""
     template_id: UUID
+    cluster_id: UUID | None = None               # target a specific tower's row (tower-area forms)
     included: bool | None = None
     assignee_membership_id: UUID | None = None
     actor: str | None = None

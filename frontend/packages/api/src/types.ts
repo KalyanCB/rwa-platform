@@ -1409,6 +1409,8 @@ export interface DayPlanItemOut {
   cadence: string;              // daily | weekly | monthly
   mandatory: boolean;           // daily => always planned
   included: boolean;
+  cluster_id: string | null;    // set for tower-area forms (one row per tower)
+  cluster_label: string | null; // tower name, when cluster_id is set
   assignee_membership_id: string | null;
   assignee_name: string | null;
 }
@@ -1420,6 +1422,7 @@ export interface DayPlanOut {
 }
 export interface DayPlanUpsertIn {
   template_id: string;
+  cluster_id?: string | null;   // target a specific tower's row (tower-area forms)
   included?: boolean;
   assignee_membership_id?: string | null;
   actor?: string | null;
