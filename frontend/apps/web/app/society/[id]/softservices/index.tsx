@@ -158,6 +158,19 @@ export default function SoftServicesHome() {
     } finally { setFreezing(false); }
   };
 
+  // A planned activity → its checklist. Today's round if one exists, else open a fresh fill.
+  const todayISO = nowIST().slice(0, 10);
+  const subForItem = (item: DayPlanItemOut) => subs.find((su) =>
+    su.template_id === item.template_id &&
+    (item.cluster_id ? su.cluster_id === item.cluster_id : true) &&
+    isoToIstLocal(su.performed_at).slice(0, 10) === todayISO);
+  const goChecklist = (item: DayPlanItemOut) => {
+    const sub = subForItem(item);
+    if (sub && sub.status !== 'open') { router.push(`/society/${id}/softservices/submission/${sub.id}`); return; }
+    const q = item.cluster_id ? `?cluster_id=${item.cluster_id}&loc=${encodeURIComponent(item.cluster_label ?? '')}` : '';
+    router.push(`/society/${id}/softservices/fill/${item.template_id}${q}`);
+  };
+
   const newChecklist = async () => {
     if (!id) return;
     setCreating(true); setError(null);
@@ -286,6 +299,9 @@ export default function SoftServicesHome() {
                           {editable
                             ? <WebSelect value={item.assignee_membership_id} onChange={(mid) => updatePlan(item, { assignee_membership_id: mid })} options={assignOptions} disabled={busy} />
                             : <Text numberOfLines={1} style={styles.rowAssignee}>{item.assignee_name ?? 'unassigned'}</Text>}
+                          <Pressable onPress={() => goChecklist(item)} style={styles.rowGo} hitSlop={6}>
+                            <Text style={StyleSheet.flatten([styles.rowGoTx, !!subForItem(item) && { color: colors.positive }])}>{subForItem(item) ? '✓' : '📋'}</Text>
+                          </Pressable>
                         </View>
                       );
                     })}
@@ -296,69 +312,7 @@ export default function SoftServicesHome() {
                 <Text style={styles.hint}>No HK Supervisor / AFM members found to assign — add them in People &amp; Access.</Text>
               )}
 
-              {/* ── Checklists to do today ── the weekly/monthly forms switched on in the plan, as fillable rounds */}
-              {(() => {
-                const activeWM = dayPlan ? [...dayPlan.weekly, ...dayPlan.monthly].filter((i) => i.included) : [];
-                if (activeWM.length === 0) return null;
-                const today = nowIST().slice(0, 10);
-                const subFor = (tplId: string) => subs.find((su) => su.template_id === tplId && isoToIstLocal(su.performed_at).slice(0, 10) === today);
-                return (
-                  <>
-                    <Text style={styles.section}>Checklists to do today</Text>
-                    {activeWM.map((item) => {
-                      const sub = subFor(item.template_id);
-                      const st = sub?.status;
-                      const label = st === 'verified' ? 'DONE' : st === 'open' ? 'CONTINUE' : st ? 'SUBMITTED' : 'TO DO';
-                      const badge = st === 'verified' ? styles.stVerified : st === 'open' ? styles.stOpen : st ? styles.stLive : styles.stTodo;
-                      return (
-                        <Pressable
-                          key={item.template_id}
-                          onPress={() => (sub && sub.status !== 'open'
-                            ? router.push(`/society/${id}/softservices/submission/${sub.id}`)
-                            : router.push(`/society/${id}/softservices/fill/${item.template_id}`))}
-                          style={({ pressed }) => [pressed && { opacity: 0.85 }]}
-                        >
-                          <Card style={styles.subCard}>
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.subName}>{item.name}</Text>
-                              <Text style={styles.muted}>{item.cadence}{item.assignee_name ? ` · ${item.assignee_name}` : ' · unassigned'}</Text>
-                            </View>
-                            <View style={[styles.statusBadge, badge]}>
-                              <Text style={styles.statusTx}>{label}</Text>
-                            </View>
-                          </Card>
-                        </Pressable>
-                      );
-                    })}
-                  </>
-                );
-              })()}
-
-              <Text style={styles.section}>Today's consolidated checklists</Text>
-              {!consolidated || consolidated.groups.length === 0 ? (
-                <Card><Text style={styles.muted}>No consolidated checklist for today yet.</Text></Card>
-              ) : consolidated.groups.map((g) => {
-                const key = g.cluster_id ?? 'common';
-                const verified = g.verify_status === 'verified';
-                const badgeStyle = verified ? styles.stVerified : styles.stLive;
-                const badgeLabel = verified ? 'VERIFIED' : 'OPEN';
-                return (
-                  <Pressable key={key} onPress={() => router.push(`/society/${id}/softservices/board`)} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
-                    <Card style={styles.subCard}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.subName}>{g.name}</Text>
-                        <Text style={styles.muted}>
-                          {g.covered}/{g.total} covered · {g.rounds_done} rounds · {g.confirmed_count} confirmed
-                          {verified && g.verified_by ? ` · by ${g.verified_by}` : ''}
-                        </Text>
-                      </View>
-                      <View style={[styles.statusBadge, badgeStyle]}>
-                        <Text style={styles.statusTx}>{badgeLabel}</Text>
-                      </View>
-                    </Card>
-                  </Pressable>
-                );
-              })}
+              <Text style={styles.hint}>Tap the 📋 on any activity to run its checklist (✓ = done today). Full coverage &amp; verification is in the 📋 Checklist board above.</Text>
             </>
           )}
 
@@ -463,6 +417,8 @@ const styles = StyleSheet.create({
   rowSub: { color: colors.textMuted, fontSize: 10.5 },
   rowFlag: { color: colors.textMuted, fontSize: 14, width: 16, textAlign: 'center' },
   rowAssignee: { color: colors.textSecondary, fontSize: 11.5, maxWidth: 96, textAlign: 'right' },
+  rowGo: { paddingHorizontal: spacing(0.5), paddingVertical: spacing(0.25) },
+  rowGoTx: { fontSize: 16, color: colors.accent },
   subName: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   statusBadge: { borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
   stOpen: { backgroundColor: colors.warning },
