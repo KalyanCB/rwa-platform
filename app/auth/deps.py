@@ -220,13 +220,38 @@ STAFF_ASSIGN_ROLES = {"AFM", "Security Officer", "FM", "CRM", "MC"}
 
 
 def require_staff_assign(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
-    """View/edit the staff deployment sheet — App Admin, Committee (MC), or FM/AFM/SO/CRM."""
+    """View/open the staff deployment sheet — App Admin, Committee (MC), or FM/AFM/SO/CRM."""
     if principal.kind == "platform_admin":
         return principal
     _scope_society(principal, request)
     if principal.tier == "committee" or principal.role in STAFF_ASSIGN_ROLES:
         return principal
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/SO/CRM/MC required")
+
+
+# Deployment-sheet maker-checker: FM/AFM submit (fill & save), CRM / Security Officer verify.
+STAFF_SUBMIT_ROLES = {"FM", "AFM", "MC"}
+STAFF_VERIFY_ROLES = {"CRM", "Security Officer", "MC"}
+
+
+def require_staff_submit(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Fill & submit a staff deployment sheet — App Admin, Committee (MC), or FM/AFM."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in STAFF_SUBMIT_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/MC required to submit")
+
+
+def require_staff_verify(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Verify a submitted staff deployment sheet — App Admin, Committee (MC), or CRM/Security Officer."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in STAFF_VERIFY_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CRM/Security Officer/MC required to verify")
 
 
 # Action Tracker — community action items juggled between AFM < FM < CRM < MC.

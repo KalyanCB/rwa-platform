@@ -269,6 +269,7 @@ export interface RwaApi {
     // Staff Deployments (daily sheet against a 'staff' template)
     getStaffDeployment: (societyId: string, templateId: string, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
     saveStaffDeployment: (societyId: string, templateId: string, body: StaffDeploymentSaveIn, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
+    verifyStaffDeployment: (societyId: string, templateId: string, body?: { actor?: string | null }, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
     getStaffInsights: (societyId: string, templateId: string, params?: { day?: string; windowDays?: number }) => Promise<StaffInsightsOut>;
     // Service Contracts (MC-governed manpower contract per department; roster = agreed capacity)
     listServiceContracts: (societyId: string) => Promise<ServiceContractOut[]>;
@@ -586,6 +587,13 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         if (shift) q.set('shift', shift);
         const qs = q.toString();
         return client.put<StaffDeploymentOut>(`${s(societyId)}/staff-deployments/${templateId}${qs ? `?${qs}` : ''}`, body);
+      },
+      verifyStaffDeployment: (societyId, templateId, body, day, shift) => {
+        const q = new URLSearchParams();
+        if (day) q.set('day', day);
+        if (shift) q.set('shift', shift);
+        const qs = q.toString();
+        return client.post<StaffDeploymentOut>(`${s(societyId)}/staff-deployments/${templateId}/verify${qs ? `?${qs}` : ''}`, body ?? {});
       },
       getStaffInsights: (societyId, templateId, params) => {
         const q = new URLSearchParams();

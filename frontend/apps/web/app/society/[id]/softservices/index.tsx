@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { ChecklistSubmissionOut, ChecklistTemplateOut, SocietyResponse } from '@rwa/api';
+import type { ChecklistSubmissionOut, ChecklistTemplateOut, ConsolidatedOut, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
@@ -39,6 +39,7 @@ export default function SoftServicesHome() {
   const [templates, setTemplates] = useState<ChecklistTemplateOut[]>([]);
   const [staffLayouts, setStaffLayouts] = useState<ChecklistTemplateOut[]>([]);
   const [subs, setSubs] = useState<ChecklistSubmissionOut[]>([]);
+  const [consolidated, setConsolidated] = useState<ConsolidatedOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -52,8 +53,9 @@ export default function SoftServicesHome() {
       api.admin.listChecklistTemplates(id),
       api.admin.listChecklistSubmissions(id),
       api.admin.listChecklistTemplates(id, undefined, 'staff').catch(() => []),
+      api.admin.getConsolidated(id).catch(() => null),
     ])
-      .then(([soc, ts, ss, staff]) => { setSociety(soc); setTemplates(ts); setSubs(ss); setStaffLayouts(staff); })
+      .then(([soc, ts, ss, staff, cons]) => { setSociety(soc); setTemplates(ts); setSubs(ss); setStaffLayouts(staff); setConsolidated(cons); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
   }, [id]);
@@ -155,23 +157,22 @@ export default function SoftServicesHome() {
                 </View>
               </View>
 
-              <Text style={styles.section}>Today's checklists</Text>
-              {(() => {
-                const today = nowIST().slice(0, 10);
-                const todaySubs = subs.filter((s) => isoToIstLocal(s.performed_at).slice(0, 10) === today);
-                if (todaySubs.length === 0) return <Card><Text style={styles.muted}>No checklists logged today yet.</Text></Card>;
-                return todaySubs.map((sub) => {
-                const open = sub.status === 'open';
-                const badgeStyle = sub.status === 'verified' ? styles.stVerified : open ? styles.stOpen : styles.stLive;
-                const badgeLabel = sub.status === 'verified' ? 'VERIFIED' : open ? 'OPEN' : 'SUBMITTED';
+              <Text style={styles.section}>Today's consolidated checklists</Text>
+              {!consolidated || consolidated.groups.length === 0 ? (
+                <Card><Text style={styles.muted}>No consolidated checklist for today yet.</Text></Card>
+              ) : consolidated.groups.map((g) => {
+                const key = g.cluster_id ?? 'common';
+                const verified = g.verify_status === 'verified';
+                const badgeStyle = verified ? styles.stVerified : styles.stLive;
+                const badgeLabel = verified ? 'VERIFIED' : 'OPEN';
                 return (
-                  <Pressable key={sub.id} onPress={() => goToSub(sub)} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
+                  <Pressable key={key} onPress={() => router.push(`/society/${id}/softservices/board`)} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
                     <Card style={styles.subCard}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.subName}>{sub.location_label ?? sub.template_name ?? 'Checklist'}</Text>
+                        <Text style={styles.subName}>{g.name}</Text>
                         <Text style={styles.muted}>
-                          {fmtIST(sub.performed_at)} · {sub.performer ?? '—'} · {sub.completed_count}/{sub.entry_count} done
-                          {open ? ' · tap to continue' : ''}
+                          {g.covered}/{g.total} covered · {g.rounds_done} rounds · {g.confirmed_count} confirmed
+                          {verified && g.verified_by ? ` · by ${g.verified_by}` : ''}
                         </Text>
                       </View>
                       <View style={[styles.statusBadge, badgeStyle]}>
@@ -180,8 +181,7 @@ export default function SoftServicesHome() {
                     </Card>
                   </Pressable>
                 );
-                });
-              })()}
+              })}
             </>
           )}
 

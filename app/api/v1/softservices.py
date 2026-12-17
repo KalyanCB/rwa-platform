@@ -19,6 +19,8 @@ from app.auth.deps import (
     require_softservice_verify,
     require_softservice_view,
     require_staff_assign,
+    require_staff_submit,
+    require_staff_verify,
 )
 from app.db.session import tenant_session
 from app.models import (
@@ -62,6 +64,7 @@ from app.schemas.softservices import (
     ServiceContractOut,
     StaffDeploymentOut,
     StaffDeploymentSaveIn,
+    StaffDeploymentVerifyIn,
     StaffInsightsOut,
     StaffLineOut,
     SubmissionCreate,
@@ -959,6 +962,8 @@ def _staff_out(db, dep: StaffDeployment) -> StaffDeploymentOut:
         id=dep.id, template_id=dep.template_id, template_name=tpl.name if tpl else None,
         deploy_date=dep.deploy_date, shift=dep.shift or "", notes=dep.notes, created_by=dep.created_by,
         updated_by=dep.updated_by, created_at=dep.created_at, updated_at=dep.updated_at,
+        status=dep.status, verified_by=dep.verified_by, verified_role=dep.verified_role,
+        verified_at=dep.verified_at,
         lines=[_staff_line_out(ln) for ln in lines], total_staff=tm + tf, total_male=tm, total_female=tf,
     )
 
@@ -988,7 +993,7 @@ def get_staff_deployment(society_id: UUID, template_id: UUID, day: date | None =
 
 
 @router.put("/societies/{society_id}/staff-deployments/{template_id}", response_model=StaffDeploymentOut,
-            dependencies=[Depends(require_staff_assign)])
+            dependencies=[Depends(require_staff_submit)])
 def save_staff_deployment(society_id: UUID, template_id: UUID, payload: StaffDeploymentSaveIn,
                           day: date | None = None, shift: str = "") -> StaffDeploymentOut:
     with tenant_session(society_id) as db:
@@ -996,6 +1001,10 @@ def save_staff_deployment(society_id: UUID, template_id: UUID, payload: StaffDep
         dep = _get_or_create_deployment(db, society_id, template_id, day or _ist_today(), shift, actor=payload.actor)
         dep.notes = payload.notes
         dep.updated_by = payload.actor
+        # Submitting (or re-submitting after an edit) clears any prior verification.
+        dep.status = "submitted"
+        dep.verified_by = dep.verified_role = None
+        dep.verified_at = None
         # Full upsert of the sheet: replace every line.
         for old in db.execute(
             select(StaffDeploymentLine).where(StaffDeploymentLine.deployment_id == dep.id)
@@ -1009,6 +1018,24 @@ def save_staff_deployment(society_id: UUID, template_id: UUID, payload: StaffDep
                 male_count=ln.male_count, female_count=ln.female_count, equipment=ln.equipment,
                 deep_clean=ln.deep_clean, display_order=ln.display_order or i,
             ))
+        db.flush()
+        return _staff_out(db, dep)
+
+
+@router.post("/societies/{society_id}/staff-deployments/{template_id}/verify", response_model=StaffDeploymentOut)
+def verify_staff_deployment(society_id: UUID, template_id: UUID, payload: StaffDeploymentVerifyIn,
+                            day: date | None = None, shift: str = "",
+                            principal: Principal = Depends(require_staff_verify)) -> StaffDeploymentOut:
+    """CRM / Security Officer signs off a submitted deployment sheet (maker-checker)."""
+    with tenant_session(society_id) as db:
+        _get(db, ChecklistTemplate, template_id, "template")
+        dep = _get_or_create_deployment(db, society_id, template_id, day or _ist_today(), shift)
+        if dep.status != "submitted":
+            raise HTTPException(status_code=409, detail="Only a submitted sheet can be verified")
+        dep.status = "verified"
+        dep.verified_by = payload.actor
+        dep.verified_role = principal.role
+        dep.verified_at = datetime.now(IST)
         db.flush()
         return _staff_out(db, dep)
 

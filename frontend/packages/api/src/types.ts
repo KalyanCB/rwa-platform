@@ -1305,6 +1305,10 @@ export interface StaffDeploymentOut {
   updated_by: string | null;
   created_at: string | null;
   updated_at: string | null;
+  status: string;                 // draft | submitted | verified
+  verified_by: string | null;
+  verified_role: string | null;
+  verified_at: string | null;
   lines: StaffLineOut[];
   total_staff: number;
   total_male: number;

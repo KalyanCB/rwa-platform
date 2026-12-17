@@ -27,7 +27,10 @@ export default function StaffFill() {
   const { id, tid } = useLocalSearchParams<{ id: string; tid: string }>();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
-  const canEdit = privileged || ['FM', 'AFM', 'Security Officer', 'CRM', 'MC'].includes(me?.role ?? '');
+  // Maker-checker: FM/AFM fill & submit, CRM / Security Officer verify.
+  const canSubmit = privileged || ['FM', 'AFM', 'MC'].includes(me?.role ?? '');
+  const canVerify = privileged || ['CRM', 'Security Officer', 'MC'].includes(me?.role ?? '');
+  const canEdit = canSubmit;  // editing the sheet = (re)submitting it
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [tpl, setTpl] = useState<ChecklistTemplateDetail | null>(null);
@@ -36,6 +39,9 @@ export default function StaffFill() {
   const [insights, setInsights] = useState<StaffInsightsOut | null>(null);
   const [deployDate, setDeployDate] = useState('');
   const [shift, setShift] = useState('');
+  const [status, setStatus] = useState('draft');
+  const [verifiedBy, setVerifiedBy] = useState<string | null>(null);
+  const [verifiedAt, setVerifiedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -73,6 +79,7 @@ export default function StaffFill() {
     api.admin.getStaffDeployment(id, tid, undefined, sh)
       .then((dep) => {
         setNotes(dep.notes ?? ''); setDeployDate(dep.deploy_date);
+        setStatus(dep.status); setVerifiedBy(dep.verified_by); setVerifiedAt(dep.verified_at);
         const next: Record<string, Cell> = {};
         for (const ln of dep.lines) {
           if (!ln.task_id) continue;
@@ -122,10 +129,22 @@ export default function StaffFill() {
           });
         }
       }
-      await api.admin.saveStaffDeployment(id, tid, { notes: notes.trim() || null, actor: me?.name ?? null, lines }, undefined, effShift);
+      const dep = await api.admin.saveStaffDeployment(id, tid, { notes: notes.trim() || null, actor: me?.name ?? null, lines }, undefined, effShift);
+      setStatus(dep.status); setVerifiedBy(dep.verified_by); setVerifiedAt(dep.verified_at);
       if (!shiftMode) setInsights(await api.admin.getStaffInsights(id, tid).catch(() => null));
       setSavedAt(new Date().toLocaleTimeString());
     } catch (e) { setError(e instanceof Error ? e.message : 'Save failed'); }
+    finally { setSaving(false); }
+  };
+
+  const verify = async () => {
+    if (!id || !tid) return;
+    setSaving(true); setError(null);
+    try {
+      const dep = await api.admin.verifyStaffDeployment(id, tid, { actor: me?.name ?? null }, undefined, effShift);
+      setStatus(dep.status); setVerifiedBy(dep.verified_by); setVerifiedAt(dep.verified_at);
+      setSavedAt(new Date().toLocaleTimeString());
+    } catch (e) { setError(e instanceof Error ? e.message : 'Verify failed'); }
     finally { setSaving(false); }
   };
 
@@ -164,8 +183,22 @@ export default function StaffFill() {
             {shiftMode ? ` · ${shiftName(shift)} shift` : ''}.
           </Text>
         </View>
-        {canEdit && <Button title={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving || loading} />}
+        {canEdit && <Button title={saving ? 'Saving…' : status === 'verified' ? 'Re-submit' : 'Save'} onPress={save} disabled={saving || loading} />}
       </View>
+
+      {/* maker-checker status + verify */}
+      <View style={styles.statusRow}>
+        <View style={[styles.statusChip,
+          status === 'verified' ? styles.chipVerified : status === 'submitted' ? styles.chipSubmitted : styles.chipDraft]}>
+          <Text style={styles.statusChipTx}>
+            {status === 'verified' ? `✓ Verified${verifiedBy ? ` · ${verifiedBy}` : ''}` : status === 'submitted' ? 'Submitted — awaiting verify' : 'Draft'}
+          </Text>
+        </View>
+        {canVerify && status === 'submitted' && (
+          <Button title={saving ? '…' : 'Verify'} onPress={verify} disabled={saving || loading} />
+        )}
+      </View>
+
       <ErrorText>{error}</ErrorText>
       {savedAt && <Text style={styles.saved}>Saved at {savedAt}</Text>}
 
@@ -261,6 +294,12 @@ const styles = StyleSheet.create({
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
   subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
   saved: { color: colors.positive, fontSize: 12, marginBottom: spacing(1) },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginBottom: spacing(1) },
+  statusChip: { borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.4), borderWidth: 1 },
+  statusChipTx: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
+  chipDraft: { borderColor: colors.border, backgroundColor: 'transparent' },
+  chipSubmitted: { borderColor: colors.warning, backgroundColor: colors.warning + '22' },
+  chipVerified: { borderColor: colors.positive, backgroundColor: colors.positive + '22' },
   shiftBar: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1), marginTop: spacing(1) },
   shiftBtn: { flexGrow: 1, flexBasis: 90, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(1), alignItems: 'center' },
   shiftBtnOn: { backgroundColor: colors.accent, borderColor: colors.accent },

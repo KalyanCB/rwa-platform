@@ -196,6 +196,12 @@ class StaffDeployment(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMi
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Maker-checker: FM/AFM submit the sheet, CRM/Security Officer verify it. Editing a verified
+    # sheet resets it to 'submitted' (verification is stale). draft = auto-created, not yet saved.
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")  # draft|submitted|verified
+    verified_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    verified_role: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
 

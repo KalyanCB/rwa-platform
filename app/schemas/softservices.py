@@ -336,6 +336,10 @@ class StaffDeploymentSaveIn(BaseModel):
     lines: list[StaffLineIn] = []
 
 
+class StaffDeploymentVerifyIn(BaseModel):
+    actor: str | None = None           # verifier's display name
+
+
 class StaffDeploymentOut(BaseModel):
     id: UUID
     template_id: UUID
@@ -347,6 +351,10 @@ class StaffDeploymentOut(BaseModel):
     updated_by: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    status: str = "draft"              # draft | submitted | verified
+    verified_by: str | None = None
+    verified_role: str | None = None
+    verified_at: datetime | None = None
     lines: list[StaffLineOut] = []
     total_staff: int = 0
     total_male: int = 0
