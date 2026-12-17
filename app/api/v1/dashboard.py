@@ -178,11 +178,14 @@ def exec_dashboard(society_id: UUID) -> dict:
             health = "red"; reasons.append(f"Only {round(days_cover,1)} days of water cover")
         if overdue > 0:
             health = "red"; reasons.append(f"{overdue} action{'s' if overdue != 1 else ''} overdue >7 days")
+        def _shift_detail(s: dict) -> str:
+            short_shifts = [f"{sh['shift']} −{sh['short']}" for sh in s.get("shifts", []) if sh.get("short")]
+            return f" [{', '.join(short_shifts)}]" if short_shifts else ""
         for s in staff_red:
-            health = "red"; reasons.append(f"{s['label']}: {s['present']}/{s['agreed_total']} deployed ({s['short']} short)")
+            health = "red"; reasons.append(f"{s['label']}: {s['present']}/{s['agreed_total']} deployed ({s['short']} short){_shift_detail(s)}")
         if health != "red":
             for s in staff_amber:
-                health = "amber"; reasons.append(f"{s['label']}: {s['short']} below agreed strength")
+                health = "amber"; reasons.append(f"{s['label']}: {s['short']} below agreed strength{_shift_detail(s)}")
             if awaiting_mc_n > 0:
                 health = "amber"; reasons.append(f"{awaiting_mc_n} awaiting MC approval")
             if round_missing:

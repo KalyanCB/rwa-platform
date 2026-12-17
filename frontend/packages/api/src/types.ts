@@ -564,12 +564,22 @@ export interface ExecDashboard {
     staffing: DeptStaffing[];
   };
 }
+export interface ShiftStaffing {
+  shift: string;
+  agreed: number;
+  present: number | null;
+  short: number;
+  has_data: boolean;
+  roster: Record<string, number>;
+}
 export interface DeptStaffing {
   department: string;
   label: string;
   template_id: string | null;
   template_name: string | null;
   roster: Record<string, number>;
+  shift_roster: Record<string, Record<string, number>>;  // per-shift agreed; empty for flat depts
+  shifts: ShiftStaffing[];                                // per-shift agreed-vs-present
   agreed_total: number;
   tracked: boolean;          // false = reference-only roster (no deployment sheet)
   present: number | null;
@@ -585,7 +595,8 @@ export interface ServiceContractOut {
   label: string;
   template_id: string | null;
   template_name: string | null;
-  roster: Record<string, number>;   // agreed capacity
+  roster: Record<string, number>;   // agreed capacity (day total)
+  shift_roster: Record<string, Record<string, number>>;  // per-shift agreed; empty = flat
   agreed_total: number;
   vendor: string | null;
   reference: string | null;
@@ -698,6 +709,7 @@ export interface ServiceContractIn {
   label?: string;
   template_id?: string | null;
   roster: Record<string, number>;
+  shift_roster?: Record<string, Record<string, number>>;  // per-shift agreed; when set, roster is derived
   vendor?: string | null;
   reference?: string | null;
   start_on?: string | null;

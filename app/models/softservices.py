@@ -279,6 +279,12 @@ class ServiceContract(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMi
         PGUUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="SET NULL"), nullable=True
     )
     roster: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)  # agreed capacity {role: count}
+    # Per-shift agreed capacity for departments deployed across named shifts (e.g. MEP:
+    # A/B/C/General). Shape {shift: {role: count}}. Empty = single flat roster (the common
+    # case). When present, `roster` above is the derived day total (per-role sums across
+    # shifts) so the existing total rollup keeps working, and the dashboard also flags
+    # per-shift shortfalls.
+    shift_roster: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # Contract header (commercial terms).
     vendor: Mapped[str | None] = mapped_column(String(160), nullable=True)      # agency name
     reference: Mapped[str | None] = mapped_column(String(80), nullable=True)    # contract number

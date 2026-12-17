@@ -426,7 +426,8 @@ class ServiceContractOut(BaseModel):
     label: str = ""                    # display name
     template_id: UUID | None = None    # staff template that supplies the live present count
     template_name: str | None = None
-    roster: dict[str, int] = {}        # agreed capacity — open role->count map
+    roster: dict[str, int] = {}        # agreed capacity — open role->count map (day total)
+    shift_roster: dict[str, dict[str, int]] = {}  # per-shift agreed {shift: {role: count}}; empty = flat
     agreed_total: int = 0              # sum of roster values
     vendor: str | None = None
     reference: str | None = None
@@ -446,6 +447,7 @@ class ServiceContractIn(BaseModel):
     label: str = ""
     template_id: UUID | None = None
     roster: dict[str, int] = {}
+    shift_roster: dict[str, dict[str, int]] = {}  # per-shift agreed; when set, roster is derived from it
     vendor: str | None = None
     reference: str | None = None
     start_on: date | None = None

@@ -1074,6 +1074,31 @@ def _present_headcount(db, template_id: UUID, day: date) -> tuple[int, int, int,
     return (m + f, m, f, True)
 
 
+def _shift_key(s: str | None) -> str:
+    """Normalise a shift label for matching agreed shift_roster keys against deployment sheet
+    shift values (case/space-insensitive)."""
+    return (s or "").strip().lower()
+
+
+def _present_by_shift(db, template_id: UUID, day: date) -> dict[str, int]:
+    """Today's deployed headcount for a staff template, broken down by shift (normalised key →
+    M+F total). Used to compare per-shift agreed capacity against what's actually on the ground."""
+    rows = db.execute(
+        select(
+            StaffDeployment.shift,
+            func.coalesce(func.sum(StaffDeploymentLine.male_count), 0),
+            func.coalesce(func.sum(StaffDeploymentLine.female_count), 0),
+        )
+        .join(StaffDeploymentLine, StaffDeploymentLine.deployment_id == StaffDeployment.id)
+        .where(StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day)
+        .group_by(StaffDeployment.shift)
+    ).all()
+    out: dict[str, int] = {}
+    for sh, m, f in rows:
+        out[_shift_key(sh)] = out.get(_shift_key(sh), 0) + int(m) + int(f)
+    return out
+
+
 def agreed_staffing_summary(db, day: date) -> list[dict]:
     """Per-department agreed-vs-present rollup for the exec dashboard. Reusable (imported by
     the dashboard) so it runs inside the caller's tenant session."""
@@ -1085,7 +1110,29 @@ def agreed_staffing_summary(db, day: date) -> list[dict]:
     out: list[dict] = []
     for c in caps:
         agreed_total = sum(int(v) for v in (c.roster or {}).values())
-        if c.template_id is not None:
+        shift_roster = c.shift_roster or {}
+        shifts: list[dict] = []
+        if shift_roster and c.template_id is not None:
+            # Shift-aware department: compare each shift's agreed capacity to that shift's crew,
+            # and make the day total the SUM of shift crews (each shift is a distinct crew).
+            by_shift = _present_by_shift(db, c.template_id, day)
+            present_sum = 0
+            any_data = False
+            for sh, roles in shift_roster.items():
+                ag = sum(int(v) for v in roles.values())
+                pr = by_shift.get(_shift_key(sh))
+                has = pr is not None
+                if has:
+                    any_data = True
+                    present_sum += pr
+                shifts.append({
+                    "shift": sh, "agreed": ag, "present": pr if has else None,
+                    "short": max(0, ag - pr) if has else 0, "has_data": has,
+                    "roster": {str(r): int(n) for r, n in roles.items()},
+                })
+            male, female = (0, 0)
+            present, has_data = (present_sum, any_data)
+        elif c.template_id is not None:
             present, male, female, has_data = _present_headcount(db, c.template_id, day)
         else:
             present, male, female, has_data = (0, 0, 0, False)  # reference-only (e.g. Mgmt)
@@ -1096,6 +1143,9 @@ def agreed_staffing_summary(db, day: date) -> list[dict]:
             "template_id": str(c.template_id) if c.template_id else None,
             "template_name": tpl_names.get(c.template_id),
             "roster": c.roster or {},
+            "shift_roster": {str(sh): {str(r): int(n) for r, n in (roles or {}).items()}
+                             for sh, roles in shift_roster.items()},
+            "shifts": shifts,   # per-shift agreed-vs-present (empty for flat-roster depts)
             "agreed_total": agreed_total,
             "tracked": c.template_id is not None,   # False = reference-only roster
             "present": present if has_data else None,
@@ -1113,6 +1163,8 @@ def _contract_out(c: ServiceContract, tpl_names: dict) -> ServiceContractOut:
         id=c.id, department=c.department, label=c.label or c.department,
         template_id=c.template_id, template_name=tpl_names.get(c.template_id),
         roster={k: int(v) for k, v in (c.roster or {}).items()},
+        shift_roster={str(sh): {str(r): int(n) for r, n in (roles or {}).items()}
+                      for sh, roles in (c.shift_roster or {}).items()},
         agreed_total=sum(int(v) for v in (c.roster or {}).values()),
         vendor=c.vendor, reference=c.reference, start_on=c.start_on, end_on=c.end_on,
         cost=float(c.cost) if c.cost is not None else None, cost_period=c.cost_period, status=c.status,
@@ -1142,13 +1194,30 @@ def upsert_service_contract(society_id: UUID, body: ServiceContractIn) -> Servic
         c = db.execute(
             select(ServiceContract).where(ServiceContract.department == dept)
         ).scalar_one_or_none()
-        roster = {str(k).strip(): int(v) for k, v in (body.roster or {}).items() if str(k).strip()}
+        # Per-shift agreed capacity (optional). When present it is authoritative and the flat
+        # roster (day total) is derived from it, so the existing total rollup stays correct.
+        shift_roster: dict[str, dict[str, int]] = {}
+        for sh, roles in (body.shift_roster or {}).items():
+            shk = str(sh).strip()
+            if not shk:
+                continue
+            rr = {str(k).strip(): int(v) for k, v in (roles or {}).items() if str(k).strip() and int(v) != 0}
+            if rr:
+                shift_roster[shk] = rr
+        if shift_roster:
+            roster = {}
+            for roles in shift_roster.values():
+                for role, n in roles.items():
+                    roster[role] = roster.get(role, 0) + int(n)
+        else:
+            roster = {str(k).strip(): int(v) for k, v in (body.roster or {}).items() if str(k).strip()}
         if c is None:
             c = ServiceContract(society_id=society_id, department=dept)
             db.add(c)
         c.label = body.label or dept
         c.template_id = body.template_id
         c.roster = roster
+        c.shift_roster = shift_roster
         c.vendor = body.vendor
         c.reference = body.reference
         c.start_on = body.start_on
