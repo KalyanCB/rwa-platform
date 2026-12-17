@@ -562,6 +562,11 @@ export interface ExecDashboard {
     day: string;
     short_count: number;
     staffing: DeptStaffing[];
+    hk?: {
+      plan: { planned: number; total: number; frozen: boolean; daily: number; weekly: number; monthly: number };
+      coverage: { towers_total: number; towers_signed: number; spots_total: number; covered: number; rounds_done: number; confirmed: number; pending_signoff: number };
+      open_fixes: number;
+    };
   };
 }
 export interface ShiftStaffing {

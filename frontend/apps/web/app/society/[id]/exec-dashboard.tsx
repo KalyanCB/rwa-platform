@@ -274,7 +274,7 @@ function StaffingFull({ d, id, router, canManage }: {
         return (
           <View key={s.department} style={styles.deptRow}>
             <View style={styles.deptTop}>
-              <Text style={styles.deptName}>{s.label}</Text>
+              <Text style={styles.deptName}>Staff</Text>
               {s.tracked ? (
                 s.has_data ? (
                   <Text style={[styles.deptCount, s.short > 0 && { color: barC }]}>
@@ -308,9 +308,48 @@ function StaffingFull({ d, id, router, canManage }: {
           </View>
         );
       })}
+      {ss.hk && (
+        <>
+          {/* Today's plan */}
+          <View style={styles.hkBlock}>
+            <View style={styles.hkRow}>
+              <Text style={styles.deptName}>Today's plan</Text>
+              <Text style={[styles.hkVal, { color: ss.hk.plan.frozen ? colors.positive : colors.warning }]}>
+                {ss.hk.plan.frozen ? '🔒 Frozen' : 'Draft'}
+              </Text>
+            </View>
+            <Text style={styles.deptRoles}>
+              {ss.hk.plan.planned}/{ss.hk.plan.total} planned · {ss.hk.plan.daily} daily · {ss.hk.plan.weekly} weekly · {ss.hk.plan.monthly} monthly
+            </Text>
+          </View>
+          {/* Coverage so far */}
+          <View style={styles.hkBlock}>
+            <View style={styles.hkRow}>
+              <Text style={styles.deptName}>Coverage</Text>
+              <Text style={styles.hkVal}>{ss.hk.coverage.covered}/{ss.hk.coverage.spots_total}</Text>
+            </View>
+            <View style={styles.deptBarWrap}>
+              <View style={[styles.deptBar, {
+                width: `${ss.hk.coverage.spots_total ? Math.min(100, Math.round((ss.hk.coverage.covered / ss.hk.coverage.spots_total) * 100)) : 0}%`,
+                backgroundColor: ss.hk.coverage.spots_total && ss.hk.coverage.covered >= ss.hk.coverage.spots_total ? colors.positive : colors.accent,
+              }]} />
+            </View>
+            <Text style={styles.deptRoles}>
+              {ss.hk.coverage.rounds_done} rounds · {ss.hk.coverage.confirmed} confirmed · {ss.hk.coverage.towers_signed}/{ss.hk.coverage.towers_total} towers signed off
+              {ss.hk.coverage.pending_signoff > 0 ? ` · ${ss.hk.coverage.pending_signoff} awaiting sign-off` : ''}
+            </Text>
+            {ss.hk.open_fixes > 0 && (
+              <Pressable onPress={() => router.push(`/society/${id}/softservices/fixes`)}>
+                <Text style={styles.hkFix}>🛠 {ss.hk.open_fixes} open fix{ss.hk.open_fixes > 1 ? 'es' : ''} — view</Text>
+              </Pressable>
+            )}
+          </View>
+        </>
+      )}
+      <Pressable onPress={() => router.push(`/society/${id}/softservices`)}><Text style={styles.openLink}>Open Housekeeping →</Text></Pressable>
       {canManage
         ? <Pressable onPress={() => router.push(`/society/${id}/config/service-contracts`)}><Text style={styles.openLink}>Manage service contracts →</Text></Pressable>
-        : <Text style={styles.muted}>Agreed roster is set by the MC.</Text>}
+        : null}
     </View>
   );
 }
@@ -375,6 +414,10 @@ const styles = StyleSheet.create({
   age: { color: colors.textMuted, fontSize: 11 },
   muted: { color: colors.textMuted, fontSize: 13 },
   deptRow: { marginBottom: spacing(1.25) },
+  hkBlock: { marginTop: spacing(1), paddingTop: spacing(1), borderTopWidth: 1, borderTopColor: colors.panelElevated },
+  hkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing(1) },
+  hkVal: { color: colors.textPrimary, fontSize: 13, fontWeight: '700' },
+  hkFix: { color: colors.warning, fontSize: 12, fontWeight: '700', marginTop: 4 },
   deptTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing(1) },
   deptName: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
   deptCount: { color: colors.positive, fontSize: 13, fontWeight: '700' },

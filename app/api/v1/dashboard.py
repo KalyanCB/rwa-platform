@@ -11,13 +11,13 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
-from app.api.v1.softservices import agreed_staffing_summary
+from app.api.v1.softservices import agreed_staffing_summary, _build_day_plan, get_consolidated
 from app.api.v1.water import (
     _hourly_trend, _last_completed_day, _stock_summary, _today_live, _window,
 )
 from app.auth.deps import require_exec_view
 from app.db.session import tenant_session
-from app.models import ActionItem, Reading, WaterConsumptionDaily
+from app.models import ActionItem, ChecklistObservation, Reading, WaterConsumptionDaily
 
 router = APIRouter()
 
@@ -165,10 +165,38 @@ def exec_dashboard(society_id: UUID) -> dict:
         staff_red = [s for s in staff_short
                      if s["agreed_total"] and (s["short"] / s["agreed_total"]) * 100 >= STAFF_SHORT_RED_PCT]
         staff_amber = [s for s in staff_short if s["short"] >= STAFF_SHORT_AMBER and s not in staff_red]
+        # ── Housekeeping today: plan + coverage (HK tile) ────────────────────
+        _today = now.astimezone(_IST).date()
+        _plan = _build_day_plan(db, society_id, _today)
+        _items = [*_plan.daily, *_plan.weekly, *_plan.monthly]
+        hk_plan = {
+            "planned": sum(1 for i in _items if i.included),
+            "total": len(_items),
+            "frozen": _plan.frozen,
+            "daily": sum(1 for i in _plan.daily if i.included),
+            "weekly": sum(1 for i in _plan.weekly if i.included),
+            "monthly": sum(1 for i in _plan.monthly if i.included),
+        }
+        _cons = get_consolidated(society_id, _today)
+        _towers = [g for g in _cons.groups if g.cluster_id]
+        hk_coverage = {
+            "towers_total": len(_towers),
+            "towers_signed": sum(1 for g in _towers if g.verify_status == "verified"),
+            "spots_total": sum(g.total for g in _cons.groups),
+            "covered": sum(g.covered for g in _cons.groups),
+            "rounds_done": sum(g.rounds_done for g in _cons.groups),
+            "confirmed": sum(g.confirmed_count for g in _cons.groups),
+            "pending_signoff": _cons.pending_signoff,
+        }
+        hk_open_fixes = db.execute(
+            select(func.count()).select_from(ChecklistObservation)
+            .where(ChecklistObservation.status == "open")
+        ).scalar() or 0
         soft_services = {
-            "day": now.astimezone(_IST).date().isoformat(),
+            "day": _today.isoformat(),
             "staffing": staffing,
             "short_count": len(staff_short),
+            "hk": {"plan": hk_plan, "coverage": hk_coverage, "open_fixes": int(hk_open_fixes)},
         }
 
         # ── Health (auto) ────────────────────────────────────────────────────
