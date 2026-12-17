@@ -286,6 +286,44 @@ export default function SoftServicesHome() {
                 <Text style={styles.hint}>No HK Supervisor / AFM members found to assign — add them in People &amp; Access.</Text>
               )}
 
+              {/* ── Checklists to do today ── the weekly/monthly forms switched on in the plan, as fillable rounds */}
+              {(() => {
+                const activeWM = dayPlan ? [...dayPlan.weekly, ...dayPlan.monthly].filter((i) => i.included) : [];
+                if (activeWM.length === 0) return null;
+                const today = nowIST().slice(0, 10);
+                const subFor = (tplId: string) => subs.find((su) => su.template_id === tplId && isoToIstLocal(su.performed_at).slice(0, 10) === today);
+                return (
+                  <>
+                    <Text style={styles.section}>Checklists to do today</Text>
+                    {activeWM.map((item) => {
+                      const sub = subFor(item.template_id);
+                      const st = sub?.status;
+                      const label = st === 'verified' ? 'DONE' : st === 'open' ? 'CONTINUE' : st ? 'SUBMITTED' : 'TO DO';
+                      const badge = st === 'verified' ? styles.stVerified : st === 'open' ? styles.stOpen : st ? styles.stLive : styles.stTodo;
+                      return (
+                        <Pressable
+                          key={item.template_id}
+                          onPress={() => (sub && sub.status !== 'open'
+                            ? router.push(`/society/${id}/softservices/submission/${sub.id}`)
+                            : router.push(`/society/${id}/softservices/fill/${item.template_id}`))}
+                          style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+                        >
+                          <Card style={styles.subCard}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.subName}>{item.name}</Text>
+                              <Text style={styles.muted}>{item.cadence}{item.assignee_name ? ` · ${item.assignee_name}` : ' · unassigned'}</Text>
+                            </View>
+                            <View style={[styles.statusBadge, badge]}>
+                              <Text style={styles.statusTx}>{label}</Text>
+                            </View>
+                          </Card>
+                        </Pressable>
+                      );
+                    })}
+                  </>
+                );
+              })()}
+
               <Text style={styles.section}>Today's consolidated checklists</Text>
               {!consolidated || consolidated.groups.length === 0 ? (
                 <Card><Text style={styles.muted}>No consolidated checklist for today yet.</Text></Card>
@@ -416,5 +454,6 @@ const styles = StyleSheet.create({
   stOpen: { backgroundColor: colors.warning },
   stLive: { backgroundColor: colors.accent },
   stVerified: { backgroundColor: colors.positive },
+  stTodo: { backgroundColor: colors.textMuted },
   statusTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
 });
