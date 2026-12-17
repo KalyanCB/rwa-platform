@@ -10,6 +10,8 @@ import { Card, ErrorText } from '../../../src/components';
 import { buildConsoleMenu } from '../../../src/nav';
 import { WaterTankTile } from '../../../src/WaterTankTile';
 import { ElectricityTile } from '../../../src/ElectricityTile';
+import { StpTile } from '../../../src/StpTile';
+import { FireTile } from '../../../src/FireTile';
 import { ActionTrackerTile } from '../../../src/ActionTrackerTile';
 import { SoftServicesTile } from '../../../src/SoftServicesTile';
 import { useAuthStore } from '../../../src/store';
@@ -67,6 +69,10 @@ export default function TenantViewScreen() {
             <WaterTankTile key={it.key} id={id} />
           ) : it.key === 'electricity' && id ? (
             <ElectricityTile key={it.key} id={id} />
+          ) : it.key === 'stp' && id ? (
+            <StpTile key={it.key} id={id} />
+          ) : it.key === 'fire' && id ? (
+            <FireTile key={it.key} id={id} />
           ) : it.key === 'action' && id ? (
             <ActionTrackerTile key={it.key} id={id} />
           ) : it.key === 'softservices' && id ? (

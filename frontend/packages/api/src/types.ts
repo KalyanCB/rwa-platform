@@ -783,6 +783,32 @@ export interface EleDashboardOut {
   diesel: EleDieselOut | null;
   missing: string[];
 }
+export interface StpDashboardOut {
+  date: string;
+  configured: boolean;
+  inlet_open: number | null;
+  inlet_close: number | null;
+  outlet_open: number | null;
+  outlet_close: number | null;
+  received_kl: number | null;   // inlet_close − inlet_open
+  used_kl: number | null;       // outlet_close − outlet_open
+  taken_at: string | null;
+}
+export interface FireBlockOut {
+  block: string;
+  name: string;
+  status: 'normal' | 'activated' | 'unknown';
+  note: string | null;          // floor/flat detail when activated
+  taken_at: string | null;
+}
+export interface FireDashboardOut {
+  date: string;
+  configured: boolean;
+  any_activated: boolean;
+  activated_count: number;
+  blocks: FireBlockOut[];
+  taken_at: string | null;
+}
 export interface ReadingOut {
   id: string;
   log_id: string | null;

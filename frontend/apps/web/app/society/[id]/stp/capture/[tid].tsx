@@ -1,0 +1,148 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import type { ReadingItemOut, ReadingTemplateDetail, SocietyResponse } from '@rwa/api';
+
+import { api } from '../../../../../src/api';
+import { Breadcrumb } from '../../../../../src/Breadcrumb';
+import { StpTabs } from '../../../../../src/StpTabs';
+import { nowIST, istLocalToIso } from '../../../../../src/datetime';
+import { Button, Card, DateTimeField, ErrorText, Field } from '../../../../../src/components';
+import { colors, spacing } from '../../../../../src/theme';
+
+const plain = (s: string | null) => (s == null || s === '' ? '' : String(Number(s)));
+const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const isDiff = (it: ReadingItemOut) => it.attrs?.is_diff !== false;
+const sectionOf = (it: ReadingItemOut) => String(it.attrs?.section ?? 'Readings');
+
+export default function StpCapture() {
+  const { id, tid } = useLocalSearchParams<{ id: string; tid: string }>();
+  const router = useRouter();
+  const [society, setSociety] = useState<SocietyResponse | null>(null);
+  const [tpl, setTpl] = useState<ReadingTemplateDetail | null>(null);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [takenAt, setTakenAt] = useState(nowIST());
+  const [reader, setReader] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id || !tid) return;
+    (async () => {
+      try {
+        const [s, detail] = await Promise.all([api.admin.getSociety(id), api.admin.getReadingTemplate(id, tid)]);
+        setSociety(s);
+        setTpl(detail);
+        setVals(Object.fromEntries(detail.items.map((i) => [i.id, plain(i.last_value)])));
+      } catch (e: any) {
+        setErr(e?.message ?? 'Failed to load');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [id, tid]);
+
+  const sections = useMemo(() => {
+    const items = [...(tpl?.items ?? [])].sort((a, b) => a.display_order - b.display_order);
+    const order: string[] = [];
+    const map: Record<string, ReadingItemOut[]> = {};
+    for (const it of items) {
+      const sec = sectionOf(it);
+      if (!map[sec]) { map[sec] = []; order.push(sec); }
+      map[sec].push(it);
+    }
+    return order.map((label) => ({ label, items: map[label]! }));
+  }, [tpl]);
+
+  const submit = async () => {
+    if (!tpl || !id || !tid) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const entries = tpl.items
+        .filter((i) => (vals[i.id] ?? '').trim() !== '')
+        .map((i) => ({ template_item_id: i.id, value: Number(vals[i.id]) }));
+      if (entries.length === 0) { setErr('Enter at least one reading.'); setBusy(false); return; }
+      await api.admin.submitReadingLog(id, tid, { taken_at: istLocalToIso(takenAt), reader: reader.trim() || null, entries });
+      router.replace(`/society/${id}/stp` as never);
+    } catch (e: any) {
+      setErr(e?.message ?? 'Failed to submit');
+      setBusy(false);
+    }
+  };
+
+  const Row = ({ it }: { it: ReadingItemOut }) => {
+    const last = it.last_value != null && it.last_value !== '' ? Number(it.last_value) : null;
+    const curStr = vals[it.id] ?? '';
+    const cur = curStr.trim() !== '' ? Number(curStr) : null;
+    const delta = isDiff(it) && last != null && cur != null ? cur - last : null;
+    const label = (it.label ?? '').replace(/\s*\(RL\)\s*$/i, '');
+    return (
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowName}>{label}</Text>
+          <Text style={styles.rowSub}>
+            {isDiff(it) ? `last ${last == null ? '—' : fmt(last)} ${it.unit}` : `${it.unit}`}
+            {delta != null && (<Text style={[styles.delta, delta < 0 && styles.deltaBad]}>{'   '}{delta < 0 ? '▼ below last reading' : `▲ +${fmt(delta)} ${it.unit}`}</Text>)}
+          </Text>
+        </View>
+        <View style={styles.inputWrap}>
+          <Field label="" value={curStr} keyboardType="numeric" placeholder={isDiff(it) ? 'reading' : 'value'}
+            onChangeText={(t) => setVals((v) => ({ ...v, [it.id]: t }))} />
+        </View>
+      </View>
+    );
+  };
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` }, { label: 'STP', href: `/society/${id}/stp` }, { label: tpl?.name ?? 'Reading' }]} />
+      <StpTabs id={id ?? ''} active="form" activeTid={tid} />
+      <Text style={styles.h1}>{tpl?.name ?? 'Reading'}</Text>
+      {tpl?.description ? <Text style={styles.sub}>{tpl.description}</Text> : null}
+
+      {err && <ErrorText>{err}</ErrorText>}
+      {loading && <ActivityIndicator style={{ marginTop: spacing(2) }} color={colors.accent} />}
+
+      {!loading && tpl && (
+        <>
+          <Card>
+            <View style={styles.metaRow}>
+              <View style={{ flex: 1.4 }}><DateTimeField label="Taken at" value={takenAt} onChange={setTakenAt} /></View>
+              <View style={{ flex: 1 }}><Field label="Reader" value={reader} onChangeText={setReader} placeholder="e.g. MEP-1 / Electrician" /></View>
+            </View>
+          </Card>
+
+          {sections.map((sec) => (
+            <Card key={sec.label}>
+              <Text style={styles.cardH}>{sec.label}</Text>
+              {sec.items.map((it) => <Row key={it.id} it={it} />)}
+            </Card>
+          ))}
+
+          <View style={styles.submitRow}>
+            <Button title="Submit reading" onPress={submit} loading={busy} />
+          </View>
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing(2), gap: spacing(1.5), maxWidth: 760, width: '100%', alignSelf: 'center' },
+  h1: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
+  sub: { color: colors.textSecondary, fontSize: 13, marginTop: -spacing(0.5) },
+  cardH: { color: colors.textPrimary, fontSize: 15, fontWeight: '700', marginBottom: spacing(0.5) },
+  metaRow: { flexDirection: 'row', gap: spacing(1.5) },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border },
+  rowName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  rowSub: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
+  delta: { color: colors.positive, fontSize: 12, fontWeight: '600' },
+  deltaBad: { color: colors.negative },
+  inputWrap: { width: 130 },
+  submitRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: spacing(1) },
+});
