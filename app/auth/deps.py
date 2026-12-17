@@ -126,6 +126,17 @@ def require_inlet_correct(request: Request, principal: Principal = Depends(get_p
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM/MC required")
 
 
+def require_electricity_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """View the electricity dashboard — App Admin, Committee, management, or readings/water view."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    perms = _member_permissions(principal)
+    if principal.tier in ("committee", "management") or "readings:view" in perms or "water:view" in perms:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="electricity dashboard access required")
+
+
 # Verify + authenticate a tanker delivery (issuing the vendor receipt): Security Officer / ASO.
 TANKER_VERIFY_ROLES = {"Security Officer", "ASO"}
 

@@ -752,6 +752,27 @@ export interface TankerReceiptOut {
   verified_by: string | null;
   verified_at: string | null;
 }
+export interface EleMeterOut {
+  label: string;
+  role: string;                 // common | tower_csp
+  key: string | null;
+  name: string | null;
+  consumption: number | null;   // kWh for the day
+}
+export interface EleDashboardOut {
+  date: string;
+  total_kwh: number | null;
+  common_kwh: number;
+  flats_kwh: number | null;
+  pct_common: number | null;
+  ht_kvah: number | null;
+  power_factor: number | null;
+  max_demand_kva: number | null;
+  common_meters: EleMeterOut[];
+  towers: EleMeterOut[];
+  missing: string[];
+  configured: boolean;
+}
 export interface ReadingOut {
   id: string;
   log_id: string | null;

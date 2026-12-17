@@ -43,6 +43,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'clusters', title: 'Manage Clusters', desc: 'Towers, clubhouse, podium — sub-clusters & assets', href: `/society/${id}/clusters`, perm: 'clusters:view' },
     { key: 'amc', title: 'Manage AMC', desc: 'Contracts covering assets · warranty · PPM', href: `/society/${id}/contracts`, perm: 'amc:view' },
     { key: 'water', title: 'Water', desc: 'Dashboard · daily & hourly readings · inlets · tanks', href: `/society/${id}/water/dashboard`, perm: 'water:view' },
+    { key: 'electricity', title: 'Electricity', desc: 'HT meter · WTP/STP/Clubhouse/tower CSP — total vs common consumption', href: `/society/${id}/electricity`, perm: 'readings:view' },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
     { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },

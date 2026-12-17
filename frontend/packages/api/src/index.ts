@@ -80,6 +80,8 @@ export type {
   InletCorrect,
   TankerVerifyIn,
   TankerReceiptOut,
+  EleDashboardOut,
+  EleMeterOut,
   ExecDashboard,
   InletTodayTemplate,
   InletTodayItem,
