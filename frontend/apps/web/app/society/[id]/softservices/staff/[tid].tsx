@@ -12,10 +12,11 @@ import { Button, Card, ErrorText } from '../../../../../src/components';
 import { useAuthStore } from '../../../../../src/store';
 import { colors, radius, spacing } from '../../../../../src/theme';
 
-const SHIFTS = ['morning', 'evening'] as const;
-type Shift = (typeof SHIFTS)[number];
+const DEFAULT_SHIFTS = ['morning', 'evening'];
 const isSecurity = (name: string, attrs: Record<string, unknown> | undefined) =>
   !!(attrs && attrs.shift) || /secur|guard/i.test(name);
+const shiftName = (s: string) => (s === 'morning' ? 'Morning' : s === 'evening' ? 'Evening' : s);
+const shiftLabel = (s: string) => (s === 'morning' ? '🌅 Morning' : s === 'evening' ? '🌆 Evening' : s);
 
 type Cell = { male: string; female: string; equipment: string; deep_clean: boolean };
 const emptyCell = (): Cell => ({ male: '', female: '', equipment: '', deep_clean: false });
@@ -34,15 +35,23 @@ export default function StaffFill() {
   const [notes, setNotes] = useState('');
   const [insights, setInsights] = useState<StaffInsightsOut | null>(null);
   const [deployDate, setDeployDate] = useState('');
-  const [shift, setShift] = useState<Shift>('morning');
+  const [shift, setShift] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // A template with a Security department is filled once per shift (morning/evening).
-  const shiftMode = useMemo(() => !!tpl?.sections.some((s) => isSecurity(s.name, s.attrs)), [tpl]);
+  // Shift set for this layout: an explicit attrs.shifts list (e.g. MEP's A/B/C/General) wins;
+  // otherwise a Security department implies the morning/evening default; otherwise single-fill.
+  const shifts = useMemo<string[]>(() => {
+    const a = (tpl?.attrs as Record<string, unknown> | undefined)?.shifts;
+    if (Array.isArray(a) && a.length) return a.map(String);
+    if (tpl?.sections.some((s) => isSecurity(s.name, s.attrs))) return DEFAULT_SHIFTS;
+    return [];
+  }, [tpl]);
+  const shiftMode = shifts.length > 0;
   const effShift = shiftMode ? shift : '';
+  useEffect(() => { if (shifts.length && !shifts.includes(shift)) setShift(shifts[0] ?? ''); }, [shifts, shift]);
 
   // Load the template + insights once.
   useEffect(() => {
@@ -152,7 +161,7 @@ export default function StaffFill() {
           <Text style={styles.title}>{tpl?.name ?? 'Staff Deployment'}</Text>
           <Text style={styles.subtitle}>
             Daily staff deployment{deployDate ? ` · ${deployDate}` : ''}
-            {shiftMode ? ` · ${shift === 'morning' ? 'Morning' : 'Evening'} shift` : ''}.
+            {shiftMode ? ` · ${shiftName(shift)} shift` : ''}.
           </Text>
         </View>
         {canEdit && <Button title={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving || loading} />}
@@ -164,15 +173,13 @@ export default function StaffFill() {
       {shiftMode && (
         <>
           <View style={styles.shiftBar}>
-            {SHIFTS.map((sh) => (
+            {shifts.map((sh) => (
               <Pressable key={sh} onPress={() => setShift(sh)} style={[styles.shiftBtn, shift === sh && styles.shiftBtnOn]}>
-                <Text style={[styles.shiftBtnTx, shift === sh && styles.shiftBtnTxOn]}>
-                  {sh === 'morning' ? '🌅 Morning' : '🌆 Evening'}
-                </Text>
+                <Text style={[styles.shiftBtnTx, shift === sh && styles.shiftBtnTxOn]}>{shiftLabel(sh)}</Text>
               </Pressable>
             ))}
           </View>
-          <Text style={styles.shiftHint}>Fill and Save each shift separately — Morning and Evening are two sheets.</Text>
+          <Text style={styles.shiftHint}>Fill and Save each shift separately — each shift is its own sheet.</Text>
         </>
       )}
 
@@ -242,7 +249,7 @@ export default function StaffFill() {
         value={notes} onChangeText={setNotes} multiline
         placeholder="Day notes (optional)" placeholderTextColor={colors.textMuted} style={styles.notes}
       />
-      {canEdit && <Button title={saving ? 'Saving…' : `Save ${shiftMode ? (shift === 'morning' ? 'Morning' : 'Evening') + ' shift' : 'deployment'}`} onPress={save} disabled={saving || loading} />}
+      {canEdit && <Button title={saving ? 'Saving…' : `Save ${shiftMode ? shiftName(shift) + ' shift' : 'deployment'}`} onPress={save} disabled={saving || loading} />}
       <View style={{ height: spacing(6) }} />
     </ScrollView>
   );
@@ -254,8 +261,8 @@ const styles = StyleSheet.create({
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
   subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
   saved: { color: colors.positive, fontSize: 12, marginBottom: spacing(1) },
-  shiftBar: { flexDirection: 'row', gap: spacing(1), marginTop: spacing(1) },
-  shiftBtn: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(1), alignItems: 'center' },
+  shiftBar: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1), marginTop: spacing(1) },
+  shiftBtn: { flexGrow: 1, flexBasis: 90, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(1), alignItems: 'center' },
   shiftBtnOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   shiftBtnTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
   shiftBtnTxOn: { color: '#0b1016' },
