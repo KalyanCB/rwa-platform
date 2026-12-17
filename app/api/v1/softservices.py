@@ -403,6 +403,7 @@ def submit_checklist(society_id: UUID, template_id: UUID, payload: SubmissionCre
             db.add(ChecklistEntry(
                 society_id=society_id, submission_id=sub.id, task_id=e.task_id, status=e.status,
                 checked=e.checked, remarks=e.remarks, photos=e.photos,
+                attrs={"value": e.value} if e.value is not None else {},
             ))
         db.flush()
         return _submission_detail(db, sub)
@@ -512,12 +513,15 @@ def update_round(society_id: UUID, submission_id: UUID, payload: SubmissionUpdat
                     db.add(ChecklistEntry(
                         society_id=society_id, submission_id=sub.id, task_id=ein.task_id,
                         status=ein.status, checked=ein.checked, remarks=ein.remarks, photos=ein.photos,
+                        attrs={"value": ein.value} if ein.value is not None else {},
                     ))
                 else:
                     e.status = ein.status
                     e.checked = ein.checked
                     e.remarks = ein.remarks
                     e.photos = ein.photos
+                    e.attrs = {**(e.attrs or {}), "value": ein.value} if ein.value is not None \
+                        else {k: v for k, v in (e.attrs or {}).items() if k != "value"}
         db.flush()
         return _submission_detail(db, sub)
 

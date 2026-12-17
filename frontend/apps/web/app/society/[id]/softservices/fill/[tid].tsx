@@ -14,13 +14,22 @@ import { useAuthStore } from '../../../../../src/store';
 import { colors, radius, spacing } from '../../../../../src/theme';
 
 type Photo = { key: string; preview: string };
-type TaskState = { status: string; checked: boolean; remarks: string; photos: Photo[] };
-const EMPTY: TaskState = { status: 'not_started', checked: false, remarks: '', photos: [] };
+type TaskState = { status: string; checked: boolean; remarks: string; photos: Photo[]; value: string };
+const EMPTY: TaskState = { status: 'not_started', checked: false, remarks: '', photos: [], value: '' };
 const STATUSES: { key: string; label: string }[] = [
   { key: 'not_started', label: 'Not started' },
   { key: 'in_progress', label: 'In progress' },
   { key: 'completed', label: 'Completed' },
 ];
+
+// A task becomes a typed field when its attrs carry options (single-select) or input:'number'.
+const taskOptions = (attrs: Record<string, unknown> | undefined): string[] | null => {
+  const o = attrs?.options;
+  return Array.isArray(o) && o.length ? (o as unknown[]).map(String) : null;
+};
+const taskIsNumber = (attrs: Record<string, unknown> | undefined): boolean => attrs?.input === 'number';
+const taskUnit = (attrs: Record<string, unknown> | undefined): string =>
+  typeof attrs?.unit === 'string' ? (attrs.unit as string) : '';
 
 export default function FillChecklist() {
   const router = useRouter();
@@ -67,6 +76,8 @@ export default function FillChecklist() {
           init[e.task_id] = {
             status: e.status, checked: e.checked, remarks: e.remarks ?? '',
             photos: (e.photos ?? []).map((k) => ({ key: k, preview: '' })),
+            value: typeof (e.attrs as { value?: unknown } | undefined)?.value === 'string'
+              ? String((e.attrs as { value?: unknown }).value) : '',
           };
         }
         setSt(init);
@@ -120,6 +131,7 @@ export default function FillChecklist() {
       checked: s.checked || s.status === 'completed',
       remarks: s.remarks.trim() || null,
       photos: s.photos.map((p) => p.key),
+      value: s.value.trim() || null,
     }));
     const w = parseInt(workers, 10);
     return {
@@ -201,26 +213,50 @@ export default function FillChecklist() {
           {sec.tasks.length === 0 && <Text style={styles.muted}>No tasks.</Text>}
           {sec.tasks.map((tk) => {
             const s = st[tk.id] ?? EMPTY;
+            const opts = taskOptions(tk.attrs);
+            const isNum = taskIsNumber(tk.attrs);
+            const unit = taskUnit(tk.attrs);
             return (
               <Card key={tk.id} style={styles.taskCard}>
                 <Text style={styles.taskText}>{tk.text}{tk.requires_photo ? '  📷' : ''}</Text>
-                <View style={styles.segRow}>
-                  {STATUSES.map((opt) => {
-                    const on = s.status === opt.key;
-                    return (
-                      <Pressable key={opt.key} onPress={() => upd(tk.id, { status: opt.key })}
-                        style={[styles.seg, on && styles.segOn]}>
-                        <Text style={[styles.segTx, on && styles.segTxOn]}>{opt.label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <View style={styles.chkRow}>
-                  <Pressable onPress={() => upd(tk.id, { checked: !s.checked })} style={styles.chkBox}>
-                    <View style={[styles.box, s.checked && styles.boxOn]}>{s.checked && <Text style={styles.tick}>✓</Text>}</View>
-                    <Text style={styles.chkLabel}>Checked / verified on floor</Text>
-                  </Pressable>
-                </View>
+                {opts ? (
+                  // Typed single-select: one chip per option; choosing it records the value + marks done.
+                  <View style={styles.segRow}>
+                    {opts.map((opt) => {
+                      const on = s.value === opt;
+                      return (
+                        <Pressable key={opt} onPress={() => upd(tk.id, { value: opt, status: 'completed' })}
+                          style={[styles.seg, on && styles.segOn]}>
+                          <Text style={[styles.segTx, on && styles.segTxOn]}>{opt}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : isNum ? (
+                  <Field label={unit ? `Reading (${unit})` : 'Reading'} value={s.value}
+                    onChangeText={(t) => upd(tk.id, { value: t, status: t.trim() ? 'completed' : 'not_started' })}
+                    placeholder={unit ? `e.g. 2.5 ${unit}` : 'Enter value'} keyboardType="decimal-pad" />
+                ) : (
+                  <View style={styles.segRow}>
+                    {STATUSES.map((opt) => {
+                      const on = s.status === opt.key;
+                      return (
+                        <Pressable key={opt.key} onPress={() => upd(tk.id, { status: opt.key })}
+                          style={[styles.seg, on && styles.segOn]}>
+                          <Text style={[styles.segTx, on && styles.segTxOn]}>{opt.label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+                {!opts && !isNum && (
+                  <View style={styles.chkRow}>
+                    <Pressable onPress={() => upd(tk.id, { checked: !s.checked })} style={styles.chkBox}>
+                      <View style={[styles.box, s.checked && styles.boxOn]}>{s.checked && <Text style={styles.tick}>✓</Text>}</View>
+                      <Text style={styles.chkLabel}>Checked / verified on floor</Text>
+                    </Pressable>
+                  </View>
+                )}
                 <Field label="Remarks" value={s.remarks} onChangeText={(t) => upd(tk.id, { remarks: t })} placeholder="Optional note" />
                 <View style={styles.photoRow}>
                   {s.photos.map((p) => (

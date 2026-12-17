@@ -1118,6 +1118,7 @@ export interface ChecklistEntryIn {
   checked?: boolean;
   remarks?: string | null;
   photos?: string[];
+  value?: string | null;    // chosen option / number for a typed task (stored in attrs.value)
 }
 export interface ChecklistSubmissionCreate {
   performed_at: string;     // ISO

@@ -97,6 +97,7 @@ class EntryIn(BaseModel):
     checked: bool = False
     remarks: str | None = None
     photos: list[str] = []           # upload keys
+    value: str | None = None         # chosen option / number for a typed task (stored in attrs.value)
 
 
 class SubmissionCreate(BaseModel):
