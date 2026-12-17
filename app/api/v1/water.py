@@ -129,7 +129,10 @@ def _inflows(db, t0: datetime, t1: datetime) -> dict[str, Decimal]:
         text(
             """
             WITH seq AS (
-                SELECT lower(r.attrs->>'source_type')                       AS src,
+                -- source = the meter asset's water_source tag when present,
+                -- else the legacy attrs.source_type string (back-compatible).
+                SELECT COALESCE(lower(a.attrs->>'water_source'),
+                                lower(r.attrs->>'source_type'))             AS src,
                        r.taken_at,
                        r.value,
                        (r.attrs->>'volume')::numeric                        AS vol,
@@ -139,11 +142,14 @@ def _inflows(db, t0: datetime, t1: datetime) -> dict[str, Decimal]:
                        LAG(r.value) OVER (PARTITION BY r.template_item_id
                                           ORDER BY r.taken_at)              AS prev_val
                 FROM readings r
-                WHERE r.superseded_by IS NULL AND r.attrs ? 'source_type'
+                LEFT JOIN assets a ON a.id = r.asset_id
+                WHERE r.superseded_by IS NULL
+                  AND (r.attrs ? 'source_type' OR a.attrs ? 'water_source')
             )
             SELECT src, taken_at, rs, re,
                    COALESCE(vol, value - COALESCE(prev_val, start)) AS vol
             FROM seq
+            WHERE src IS NOT NULL
             """
         )
     ).mappings().all()
