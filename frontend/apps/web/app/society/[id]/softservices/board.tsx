@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ChecklistTemplateOut, ConsolidatedFloor, ConsolidatedGroup, ConsolidatedOut, SocietyResponse } from '@rwa/api';
@@ -22,7 +22,7 @@ const floorShort = (name: string): string => name.replace(/^Floor\s*/i, '');
 
 export default function LiveBoard() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const role = me?.role ?? '';
@@ -46,6 +46,14 @@ export default function LiveBoard() {
       .finally(() => setLoading(false));
   }, [id]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  // Deep-link from Planned for Today: expand the focused group and scroll it into view.
+  useEffect(() => { if (focus) setExpanded((e) => ({ ...e, [focus]: true })); }, [focus]);
+  useEffect(() => {
+    if (!focus || loading || !data || typeof document === 'undefined') return;
+    const t = setTimeout(() => document.getElementById(`grp-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    return () => clearTimeout(t);
+  }, [focus, loading, data]);
 
   const towerTpls = templates.filter((t) => t.area === 'tower' && t.active);
   const towerTpl = towerTpls.length === 1 ? towerTpls[0] : null;
@@ -186,7 +194,8 @@ export default function LiveBoard() {
             const open = !!expanded[gkey];
             const isTower = !!g.cluster_id;
             return (
-              <Card key={gkey} style={styles.tower}>
+              <View key={gkey} nativeID={`grp-${gkey}`}>
+              <Card style={styles.tower}>
                 <View style={styles.towerHead}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.towerName}>{g.name}</Text>
@@ -226,6 +235,7 @@ export default function LiveBoard() {
                   </View>
                 )}
               </Card>
+              </View>
             );
           })}
         </>

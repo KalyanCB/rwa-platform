@@ -167,7 +167,7 @@ export default function SoftServicesHome() {
   const goChecklist = (item: DayPlanItemOut) => {
     // Daily rounds (towers + common area) are per floor/location → open the consolidated board
     // so the right floor is picked there. Standalone weekly/monthly forms open their fill directly.
-    if (item.mandatory) { router.push(`/society/${id}/softservices/board`); return; }
+    if (item.mandatory) { router.push(`/society/${id}/softservices/board?focus=${item.cluster_id ?? 'common'}`); return; }
     const sub = subForItem(item);
     if (sub && sub.status !== 'open') { router.push(`/society/${id}/softservices/submission/${sub.id}`); return; }
     router.push(`/society/${id}/softservices/fill/${item.template_id}`);
