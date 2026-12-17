@@ -227,10 +227,9 @@ def require_finance_use(request: Request, principal: Principal = Depends(get_pri
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM/Accountant/MC required")
 
 
-# Staff Assignment (Daily HK Staff Deployment sheet) — the ops leads only: FM, AFM,
-# Security Officer (SO), CRM, MC (+ app management). NOT the whole HK chain (no HK
-# Supervisor / ASO), unlike the checklist rounds and the issue tracker.
-STAFF_ASSIGN_ROLES = {"AFM", "Security Officer", "FM", "CRM", "MC"}
+# Staff Assignment (Daily Staff Deployment sheet) — the ops leads: FM, AFM, Security Officer
+# (SO), ASO, CRM, MC (+ app management). SO/ASO run the on-ground roster (security + others).
+STAFF_ASSIGN_ROLES = {"AFM", "Security Officer", "ASO", "FM", "CRM", "MC"}
 
 
 def require_staff_assign(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -243,9 +242,10 @@ def require_staff_assign(request: Request, principal: Principal = Depends(get_pr
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/SO/CRM/MC required")
 
 
-# Deployment-sheet maker-checker: FM/AFM submit (fill & save), CRM / Security Officer verify.
-STAFF_SUBMIT_ROLES = {"FM", "AFM", "MC"}
-STAFF_VERIFY_ROLES = {"CRM", "Security Officer", "MC"}
+# Deployment-sheet maker-checker: SO/ASO submit (fill & save the roster); the roles above
+# them — AFM, FM, CRM, MC — verify. A submitter does not also verify their own sheet.
+STAFF_SUBMIT_ROLES = {"Security Officer", "ASO", "FM", "AFM", "MC"}
+STAFF_VERIFY_ROLES = {"AFM", "FM", "CRM", "MC"}
 
 
 def require_staff_submit(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
