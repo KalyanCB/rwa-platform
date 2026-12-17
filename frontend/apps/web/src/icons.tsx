@@ -10,7 +10,7 @@ export type IconName =
   | 'file-text' | 'clipboard' | 'grid' | 'settings' | 'activity' | 'lock'
   | 'check-circle' | 'key' | 'shield' | 'zap' | 'flame';
 
-const PATHS: Record<IconName, React.ReactNode> = {
+export const ICON_PATHS: Record<IconName, React.ReactNode> = {
   users: (
     <>
       <Path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -147,7 +147,7 @@ export function Icon({ name, size = 18, color, strokeWidth = 1.8 }: {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color}
       strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-      {PATHS[name]}
+      {ICON_PATHS[name]}
     </Svg>
   );
 }

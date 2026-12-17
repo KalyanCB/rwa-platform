@@ -1,24 +1,18 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../src/api';
+import { AppIconTile } from '../../../src/AppIconTile';
 import { Breadcrumb } from '../../../src/Breadcrumb';
 import { Card, ErrorText } from '../../../src/components';
 import { buildConsoleMenu } from '../../../src/nav';
-import { WaterTankTile } from '../../../src/WaterTankTile';
-import { ElectricityTile } from '../../../src/ElectricityTile';
-import { StpTile } from '../../../src/StpTile';
-import { FireTile } from '../../../src/FireTile';
-import { ActionTrackerTile } from '../../../src/ActionTrackerTile';
-import { SoftServicesTile } from '../../../src/SoftServicesTile';
 import { useAuthStore } from '../../../src/store';
 import { colors, spacing } from '../../../src/theme';
 
 export default function TenantViewScreen() {
-  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useAuthStore((s) => s.me);
   const [society, setSociety] = useState<SocietyResponse | null>(null);
@@ -65,35 +59,7 @@ export default function TenantViewScreen() {
 
       <View style={styles.grid}>
         {items.map((it) => (
-          it.key === 'water' && id ? (
-            <WaterTankTile key={it.key} id={id} />
-          ) : it.key === 'electricity' && id ? (
-            <ElectricityTile key={it.key} id={id} />
-          ) : it.key === 'stp' && id ? (
-            <StpTile key={it.key} id={id} />
-          ) : it.key === 'fire' && id ? (
-            <FireTile key={it.key} id={id} />
-          ) : it.key === 'action' && id ? (
-            <ActionTrackerTile key={it.key} id={id} />
-          ) : it.key === 'softservices' && id ? (
-            <SoftServicesTile key={it.key} id={id} />
-          ) : (
-          <Pressable
-            key={it.key}
-            disabled={it.soon}
-            onPress={() => it.href && router.push(it.href as never)}
-            style={({ pressed }) => [styles.cardWrap, it.soon && styles.soon, pressed && !it.soon && styles.pressed]}
-          >
-            <Card>
-              <View style={styles.cardHead}>
-                <Text style={styles.cardTitle}>{it.title}</Text>
-                {it.soon && <View style={styles.badge}><Text style={styles.badgeText}>coming soon</Text></View>}
-              </View>
-              <Text style={styles.cardDesc}>{it.desc}</Text>
-              {!it.soon && <Text style={styles.go}>Open →</Text>}
-            </Card>
-          </Pressable>
-          )
+          <AppIconTile key={it.key} item={it} />
         ))}
       </View>
     </ScrollView>
