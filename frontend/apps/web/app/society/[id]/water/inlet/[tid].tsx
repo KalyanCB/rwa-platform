@@ -16,8 +16,11 @@ const toIso = istLocalToIso;
 const fmt = (s: string | null) => (s == null ? '—' : Number(s).toLocaleString());
 
 type Photo = { key: string; preview: string };
-type ItemState = { end: string; tds: string; ph: string; tanker_no: string; supplier: string; photos: Photo[] };
-const EMPTY: ItemState = { end: '', tds: '', ph: '', tanker_no: '', supplier: '', photos: [] };
+type ItemState = { end: string; tds: string; ph: string; tanker_no: string; supplier: string; recvStart: string; recvEnd: string; photos: Photo[] };
+const EMPTY: ItemState = { end: '', tds: '', ph: '', tanker_no: '', supplier: '', recvStart: '', recvEnd: '', photos: [] };
+
+// "YYYY-MM-DD HH:MM" (IST) valid? blank → ok(null); bad → undefined
+function winOk(s: string): boolean { return s.trim() === '' || /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s.trim()); }
 
 // Web-only file picker → returns the chosen File(s).
 function pickFiles(): Promise<File[]> {
@@ -52,8 +55,7 @@ export default function InletCaptureScreen() {
     Promise.all([api.admin.getSociety(id), api.admin.getReadingTemplate(id, tid)])
       .then(([soc, t]) => {
         setSociety(soc); setTpl(t);
-        setSt(Object.fromEntries(t.items.map((i) => [i.id,
-          { end: '', tds: '', ph: '', tanker_no: '', supplier: '', photos: [] }])));
+        setSt(Object.fromEntries(t.items.map((i) => [i.id, { ...EMPTY }])));
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'));
   }, [id, tid]);
@@ -103,6 +105,15 @@ export default function InletCaptureScreen() {
         attrs.supplier = s.supplier; attrs.tds = Number(s.tds); attrs.ph = Number(s.ph);
         if (s.tanker_no.trim()) attrs.tanker_no = s.tanker_no.trim();
       }
+      if (!winOk(s.recvStart) || !winOk(s.recvEnd))
+        return setError(`${i.subject_label}: use "YYYY-MM-DD HH:MM" for the receiving times`);
+      if ((s.recvStart.trim() && !s.recvEnd.trim()) || (s.recvEnd.trim() && !s.recvStart.trim()))
+        return setError(`${i.subject_label}: enter both a start and an end time (or leave both blank)`);
+      if (s.recvStart.trim() && s.recvEnd.trim()) {
+        if (toIso(s.recvEnd) <= toIso(s.recvStart))
+          return setError(`${i.subject_label}: receiving end must be after start`);
+        attrs.recv_start = toIso(s.recvStart); attrs.recv_end = toIso(s.recvEnd);
+      }
       entries.push({ template_item_id: i.id, value: Number(s.end), photos: s.photos.map((p) => p.key), attrs });
     }
     if (!entries.length) return setError('Enter at least one end reading');
@@ -151,6 +162,13 @@ export default function InletCaptureScreen() {
                     <Field label={`End reading (${i.unit})`} value={s.end} onChangeText={(t) => upd(i.id, { end: t })} keyboardType="numeric" placeholder="meter now" />
                   </View>
                 </View>
+
+                <Text style={styles.subLabel}>Receiving window — long fills (optional)</Text>
+                <View style={styles.qualityRow}>
+                  <View style={{ flex: 1 }}><Field label="Started" value={s.recvStart} onChangeText={(t) => upd(i.id, { recvStart: t })} placeholder="YYYY-MM-DD HH:MM" /></View>
+                  <View style={{ flex: 1 }}><Field label="Stopped" value={s.recvEnd} onChangeText={(t) => upd(i.id, { recvEnd: t })} placeholder="YYYY-MM-DD HH:MM" /></View>
+                </View>
+                <Text style={styles.windowHint}>If the supply ran over a span (Manjeera line or a slow tanker), set when it started and stopped — the volume spreads across those hours instead of one. Leave blank for an instant delivery.</Text>
 
                 {isTanker && (
                   <>
@@ -226,6 +244,7 @@ const styles = StyleSheet.create({
   chipAdd: { borderStyle: 'dashed' },
   chipAddText: { color: colors.accent, fontSize: 13, fontWeight: '700' },
   qualityRow: { flexDirection: 'row', gap: spacing(1) },
+  windowHint: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontStyle: 'italic' },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1) },
   thumbWrap: { position: 'relative' },
   thumb: { width: 72, height: 72, borderRadius: radius.sm, backgroundColor: colors.panelElevated },

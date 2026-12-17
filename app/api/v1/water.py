@@ -118,7 +118,13 @@ def _inflows(db, t0: datetime, t1: datetime) -> dict[str, Decimal]:
     SUM silently drops (the water goes into the tanks but is never credited as inflow). To
     avoid that, a null volume is reconstructed from the previous non-superseded reading on the
     same meter (its value), or failing that from the reading's own stored `start`. When the
-    stored volume is present it is used unchanged, so this never alters correct data."""
+    stored volume is present it is used unchanged, so this never alters correct data.
+
+    A long fill may carry a receiving window `recv_start`/`recv_end` (IST ISO-8601) in attrs.
+    When both are present the volume is spread uniformly over that span, and only the fraction
+    overlapping (t0, t1] is credited here — so a fill that straddles the water-day / hourly
+    boundary is apportioned by time instead of dumped into one bucket. Without the window a
+    reading stays a point event credited at `taken_at` (back-compatible)."""
     rows = db.execute(
         text(
             """
@@ -128,21 +134,41 @@ def _inflows(db, t0: datetime, t1: datetime) -> dict[str, Decimal]:
                        r.value,
                        (r.attrs->>'volume')::numeric                        AS vol,
                        (r.attrs->>'start')::numeric                         AS start,
+                       r.attrs->>'recv_start'                               AS rs,
+                       r.attrs->>'recv_end'                                 AS re,
                        LAG(r.value) OVER (PARTITION BY r.template_item_id
                                           ORDER BY r.taken_at)              AS prev_val
                 FROM readings r
                 WHERE r.superseded_by IS NULL AND r.attrs ? 'source_type'
             )
-            SELECT src,
-                   COALESCE(SUM(COALESCE(vol, value - COALESCE(prev_val, start))), 0) AS vol
+            SELECT src, taken_at, rs, re,
+                   COALESCE(vol, value - COALESCE(prev_val, start)) AS vol
             FROM seq
-            WHERE taken_at > :t0 AND taken_at <= :t1
-            GROUP BY src
             """
-        ),
-        {"t0": t0, "t1": t1},
+        )
     ).mappings().all()
-    out = {r["src"]: Decimal(str(r["vol"] or 0)) for r in rows}
+    out: dict[str, Decimal] = {}
+    for r in rows:
+        vol = Decimal(str(r["vol"] or 0))
+        if vol == 0:
+            continue
+        src = r["src"]
+        rs, re = r["rs"], r["re"]
+        if rs and re:
+            try:
+                s, e = datetime.fromisoformat(rs), datetime.fromisoformat(re)
+            except ValueError:
+                s = e = None
+            if s and e and e > s:
+                span = (e - s).total_seconds()
+                lo, hi = max(s, t0), min(e, t1)
+                overlap = (hi - lo).total_seconds()
+                if overlap > 0:
+                    out[src] = out.get(src, D0) + vol * Decimal(str(overlap / span))
+                continue
+        ta = r["taken_at"]
+        if t0 < ta <= t1:
+            out[src] = out.get(src, D0) + vol
     return out
 
 

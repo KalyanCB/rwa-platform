@@ -199,6 +199,14 @@ def _inlet_entry_attrs(db, it: ReadingTemplateItem, e, photos: list[str], r_attr
     r_attrs["source_type"] = source_type
     r_attrs["start"] = float(start) if start is not None else None
     r_attrs["volume"] = float(e.value - start) if (e.value is not None and start is not None) else None
+    # optional long-fill window (apportions inflow over the span); passed through from the entry
+    rs, re = r_attrs.get("recv_start"), r_attrs.get("recv_end")
+    if rs and re:
+        try:
+            if datetime.fromisoformat(re) <= datetime.fromisoformat(rs):
+                raise HTTPException(status_code=422, detail="recv_end must be after recv_start")
+        except ValueError:
+            raise HTTPException(status_code=422, detail="recv_start/recv_end must be ISO-8601 datetimes")
     return r_attrs
 
 

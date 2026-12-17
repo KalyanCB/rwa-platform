@@ -98,6 +98,15 @@ def correct_inlet(society_id: UUID, reading_id: UUID, payload: InletCorrect) -> 
             attrs["ph"] = payload.ph
         if payload.tanker_no is not None:
             attrs["tanker_no"] = payload.tanker_no
+        def _ist_iso(dt: datetime) -> str:
+            return (dt if dt.tzinfo else dt.replace(tzinfo=_IST)).astimezone(_IST).isoformat()
+        if payload.recv_start is not None:
+            attrs["recv_start"] = _ist_iso(payload.recv_start)
+        if payload.recv_end is not None:
+            attrs["recv_end"] = _ist_iso(payload.recv_end)
+        rs, re = attrs.get("recv_start"), attrs.get("recv_end")
+        if rs and re and datetime.fromisoformat(re) <= datetime.fromisoformat(rs):
+            raise HTTPException(status_code=422, detail="recv_end must be after recv_start")
 
         value = payload.value if payload.value is not None else old.value
         start = attrs.get("start")

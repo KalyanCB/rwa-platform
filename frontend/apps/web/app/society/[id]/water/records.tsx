@@ -153,6 +153,18 @@ export default function RecordsScreen() {
   );
 }
 
+// "2026-12-16 23:00" (IST) → "2026-12-16T23:00:00+05:30"; blank → null; bad format → undefined
+function toIstIso(s: string): string | null | undefined {
+  const t = s.trim();
+  if (!t) return null;
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+05:30` : undefined;
+}
+function fmtWin(iso?: string | null): string {
+  const m = iso ? String(iso).match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/) : null;
+  return m ? `${m[1]} ${m[2]}` : '';
+}
+
 function EditModal({ societyId, rec, onClose, onSaved }: {
   societyId: string; rec: ReadingOut; onClose: () => void; onSaved: () => void;
 }) {
@@ -163,6 +175,8 @@ function EditModal({ societyId, rec, onClose, onSaved }: {
   const [tds, setTds] = useState(a.tds != null ? String(a.tds) : '');
   const [ph, setPh] = useState(a.ph != null ? String(a.ph) : '');
   const [tankerNo, setTankerNo] = useState(a.tanker_no ? String(a.tanker_no) : '');
+  const [recvStart, setRecvStart] = useState(fmtWin(a.recv_start as string | undefined));
+  const [recvEnd, setRecvEnd] = useState(fmtWin(a.recv_end as string | undefined));
   const [reason, setReason] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -184,6 +198,10 @@ function EditModal({ societyId, rec, onClose, onSaved }: {
 
   const save = async () => {
     if (!reason.trim()) { setErr('Add a reason for the correction'); return; }
+    const rs = toIstIso(recvStart), re = toIstIso(recvEnd);
+    if (rs === undefined || re === undefined) { setErr('Use "YYYY-MM-DD HH:MM" for the receiving times'); return; }
+    if ((rs && !re) || (re && !rs)) { setErr('Enter both a start and an end time (or leave both blank)'); return; }
+    if (rs && re && re <= rs) { setErr('End time must be after start time'); return; }
     setBusy(true); setErr(null);
     try {
       await api.admin.correctInlet(societyId, rec.id, {
@@ -192,6 +210,7 @@ function EditModal({ societyId, rec, onClose, onSaved }: {
         tds: isTanker && tds.trim() !== '' ? Number(tds) : null,
         ph: isTanker && ph.trim() !== '' ? Number(ph) : null,
         tanker_no: isTanker ? (tankerNo.trim() || null) : null,
+        recv_start: rs, recv_end: re,
         reason: reason.trim(),
       });
       onSaved();
@@ -218,6 +237,19 @@ function EditModal({ societyId, rec, onClose, onSaved }: {
             <Lbl t={`Meter reading (${rec.unit})`} />
             <TextInput value={value} onChangeText={setValue} keyboardType="numeric" placeholder="meter value" placeholderTextColor={colors.textMuted} style={styles.input} />
             <Text style={styles.hint}>Volume is recomputed as this minus the previous meter.</Text>
+
+            <Lbl t="Receiving window — long fills (optional)" />
+            <View style={styles.row2}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.subLbl}>Started</Text>
+                <TextInput value={recvStart} onChangeText={setRecvStart} placeholder="YYYY-MM-DD HH:MM" placeholderTextColor={colors.textMuted} style={styles.input} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.subLbl}>Stopped</Text>
+                <TextInput value={recvEnd} onChangeText={setRecvEnd} placeholder="YYYY-MM-DD HH:MM" placeholderTextColor={colors.textMuted} style={styles.input} />
+              </View>
+            </View>
+            <Text style={styles.hint}>If the supply ran over a span (Manjeera line or a slow tanker), set when it started and stopped — the volume is spread across those hours instead of landing in one. Leave blank for an instant delivery.</Text>
 
             {isTanker && (
               <>
@@ -296,6 +328,7 @@ const styles = StyleSheet.create({
   lbl: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: spacing(1), marginBottom: spacing(0.5) },
   input: { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.textPrimary, paddingHorizontal: spacing(1.25), paddingVertical: spacing(1), fontSize: 14 },
   hint: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontStyle: 'italic' },
+  subLbl: { color: colors.textSecondary, fontSize: 11, marginBottom: spacing(0.25) },
   row2: { flexDirection: 'row', gap: spacing(1) },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing(2) },
 });

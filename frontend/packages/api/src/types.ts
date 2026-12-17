@@ -717,6 +717,8 @@ export interface InletCorrect {
   tds?: number | null;
   ph?: number | null;
   tanker_no?: string | null;
+  recv_start?: string | null;   // long fill: when the supply started (ISO; apportions inflow over the span)
+  recv_end?: string | null;     // long fill: when the supply stopped
   reason?: string | null;
 }
 export interface ReadingOut {

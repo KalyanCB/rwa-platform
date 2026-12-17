@@ -188,4 +188,6 @@ class InletCorrect(BaseModel):
     tds: float | None = None
     ph: float | None = None
     tanker_no: str | None = None
+    recv_start: datetime | None = None   # long fill: when the supply started (apportions inflow over the span)
+    recv_end: datetime | None = None     # long fill: when the supply stopped
     reason: str | None = None         # why the correction was made (kept on the new reading's notes)
