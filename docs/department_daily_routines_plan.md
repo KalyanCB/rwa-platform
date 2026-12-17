@@ -19,9 +19,18 @@ deployment sheet ↔ agreed capacity ↔ checklist forms ↔ day plan ↔ (futur
 
 1. **Tag forms with a department.** Add `department` to `ChecklistTemplate` (a column, default
    `'HK'` for existing forms; values = the service_contracts codes). Set it in Build Forms.
-2. **Per-department Daily Routines via a switcher** (chosen over separate modules): one screen,
-   a department picker at the top; each user sees only the departments they belong to. The whole
-   flow (Deployment → Planned for Today → Checklist → SLA) repeats per dept, same engine.
+2. **Per-department Daily Routines, mobile-first — role × department drives the view** (not a
+   menu to navigate). Open app → land on "Today", scoped to the logged-in person:
+   - **Supervisor** (HK/MEP/STP…): a flat **"My checklists today"** — only the activities assigned
+     to *them*, big tap-to-fill rows (remarks + photo), TO DO → DONE. No planning, no admin tabs.
+     ~80% of field users; this is the primary mobile screen.
+   - **AFM / FM**: **Plan** (Planned for Today — assign/freeze) + **Verify** queue + **Deploy** sheet.
+   - **MC / committee**: oversight (agreed-vs-deployed, SLA, exceptions), read-mostly.
+   - **Department is DERIVED from membership**, not selected. One-department staff never see a
+     switcher; the dept chip appears **only** for multi-department people (AFM over HK+MEP, MC).
+   - Role decides the screen (executor vs planner vs oversight) over the SAME data; Build Forms /
+     deployment config stay off the field-staff view. The whole flow (Deployment → Planned for
+     Today → Checklist → SLA) repeats per dept on the same engine.
    - API: add `?department=` to `GET/PUT .../day-plan` and to the template list; filter forms by it.
    - Freeze becomes **per department per day** → add `department` to `checklist_day_plan_locks`
      (unique on society+department+plan_date). Day-plan rows need no change (they inherit the
