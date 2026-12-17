@@ -191,3 +191,21 @@ class InletCorrect(BaseModel):
     recv_start: datetime | None = None   # long fill: when the supply started (apportions inflow over the span)
     recv_end: datetime | None = None     # long fill: when the supply stopped
     reason: str | None = None         # why the correction was made (kept on the new reading's notes)
+
+
+# ── Tanker verification + receipt ──────────────────────────────────────────────
+class TankerVerifyIn(BaseModel):
+    verified_by: str | None = None
+    note: str | None = None
+
+
+class TankerReceiptOut(BaseModel):
+    """Everything the printable vendor receipt shows (quantity-only acknowledgement)."""
+    receipt_no: str
+    society_name: str
+    supplier: str | None
+    tanker_no: str | None
+    volume_kl: float | None
+    received_at: datetime
+    verified_by: str | None
+    verified_at: str | None

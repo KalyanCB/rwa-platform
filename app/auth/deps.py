@@ -126,6 +126,20 @@ def require_inlet_correct(request: Request, principal: Principal = Depends(get_p
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM/MC required")
 
 
+# Verify + authenticate a tanker delivery (issuing the vendor receipt): Security Officer / ASO.
+TANKER_VERIFY_ROLES = {"Security Officer", "ASO"}
+
+
+def require_tanker_verify(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Verify a tanker delivery + issue its receipt — App Admin, Committee, or Security Officer / ASO."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in TANKER_VERIFY_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Security Officer / ASO required")
+
+
 # Soft Services (housekeeping). The whole section is given to the full ops chain —
 # HK Supervisor, AFM, ASO, FM, CRM, MC — who can all view + submit (run) a checklist round,
 # and raise/work/fix HK observations. AFM and above verify a live round. Only the Managing

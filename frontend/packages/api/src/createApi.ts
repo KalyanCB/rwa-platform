@@ -58,6 +58,8 @@ import type {
   ReadingCreate,
   InletTodayOut,
   InletCorrect,
+  TankerVerifyIn,
+  TankerReceiptOut,
   ExecDashboard,
   PublicSociety,
   UploadResult,
@@ -236,6 +238,9 @@ export interface RwaApi {
     execDashboard: (societyId: string) => Promise<ExecDashboard>;
     inletHistory: (societyId: string, params?: { from?: string; to?: string; source?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
     correctInlet: (societyId: string, readingId: string, body: InletCorrect) => Promise<ReadingOut>;
+    verifyTanker: (societyId: string, readingId: string, body: TankerVerifyIn) => Promise<ReadingOut>;
+    getTankerReceipt: (societyId: string, readingId: string) => Promise<TankerReceiptOut>;
+    exportInlets: (societyId: string, params?: { from?: string; to?: string; source?: string }) => Promise<Blob>;
     addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
     uploadReadingPhoto: (societyId: string, file: Blob) => Promise<UploadResult>;
     fetchReadingPhoto: (societyId: string, key: string) => Promise<Blob>;
@@ -480,6 +485,18 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       },
       correctInlet: (societyId, readingId, body) =>
         client.post<ReadingOut>(`${s(societyId)}/reading-inlets/${readingId}/correct`, body),
+      verifyTanker: (societyId, readingId, body) =>
+        client.post<ReadingOut>(`${s(societyId)}/reading-inlets/${readingId}/verify`, body),
+      getTankerReceipt: (societyId, readingId) =>
+        client.get<TankerReceiptOut>(`${s(societyId)}/reading-inlets/${readingId}/receipt`),
+      exportInlets: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.from) q.set('from', params.from);
+        if (params?.to) q.set('to', params.to);
+        if (params?.source) q.set('source', params.source);
+        const qs = q.toString();
+        return client.getBlob(`${s(societyId)}/reading-inlets/export${qs ? `?${qs}` : ''}`);
+      },
       addReadingSupplier: (societyId, templateId, name) =>
         client.post<ReadingTemplateOut>(`${s(societyId)}/reading-templates/${templateId}/suppliers`, { name }),
       uploadReadingPhoto: (societyId, file) => {

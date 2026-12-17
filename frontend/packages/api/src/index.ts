@@ -78,6 +78,8 @@ export type {
   ReadingCreate,
   InletTodayOut,
   InletCorrect,
+  TankerVerifyIn,
+  TankerReceiptOut,
   ExecDashboard,
   InletTodayTemplate,
   InletTodayItem,

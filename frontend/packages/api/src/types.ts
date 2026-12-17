@@ -738,6 +738,20 @@ export interface InletCorrect {
   recv_end?: string | null;     // long fill: when the supply stopped
   reason?: string | null;
 }
+export interface TankerVerifyIn {
+  verified_by?: string | null;
+  note?: string | null;
+}
+export interface TankerReceiptOut {
+  receipt_no: string;
+  society_name: string;
+  supplier: string | null;
+  tanker_no: string | null;
+  volume_kl: number | null;
+  received_at: string;
+  verified_by: string | null;
+  verified_at: string | null;
+}
 export interface ReadingOut {
   id: string;
   log_id: string | null;

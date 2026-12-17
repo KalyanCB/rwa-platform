@@ -1,4 +1,4 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
@@ -20,11 +20,14 @@ const num = (v: unknown) => (v == null || v === '' ? '—' : Number(v).toLocaleS
 
 export default function RecordsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isPhone = width < 560;
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const canEdit = privileged || ['AFM', 'Security Officer', 'FM', 'CRM'].includes(me?.role ?? '');
+  const canVerify = privileged || ['Security Officer', 'ASO'].includes(me?.role ?? '');
+  const canOpen = canEdit || canVerify;
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [rows, setRows] = useState<ReadingOut[]>([]);
@@ -51,6 +54,21 @@ export default function RecordsScreen() {
   }, [id, source, from, to]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  const exportCsv = async () => {
+    if (!id) return;
+    try {
+      const blob = await api.admin.exportInlets(id, {
+        source: source === 'all' ? undefined : source,
+        from: from.trim() || undefined, to: to.trim() || undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = `tankers_${from || 'all'}_${to || 'all'}.csv`;
+      document.body.appendChild(link); link.click(); link.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Export failed'); }
+  };
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[
@@ -76,6 +94,7 @@ export default function RecordsScreen() {
           <View style={{ flex: 1 }}><DateField label="From" value={from} onChange={setFrom} /></View>
           <View style={{ flex: 1 }}><DateField label="To" value={to} onChange={setTo} /></View>
           <Button title="Apply" onPress={load} />
+          <Button title="⬇ Export CSV" variant="ghost" onPress={exportCsv} />
         </View>
       </View>
 
@@ -89,7 +108,7 @@ export default function RecordsScreen() {
             const a = r.attrs ?? {};
             const src = String(a.source_type ?? '—');
             return (
-              <Pressable key={r.id} onPress={() => canEdit && setEdit(r)} style={({ pressed }) => [pressed && canEdit && { opacity: 0.7 }]}>
+              <Pressable key={r.id} onPress={() => canOpen && setEdit(r)} style={({ pressed }) => [pressed && canOpen && { opacity: 0.7 }]}>
                 <Card style={styles.mCard}>
                   <View style={styles.mTop}>
                     <View>
@@ -108,6 +127,11 @@ export default function RecordsScreen() {
                     {src === 'tanker' && <Text style={styles.mMeta}>TDS/pH <Text style={styles.mMetaVal}>{num(a.tds)}/{num(a.ph)}</Text></Text>}
                     {(r.photos?.length ?? 0) > 0 && <Text style={styles.mMeta}>📷 {r.photos?.length}</Text>}
                   </View>
+                  {src === 'tanker' && (
+                    <Text style={a.receipt_no ? styles.vfOk : styles.vfPend}>
+                      {a.receipt_no ? `✓ Verified · ${String(a.receipt_no)}` : '⏳ Pending verification'}
+                    </Text>
+                  )}
                 </Card>
               </Pressable>
             );
@@ -127,7 +151,7 @@ export default function RecordsScreen() {
             const a = r.attrs ?? {};
             const src = String(a.source_type ?? '—');
             return (
-              <Pressable key={r.id} onPress={() => canEdit && setEdit(r)} style={({ pressed }) => [styles.tr, pressed && canEdit && { opacity: 0.7 }]}>
+              <Pressable key={r.id} onPress={() => canOpen && setEdit(r)} style={({ pressed }) => [styles.tr, pressed && canOpen && { opacity: 0.7 }]}>
                 <View style={styles.cWhen}>
                   <Text style={styles.tdMain}>{fmtISTDate(r.taken_at)}</Text>
                   <Text style={styles.tdSub}>{fmtISTTime(r.taken_at)}</Text>
@@ -136,6 +160,11 @@ export default function RecordsScreen() {
                 <View style={styles.cWho}>
                   <Text style={styles.tdMain} numberOfLines={1}>{a.supplier ? String(a.supplier) : r.subject_label}</Text>
                   <Text style={styles.tdSub}>meter {num(r.value)} {r.unit}</Text>
+                  {src === 'tanker' && (
+                    <Text style={a.receipt_no ? styles.vfOk : styles.vfPend}>
+                      {a.receipt_no ? `✓ ${String(a.receipt_no)}` : '⏳ Pending'}
+                    </Text>
+                  )}
                 </View>
                 <Text style={[styles.td, styles.cNum]}>{num(a.volume)}</Text>
                 <Text style={[styles.td, styles.cNum]}>{src === 'tanker' ? `${num(a.tds)}/${num(a.ph)}` : '—'}</Text>
@@ -147,7 +176,9 @@ export default function RecordsScreen() {
       )}
 
       {edit && id && (
-        <EditModal societyId={id} rec={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />
+        <EditModal societyId={id} rec={edit} canEdit={canEdit} canVerify={canVerify} verifierName={me?.name ?? null}
+          onReceipt={(rid) => router.push(`/society/${id}/water/receipt/${rid}`)}
+          onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />
       )}
     </ScrollView>
   );
@@ -167,11 +198,14 @@ function fmtWin(iso?: string | null): string {
 }
 
 
-function EditModal({ societyId, rec, onClose, onSaved }: {
-  societyId: string; rec: ReadingOut; onClose: () => void; onSaved: () => void;
+function EditModal({ societyId, rec, canEdit, canVerify, verifierName, onReceipt, onClose, onSaved }: {
+  societyId: string; rec: ReadingOut; canEdit: boolean; canVerify: boolean; verifierName: string | null;
+  onReceipt: (readingId: string) => void; onClose: () => void; onSaved: () => void;
 }) {
   const a = rec.attrs ?? {};
   const isTanker = a.source_type === 'tanker';
+  const receiptNo = a.receipt_no ? String(a.receipt_no) : null;
+  const [verifying, setVerifying] = useState(false);
   const [value, setValue] = useState(rec.value != null ? String(rec.value) : '');
   const [supplier, setSupplier] = useState(a.supplier ? String(a.supplier) : '');
   const [tds, setTds] = useState(a.tds != null ? String(a.tds) : '');
@@ -219,16 +253,43 @@ function EditModal({ societyId, rec, onClose, onSaved }: {
     } catch (e) { setErr(e instanceof Error ? e.message : 'Save failed'); setBusy(false); }
   };
 
+  const verify = async () => {
+    if (typeof window !== 'undefined' &&
+        !window.confirm(`Verify this ${num(a.volume)} KL delivery from ${a.supplier ? String(a.supplier) : 'the vendor'}? This issues the receipt and authenticates the record.`)) return;
+    setVerifying(true); setErr(null);
+    try { await api.admin.verifyTanker(societyId, rec.id, { verified_by: verifierName }); onSaved(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Verify failed'); setVerifying(false); }
+  };
+
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
           <ScrollView>
             <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>Correct record</Text>
+              <Text style={styles.sheetTitle}>{isTanker ? 'Tanker delivery' : 'Correct record'}</Text>
               <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}><Text style={styles.closeTx}>✕</Text></Pressable>
             </View>
             <Text style={styles.sheetMeta}>{String(a.source_type ?? '')} · {fmtISTDate(rec.taken_at)} {fmtISTTime(rec.taken_at)}</Text>
+
+            {isTanker && (
+              <View style={styles.verifyBox}>
+                {receiptNo ? (
+                  <>
+                    <Text style={styles.vbOk}>✓ Verified · {receiptNo}</Text>
+                    {a.verified_by ? <Text style={styles.vbSub}>by {String(a.verified_by)}</Text> : null}
+                    <Button title="🧾 Print receipt" onPress={() => onReceipt(rec.id)} />
+                  </>
+                ) : canVerify ? (
+                  <>
+                    <Text style={styles.vbPend}>Awaiting Security Officer / ASO verification.</Text>
+                    <Button title={verifying ? 'Verifying…' : 'Verify & issue receipt'} onPress={verify} disabled={verifying} />
+                  </>
+                ) : (
+                  <Text style={styles.vbPend}>Awaiting Security Officer / ASO verification.</Text>
+                )}
+              </View>
+            )}
 
             {photos.length > 0 && (
               <ScrollView horizontal style={{ marginVertical: spacing(1) }} showsHorizontalScrollIndicator={false}>
@@ -236,6 +297,13 @@ function EditModal({ societyId, rec, onClose, onSaved }: {
               </ScrollView>
             )}
 
+            {!canEdit && (
+              <View style={styles.actions}>
+                <Button title="Close" variant="ghost" onPress={onClose} />
+              </View>
+            )}
+
+            {canEdit && (<>
             <Lbl t={`Meter reading (${rec.unit})`} />
             <TextInput value={value} onChangeText={setValue} keyboardType="numeric" placeholder="meter value" placeholderTextColor={colors.textMuted} style={styles.input} />
             <Text style={styles.hint}>Volume is recomputed as this minus the previous meter.</Text>
@@ -267,6 +335,7 @@ function EditModal({ societyId, rec, onClose, onSaved }: {
               <Button title="Cancel" variant="ghost" onPress={onClose} />
               <Button title={busy ? 'Saving…' : 'Save correction'} onPress={save} loading={busy} disabled={busy} />
             </View>
+            </>)}
           </ScrollView>
         </Pressable>
       </Pressable>
@@ -324,6 +393,12 @@ const styles = StyleSheet.create({
   lbl: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: spacing(1), marginBottom: spacing(0.5) },
   input: { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.textPrimary, paddingHorizontal: spacing(1.25), paddingVertical: spacing(1), fontSize: 14 },
   hint: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontStyle: 'italic' },
+  vfOk: { color: colors.positive, fontSize: 12, fontWeight: '700', marginTop: spacing(0.5) },
+  vfPend: { color: colors.warning, fontSize: 12, fontWeight: '700', marginTop: spacing(0.5) },
+  verifyBox: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing(1.5), marginTop: spacing(1), gap: spacing(1) },
+  vbOk: { color: colors.positive, fontSize: 15, fontWeight: '800' },
+  vbPend: { color: colors.warning, fontSize: 13, fontWeight: '600' },
+  vbSub: { color: colors.textSecondary, fontSize: 12 },
   subLbl: { color: colors.textSecondary, fontSize: 11, marginBottom: spacing(0.25) },
   row2: { flexDirection: 'row', gap: spacing(1) },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing(2) },
