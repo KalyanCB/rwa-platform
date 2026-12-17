@@ -28,7 +28,7 @@ function WebSelect({ value, onChange, options, disabled }: {
     onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value || null),
     style: {
       background: colors.inputBg, color: colors.textPrimary, border: `1px solid ${colors.border}`,
-      borderRadius: 8, padding: '6px 8px', fontSize: 13, minWidth: 150, maxWidth: 220,
+      borderRadius: 7, padding: '3px 6px', fontSize: 12, minWidth: 116, maxWidth: 170,
       opacity: disabled ? 0.6 : 1,
     },
   }, [
@@ -74,6 +74,7 @@ export default function SoftServicesHome() {
   const [dayPlan, setDayPlan] = useState<DayPlanOut | null>(null);
   const [members, setMembers] = useState<MemberOut[]>([]);
   const [planBusy, setPlanBusy] = useState<string | null>(null);
+  const [freezing, setFreezing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -143,6 +144,16 @@ export default function SoftServicesHome() {
       setError(e instanceof Error ? e.message : 'Could not update plan');
       api.admin.getDayPlan(id).then(setDayPlan).catch(() => {});
     } finally { setPlanBusy(null); }
+  };
+
+  const setFrozen = async (freeze: boolean) => {
+    if (!id) return;
+    setFreezing(true); setError(null);
+    try {
+      setDayPlan(freeze ? await api.admin.freezeDayPlan(id, me?.name ?? null) : await api.admin.unfreezeDayPlan(id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Freeze failed');
+    } finally { setFreezing(false); }
   };
 
   const newChecklist = async () => {
@@ -227,42 +238,51 @@ export default function SoftServicesHome() {
                 </View>
               </View>
 
-              {/* ── Planned for Today ── daily (mandatory) + weekly/monthly opt-in, each with a primary assignee */}
-              <Text style={styles.section}>Planned for Today</Text>
+              {/* ── Planned for Today ── daily (mandatory) + weekly/monthly opt-in, each with a primary assignee.
+                   Compact one-row-per-item. Editable by AFM & above; HK supervisors view-only; FM/AFM freeze. */}
+              <View style={styles.planHeadRow}>
+                <Text style={[styles.section, { marginTop: 0 }]}>Planned for Today</Text>
+                {canPlan && dayPlan && (dayPlan.frozen
+                  ? <Button title={freezing ? '…' : 'Unfreeze'} variant="ghost" onPress={() => setFrozen(false)} disabled={freezing} />
+                  : <Button title={freezing ? '…' : 'Freeze plan'} onPress={() => setFrozen(true)} disabled={freezing} />)}
+              </View>
+              {dayPlan?.frozen && (
+                <View style={styles.frozenBar}>
+                  <Text style={styles.frozenTx}>🔒 Frozen{dayPlan.frozen_by ? ` by ${dayPlan.frozen_by}` : ''} — view only. Unfreeze to edit.</Text>
+                </View>
+              )}
               {!dayPlan || (dayPlan.daily.length + dayPlan.weekly.length + dayPlan.monthly.length) === 0 ? (
                 <Card><Text style={styles.muted}>No checklist forms to plan yet.</Text></Card>
               ) : (['daily', 'weekly', 'monthly'] as const).map((cad) => {
                 const items = dayPlan[cad];
                 if (items.length === 0) return null;
                 const label = cad === 'daily' ? 'Daily — mandatory' : cad === 'weekly' ? 'Weekly' : 'Monthly';
+                const editable = canPlan && !dayPlan.frozen;
                 return (
-                  <View key={cad}>
+                  <View key={cad} style={styles.planGroupBox}>
                     <Text style={styles.planGroup}>{label}</Text>
                     {items.map((item) => {
                       const off = !item.mandatory && !item.included;
                       const busy = planBusy === planKey(item);
                       return (
-                        <Card key={planKey(item)} style={StyleSheet.flatten([styles.planCard, off && { opacity: 0.55 }])}>
-                          <View style={{ flex: 1, minWidth: 140 }}>
-                            <Text style={styles.subName}>{item.cluster_label ?? item.name}</Text>
-                            <Text style={styles.muted}>
-                              {item.cluster_label ? `${item.name} · ` : item.area === 'tower' ? 'Tower · ' : 'Common area · '}
-                              {item.mandatory ? 'mandatory' : item.included ? 'active today' : 'not today'}
-                            </Text>
+                        <View key={planKey(item)} style={StyleSheet.flatten([styles.planRow, off && { opacity: 0.5 }])}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text numberOfLines={1} style={styles.rowName}>{item.cluster_label ?? item.name}</Text>
+                            {item.cluster_label ? <Text numberOfLines={1} style={styles.rowSub}>{item.name}</Text> : null}
                           </View>
-                          {!item.mandatory && (canPlan
+                          {!item.mandatory && (editable
                             ? <WebToggle on={item.included} onChange={(v) => updatePlan(item, { included: v })} disabled={busy} />
-                            : <Text style={styles.muted}>{item.included ? '✓ on' : '—'}</Text>)}
-                          {canPlan
+                            : <Text style={styles.rowFlag}>{item.included ? '✓' : '○'}</Text>)}
+                          {editable
                             ? <WebSelect value={item.assignee_membership_id} onChange={(mid) => updatePlan(item, { assignee_membership_id: mid })} options={assignOptions} disabled={busy} />
-                            : <Text style={styles.muted}>{item.assignee_name ?? 'unassigned'}</Text>}
-                        </Card>
+                            : <Text numberOfLines={1} style={styles.rowAssignee}>{item.assignee_name ?? 'unassigned'}</Text>}
+                        </View>
                       );
                     })}
                   </View>
                 );
               })}
-              {canPlan && assignOptions.length === 0 && (
+              {canPlan && !dayPlan?.frozen && assignOptions.length === 0 && (
                 <Text style={styles.hint}>No HK Supervisor / AFM members found to assign — add them in People &amp; Access.</Text>
               )}
 
@@ -381,8 +401,16 @@ const styles = StyleSheet.create({
   badgeOff: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1) },
   badgeOffTx: { color: colors.textMuted, fontSize: 11 },
   subCard: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), marginBottom: spacing(1) },
-  planGroup: { color: colors.textSecondary, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(1.5), marginBottom: spacing(0.5) },
-  planCard: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5), marginBottom: spacing(1), flexWrap: 'wrap' },
+  planHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(2), marginTop: spacing(3), marginBottom: spacing(1) },
+  frozenBar: { backgroundColor: colors.warning + '22', borderRadius: radius.sm, paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.25), marginBottom: spacing(1) },
+  frozenTx: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '600' },
+  planGroupBox: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, marginBottom: spacing(1.25), overflow: 'hidden' },
+  planGroup: { color: colors.textSecondary, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, backgroundColor: colors.panel, paddingVertical: spacing(0.5), paddingHorizontal: spacing(1.25) },
+  planRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.25), borderTopWidth: 1, borderTopColor: colors.border },
+  rowName: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '600' },
+  rowSub: { color: colors.textMuted, fontSize: 10.5 },
+  rowFlag: { color: colors.textMuted, fontSize: 14, width: 16, textAlign: 'center' },
+  rowAssignee: { color: colors.textSecondary, fontSize: 12, maxWidth: 150, textAlign: 'right' },
   subName: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   statusBadge: { borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
   stOpen: { backgroundColor: colors.warning },

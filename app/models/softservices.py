@@ -331,3 +331,17 @@ class ChecklistDayPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedM
         PGUUID(as_uuid=True), ForeignKey("memberships.id", ondelete="SET NULL"), nullable=True
     )
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class ChecklistDayPlanLock(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """A frozen day plan. FM/AFM freeze the day so HK supervisors execute a fixed list and the
+    assignments stop changing under them. Row present = frozen; unfreeze deletes it."""
+
+    __tablename__ = "checklist_day_plan_locks"
+    __table_args__ = (
+        UniqueConstraint("society_id", "plan_date", name="uq_checklist_day_plan_lock"),
+    )
+
+    plan_date: Mapped[date] = mapped_column(Date, nullable=False)
+    frozen_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

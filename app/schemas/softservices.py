@@ -486,9 +486,16 @@ class DayPlanItemOut(BaseModel):
 
 class DayPlanOut(BaseModel):
     day: date
+    frozen: bool = False                          # FM/AFM froze the plan for this day
+    frozen_by: str | None = None
+    frozen_at: datetime | None = None
     daily: list[DayPlanItemOut] = []
     weekly: list[DayPlanItemOut] = []
     monthly: list[DayPlanItemOut] = []
+
+
+class DayPlanFreezeIn(BaseModel):
+    actor: str | None = None
 
 
 class DayPlanUpsertIn(BaseModel):

@@ -11,6 +11,7 @@ from app.models.readings import Reading, ReadingLog, ReadingTemplate, ReadingTem
 from app.models.softservices import (
     ChecklistConsolidation,
     ChecklistDayPlan,
+    ChecklistDayPlanLock,
     ChecklistEntry,
     ChecklistObservation,
     ChecklistObservationEvent,
@@ -67,6 +68,7 @@ __all__ = [
     "Reading",
     "ChecklistTemplate",
     "ChecklistDayPlan",
+    "ChecklistDayPlanLock",
     "ChecklistSection",
     "ChecklistTask",
     "ChecklistSubmission",

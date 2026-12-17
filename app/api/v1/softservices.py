@@ -26,6 +26,7 @@ from app.db.session import tenant_session
 from app.models import (
     ChecklistConsolidation,
     ChecklistDayPlan,
+    ChecklistDayPlanLock,
     ChecklistEntry,
     ChecklistObservation,
     ChecklistObservationEvent,
@@ -44,6 +45,7 @@ from app.schemas.softservices import (
     ConsolidatedFloor,
     ConsolidatedGroup,
     ConsolidatedOut,
+    DayPlanFreezeIn,
     DayPlanItemOut,
     DayPlanOut,
     DayPlanUpsertIn,
@@ -1007,6 +1009,61 @@ def _assignee_names(db, society_id: UUID) -> dict[UUID, str]:
     return {mid: name for mid, name in rows}
 
 
+def _day_plan_lock(db, d: date) -> ChecklistDayPlanLock | None:
+    return db.execute(
+        select(ChecklistDayPlanLock).where(ChecklistDayPlanLock.plan_date == d)
+    ).scalar_one_or_none()
+
+
+def _build_day_plan(db, society_id: UUID, d: date) -> DayPlanOut:
+    tpls = db.execute(
+        select(ChecklistTemplate).where(
+            ChecklistTemplate.kind == "checklist", ChecklistTemplate.active.is_(True)
+        )
+    ).scalars().all()
+    plans = {
+        (p.template_id, p.cluster_id): p
+        for p in db.execute(
+            select(ChecklistDayPlan).where(ChecklistDayPlan.plan_date == d)
+        ).scalars().all()
+    }
+    names = _assignee_names(db, society_id)
+    towers = db.execute(
+        select(Cluster).where(Cluster.kind == "high_rise").order_by(Cluster.display_order)
+    ).scalars().all()
+    buckets: dict[str, list[DayPlanItemOut]] = {c: [] for c in _CADENCES}
+
+    def _item(t: ChecklistTemplate, cad: str, mandatory: bool, cluster) -> DayPlanItemOut:
+        cid = cluster.id if cluster else None
+        plan = plans.get((t.id, cid))
+        aid = plan.assignee_membership_id if plan else None
+        return DayPlanItemOut(
+            template_id=t.id, name=t.name, area=t.area, cadence=cad, mandatory=mandatory,
+            included=True if mandatory else (plan.included if plan else False),
+            cluster_id=cid, cluster_label=cluster.name if cluster else None,
+            assignee_membership_id=aid, assignee_name=names.get(aid) if aid else None,
+        )
+
+    for t in tpls:
+        cad = _cadence_of(t)
+        mandatory = cad == "daily"
+        # Tower-area forms are planned & assigned once per tower; everything else once.
+        if t.area == "tower" and towers:
+            for tw in towers:
+                buckets[cad].append(_item(t, cad, mandatory, tw))
+        else:
+            buckets[cad].append(_item(t, cad, mandatory, None))
+    for c in _CADENCES:
+        buckets[c].sort(key=lambda i: (i.name.lower(), i.cluster_label or ""))
+    lock = _day_plan_lock(db, d)
+    return DayPlanOut(
+        day=d, frozen=lock is not None,
+        frozen_by=lock.frozen_by if lock else None,
+        frozen_at=lock.frozen_at if lock else None,
+        daily=buckets["daily"], weekly=buckets["weekly"], monthly=buckets["monthly"],
+    )
+
+
 @router.get("/societies/{society_id}/softservices/day-plan", response_model=DayPlanOut,
             dependencies=[Depends(require_softservice_view)])
 def get_day_plan(society_id: UUID, day: date | None = None) -> DayPlanOut:
@@ -1014,47 +1071,7 @@ def get_day_plan(society_id: UUID, day: date | None = None) -> DayPlanOut:
     are mandatory and always included; weekly/monthly are opt-in (default off until FM/AFM
     switch them on). Every form shows its primary assignee."""
     with tenant_session(society_id) as db:
-        d = day or datetime.now(IST).date()
-        tpls = db.execute(
-            select(ChecklistTemplate).where(
-                ChecklistTemplate.kind == "checklist", ChecklistTemplate.active.is_(True)
-            )
-        ).scalars().all()
-        plans = {
-            (p.template_id, p.cluster_id): p
-            for p in db.execute(
-                select(ChecklistDayPlan).where(ChecklistDayPlan.plan_date == d)
-            ).scalars().all()
-        }
-        names = _assignee_names(db, society_id)
-        towers = db.execute(
-            select(Cluster).where(Cluster.kind == "high_rise").order_by(Cluster.display_order)
-        ).scalars().all()
-        buckets: dict[str, list[DayPlanItemOut]] = {c: [] for c in _CADENCES}
-
-        def _item(t: ChecklistTemplate, cad: str, mandatory: bool, cluster) -> DayPlanItemOut:
-            cid = cluster.id if cluster else None
-            plan = plans.get((t.id, cid))
-            aid = plan.assignee_membership_id if plan else None
-            return DayPlanItemOut(
-                template_id=t.id, name=t.name, area=t.area, cadence=cad, mandatory=mandatory,
-                included=True if mandatory else (plan.included if plan else False),
-                cluster_id=cid, cluster_label=cluster.name if cluster else None,
-                assignee_membership_id=aid, assignee_name=names.get(aid) if aid else None,
-            )
-
-        for t in tpls:
-            cad = _cadence_of(t)
-            mandatory = cad == "daily"
-            # Tower-area forms are planned & assigned once per tower; everything else once.
-            if t.area == "tower" and towers:
-                for tw in towers:
-                    buckets[cad].append(_item(t, cad, mandatory, tw))
-            else:
-                buckets[cad].append(_item(t, cad, mandatory, None))
-        for c in _CADENCES:
-            buckets[c].sort(key=lambda i: (i.name.lower(), i.cluster_label or ""))
-        return DayPlanOut(day=d, daily=buckets["daily"], weekly=buckets["weekly"], monthly=buckets["monthly"])
+        return _build_day_plan(db, society_id, day or datetime.now(IST).date())
 
 
 @router.put("/societies/{society_id}/softservices/day-plan", response_model=DayPlanItemOut,
@@ -1063,6 +1080,8 @@ def upsert_day_plan(society_id: UUID, payload: DayPlanUpsertIn, day: date | None
     """FM/AFM toggle a weekly/monthly form on/off for a day and/or set its primary assignee."""
     with tenant_session(society_id) as db:
         d = day or datetime.now(IST).date()
+        if _day_plan_lock(db, d) is not None:
+            raise HTTPException(status_code=409, detail="Plan is frozen — unfreeze to edit.")
         t = _get(db, ChecklistTemplate, payload.template_id, "template")
         q = select(ChecklistDayPlan).where(
             ChecklistDayPlan.plan_date == d, ChecklistDayPlan.template_id == payload.template_id
@@ -1095,6 +1114,35 @@ def upsert_day_plan(society_id: UUID, payload: DayPlanUpsertIn, day: date | None
             cluster_id=plan.cluster_id, cluster_label=cluster_label,
             assignee_membership_id=plan.assignee_membership_id, assignee_name=name,
         )
+
+
+@router.post("/societies/{society_id}/softservices/day-plan/freeze", response_model=DayPlanOut,
+             dependencies=[Depends(require_staff_submit)])
+def freeze_day_plan(society_id: UUID, payload: DayPlanFreezeIn, day: date | None = None) -> DayPlanOut:
+    """FM/AFM freeze the day's plan — assignments stop changing and supervisors execute a fixed list."""
+    with tenant_session(society_id) as db:
+        d = day or datetime.now(IST).date()
+        lock = _day_plan_lock(db, d)
+        if lock is None:
+            lock = ChecklistDayPlanLock(society_id=society_id, plan_date=d)
+            db.add(lock)
+        lock.frozen_by = payload.actor
+        lock.frozen_at = datetime.now(IST)
+        db.flush()
+        return _build_day_plan(db, society_id, d)
+
+
+@router.post("/societies/{society_id}/softservices/day-plan/unfreeze", response_model=DayPlanOut,
+             dependencies=[Depends(require_staff_submit)])
+def unfreeze_day_plan(society_id: UUID, day: date | None = None) -> DayPlanOut:
+    """FM/AFM reopen a frozen day's plan for edits."""
+    with tenant_session(society_id) as db:
+        d = day or datetime.now(IST).date()
+        lock = _day_plan_lock(db, d)
+        if lock is not None:
+            db.delete(lock)
+            db.flush()
+        return _build_day_plan(db, society_id, d)
 
 
 @router.get("/societies/{society_id}/staff-deployments/{template_id}", response_model=StaffDeploymentOut,

@@ -1416,6 +1416,9 @@ export interface DayPlanItemOut {
 }
 export interface DayPlanOut {
   day: string;
+  frozen: boolean;
+  frozen_by: string | null;
+  frozen_at: string | null;
   daily: DayPlanItemOut[];
   weekly: DayPlanItemOut[];
   monthly: DayPlanItemOut[];
