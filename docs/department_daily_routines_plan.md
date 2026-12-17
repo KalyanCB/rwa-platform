@@ -34,6 +34,30 @@ deployment sheet ↔ agreed capacity ↔ checklist forms ↔ day plan ↔ (futur
    `area=tower` on its forms — no rework. (User was unsure which non-HK depts are spatial; this
    defers that safely.)
 
+## Routine TYPES vary by department (not just cadence)
+
+"Daily/weekly/monthly" is one routine type. Departments compose several, and the building blocks
+mostly already exist in the platform — a department enables the types it needs:
+
+| Type | Mechanism (existing/near) | Depts |
+|------|---------------------------|-------|
+| **Spatial round** | checklist consolidated/coverage board (`area=tower`) | HK |
+| **Periodic activity checklist** | Planned-for-Today cadence (daily/weekly/monthly) | HK, MEP daily, most |
+| **PPM** (planned preventive maintenance) | a cadence form **linked to an asset/equipment** (Asset module); extend cadence enum with `quarterly/half_yearly/annual`; "Planned for Today" surfaces PPM items **due** this period | MEP (and lifts/DG/pumps/fire) |
+| **Operational readings / logs** | the **readings engine** (numeric meters/parameters), NOT pass/fail checklist | STP, water, DG, energy |
+
+So the per-department Daily Routines is a **composition**: rounds + activity checklists + PPM
+(asset-scheduled) + readings. HK = spatial round + periodic activities. MEP = daily checks + PPM.
+STP = detailed operational readings + maybe periodic checks. Security = shift posts/patrols.
+
+Implications for the model:
+- Extend `ChecklistTemplate.attrs.cadence` (or a `cadence` column) to include `quarterly`,
+  `half_yearly`, `annual` for PPM frequencies.
+- PPM forms link to an **asset** (`asset_id` on the template or day-plan row) and are "due"
+  based on last-done + frequency; Planned-for-Today lists what's due, not a daily toggle.
+- STP/parameter routines route to the **readings engine**, surfaced in the same department
+  Daily Routines view alongside checklists — one dept screen, multiple routine types.
+
 ## Build steps (when we take it up)
 
 - Migration: `checklist_templates.department` (default 'HK', backfill existing → 'HK');
