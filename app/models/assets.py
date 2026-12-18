@@ -44,6 +44,7 @@ class Asset(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
     provider: Mapped[str | None] = mapped_column(String(120), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
     significance: Mapped[str] = mapped_column(String(12), nullable=False, default="standard")  # high|standard
+    ppm_class: Mapped[str | None] = mapped_column(String(40), nullable=True)  # equipment class for PPM (null = not PPM'd)
     installed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     warranty_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     warranty_provider: Mapped[str | None] = mapped_column(String(120), nullable=True)
