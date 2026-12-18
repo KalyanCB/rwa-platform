@@ -387,6 +387,19 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
 - Gotcha: `docker exec`/`compose exec -T` consume stdin unreliably — ship scripts as files
   + `docker cp`, or base64-pipe inside a remote `sh -c`, then run; don't pipe via ssh stdin.
 
+## STP Operator access fix + STP Shift Log tanks (2026-12-18, data-only)
+- **STP Operators couldn't reach the STP tile / Shift Log** (tank levels, pH, TDS). Root cause: a
+  new role added to `STAFF_ROLES` in code does NOT retroactively create `Role` rows for existing
+  societies — `_seed_roles` runs lazily (Role Access screen load), so STP/Gas/Fire Operator + HK
+  Supervisor had NO `Role` row → `_member_permissions` returned ∅ → missing `readings:view`
+  (STP/Electricity/Fire/Gas tiles) + `readings:submit`. Fix: ran `_seed_roles(db, SID)` on prod →
+  created the 4 roles with DEFAULT_STAFF (assets:view, readings:view, readings:submit). The whole
+  readings router is `require_console` → staff need `readings:<view|submit>` (matched to path).
+  **Gotcha for future roles**: after adding to STAFF_ROLES, run `_seed_roles` for each live society.
+- **STP Shift Log tanks**: single "Aeration tank (MBBR/SBR)" + "Equalization tank" renamed to
+  **Aeration Tank 1 / Aeration Tank 2** (plant has 2 aeration tanks, no separate equalization).
+  Item labels only (ids 98b610c2…, e7724370…); readings engine, no migration.
+
 ## Operator roles + maker-checker policy + STP operator logins (2026-12-18, commit 949a407)
 - **New staff roles**: `STP Operator`, `Gas Operator`, `Fire Operator` (+ `HK Supervisor`, which
   was already used as a role string but missing from the catalog) added to
