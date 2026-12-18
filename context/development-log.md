@@ -414,3 +414,17 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
   slip) forms; short-video evidence pipeline (storage is image-only today).
 - See **role-access-matrix.md** for the full per-role × capability × location map and the
   access gaps it surfaced (notably: MEP can't currently reach its own Soft Services checklists).
+
+## Power Failure + Diesel Receipts (2026-12-18)
+- Two new **Electricity** forms (ElectricityTabs already routed 'Power/DG' + 'Diesel In'):
+  - **Power Failure & DG Running** (`form=power_failure`, item ele_role `power_outage`, min):
+    repeater — one row per cut, power-off → power-restored only (DG runs that window; DG units
+    stay on the DG Units form). Dashboard summarises outage count + total + each window
+    (`_day_outages`).
+  - **Diesel Receipts** (`form=diesel_receipt`, item ele_role `diesel_received`, L): one receipt
+    per submit via dedicated `POST /electricity/diesel-receipts` (`app/api/v1/diesel.py`) that
+    stamps a sequential `DSL-YYYY-0001` + verified-by/on and returns a printable slip at
+    `/electricity/receipt/[rid]` (mirrors the water tanker Delivery Receipt). Feeds the
+    dashboard's **Received** (= Σ the day's receipts, `_sum_day`); consumed = opening + received
+    − closing. Gate: POST require_console, slip GET require_electricity_view.
+- Round-trip prod-smoked (DSL-2026-0001; received=500 L; 1 outage / 90 min) then cleaned.
