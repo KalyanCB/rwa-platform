@@ -387,6 +387,23 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
 - Gotcha: `docker exec`/`compose exec -T` consume stdin unreliably — ship scripts as files
   + `docker cp`, or base64-pipe inside a remote `sh -c`, then run; don't pipe via ssh stdin.
 
+## Operator roles + maker-checker policy + STP operator logins (2026-12-18, commit 949a407)
+- **New staff roles**: `STP Operator`, `Gas Operator`, `Fire Operator` (+ `HK Supervisor`, which
+  was already used as a role string but missing from the catalog) added to
+  `permissions.STAFF_ROLES`. Operators are MEP-department staff (no separate dept).
+- **Policy — enter vs verify** (per user): field + supervisor staff ENTER checklists AND
+  deployments; **FM/AFM and above VERIFY**. Wiring:
+  - Checklists: `SOFTSERVICE_FILL_ROLES` += the 3 operators; `SOFTSERVICE_VERIFY_ROLES` = {AFM, FM}
+    (was {AFM, Security Officer, FM}).
+  - Deployments: `STAFF_ASSIGN_ROLES` + `STAFF_SUBMIT_ROLES` += HK Supervisor / MEP Supervisor /
+    MEP / Plumber / Electrician / the 3 operators; `STAFF_VERIFY_ROLES` = {AFM, FM} (was
+    {AFM, FM, CRM, MC}). Committee/app-admin still pass via tier/kind.
+  - Frontend: `nav.MEP_ROLES` + `MepRoutines.ASSIGN_ROLES` += operators; staff sheet
+    `canSubmit` (field+supervisor) / `canVerify` (FM/AFM) updated.
+- **STP operator logins created on prod** (role `STP Operator`, dept MEP, tier staff): Jayadev
+  6295741369, Sudeep 8509109278, Arisoren 6294679449. PIN = last 4 of phone (user-directed; weak,
+  advise change). `create_member` → `set_member_pin` (both admin endpoints).
+
 ## Capture labels, MEP breadcrumbs, opening-reading seed, per-tower fire pump (2026-12-18)
 - **Capture popup showed generic names** (every row "Electrical Metering" / `energy_kwh`):
   `CaptureModal` rendered `subject_label` (the shared generic location) + raw metric. Fixed to
