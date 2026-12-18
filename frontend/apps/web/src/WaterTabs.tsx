@@ -24,8 +24,7 @@ export function WaterTabs({ id, active }: { id: string; active: WaterTab; active
   if (canWater) tabs.push({ key: 'dashboard', label: 'Dashboard', icon: 'bar-chart', active: active === 'dashboard', onPress: () => go(`/society/${id}/water/dashboard`, active === 'dashboard') });
   if (canReadings) tabs.push({ key: 'logs', label: 'Consumption Logs', icon: 'activity', active: active === 'logs' || active === 'template', onPress: () => go(`/society/${id}/water/logs`, active === 'logs') });
   if (canWater) {
-    tabs.push({ key: 'inlets', label: 'Inlets', icon: 'login', active: active === 'inlets', onPress: () => go(`/society/${id}/water/inlets`, active === 'inlets') });
-    tabs.push({ key: 'records', label: 'Records', icon: 'book', active: active === 'records', onPress: () => go(`/society/${id}/water/records`, active === 'records') });
+    tabs.push({ key: 'inlets', label: 'Inlet Logs', icon: 'login', active: active === 'inlets' || active === 'records', onPress: () => go(`/society/${id}/water/inlets`, active === 'inlets') });
     tabs.push({ key: 'tanks', label: 'Tanks', icon: 'tank', active: active === 'tanks', onPress: () => go(`/society/${id}/water`, active === 'tanks') });
   }
 
