@@ -428,3 +428,20 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
     dashboard's **Received** (= Σ the day's receipts, `_sum_day`); consumed = opening + received
     − closing. Gate: POST require_console, slip GET require_electricity_view.
 - Round-trip prod-smoked (DSL-2026-0001; received=500 L; 1 outage / 90 min) then cleaned.
+
+## "At a Glance" consolidated report (2026-12-18)
+- Auto-compiles the FM's daily "Yesterday at a Glance" sheet from every form we capture, so it
+  no longer has to be typed by hand. New tabs on the **Executive Dashboard**: Overview + **Today
+  / Yesterday / This Week / This Month**.
+- Backend `app/api/v1/glance.py` (+ `schemas/glance.py`): `GET /glance?period=&date=`. Reuses the
+  per-day Electricity/STP/Fire dashboard functions (summed over the range), the Water engine's
+  `_scope_rows`/`_levels_at`/`_inflows`/`_window` (computed once over the range), and direct reads
+  for per-DG diesel (DG Diesel Availability), fire-tank levels, and lift status (Lift checklist
+  entries). **Aggregation:** flows summed, stocks latest, kVA peak, fire-alarm = per-block count
+  of activation days. `date` param lets any day anchor the period (used for validation).
+- Sections mirror the FM sheet: EB · Power/DG · Diesel (incl. per-DG + barrels) · Water · Fire
+  tanks · Fire alarm · Lifts · STP. Frontend `GlanceReport` + exec-dashboard tab bar.
+- **Validated** against the real 16-Dec report: Water (prev 316 / Manjeera 173 / tanker 79 /
+  present 231 / consumption 337) + fire tanks/alarm matched exactly; a synthetic 2-day feed
+  reproduced EB 10820/4485/6335 and STP 196/134. EB/STP read blank today only because those
+  forms aren't being filled yet — they populate automatically once they are.
