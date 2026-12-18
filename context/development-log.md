@@ -463,3 +463,18 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
 - New shared components: `src/CaptureModal.tsx`, `src/InletCaptureModal.tsx`, `src/InletRecords.tsx`.
 - All frontend-only (reuse existing reading/checklist APIs). Follows the standing rule: every
   surfaced form gets a nav path + access. See context/role-access-matrix.md.
+
+## 2026-12-18 — Electricity consolidated into EB / DG / Diesel tabs (ad14249)
+Mirrored the Water restructure for Electricity. Replaced the per-template tab strip
+(Consumption · DG Units · DG Diesel · Power/DG · Diesel In · Records) with three grouped
+tabs, each = capture entries on top + captured rounds below:
+- **EB Consumption** — Daily Electricity Reading (popup)
+- **DG Consumption** — DG Unit Generation (popup) + Power Failure & DG Running (full-page form)
+- **Diesel Logs** — DG Diesel Availability (popup) + Diesel Receipts (full-page form)
+New: `src/ReadingGroupBody.tsx` (capture cards: popup for numeric `submit_log` rounds / navigate
+for `attrs.form` custom forms; rounds list filtered client-side by `template_id` + date-range
+picker), `src/ElectricityGroupScreen.tsx` wrapper, routes `electricity/{eb,dg,diesel}.tsx`.
+`ElectricityTabs` rewritten to 3 static tabs; `electricity/records` → redirect to `eb`.
+All capture paths set `template_id` (submit_log / createDieselReceipt) so rounds surface in logs.
+Nav = the tabs; access = ElectricityTabs `readings:view` gate (unchanged). Prod electricity logs
+are currently empty (no rounds captured yet); verified display e2e with a throwaway local log.
