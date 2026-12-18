@@ -840,6 +840,70 @@ export interface GlanceOut {
   lifts: GlanceLifts;
   stp: GlanceStp;
 }
+export interface ElectricityOutage {
+  off_at: string | null;
+  on_at: string | null;
+  minutes: number | null;
+}
+export interface ElectricityCardOut {
+  status: string;                 // ok | warn | alert
+  on_dg_now: boolean;
+  dg_since: string | null;
+  max_demand_kva: number | null;
+  units_label: string;
+  total_units: number | null;
+  common_units: number | null;
+  outage_count_today: number;
+  outage_minutes_today: number | null;
+  outages_today: ElectricityOutage[];
+  diesel_closing_l: number | null;
+  diesel_days_cover: number | null;
+  diesel_low: boolean;
+  exceptions: string[];
+}
+export interface FireTankLevel { block: string; kl: number | null; reserve_kl: number | null; low: boolean; }
+export interface FireCardOut {
+  status: string;
+  pump_rooms_checked: number;
+  pump_rooms_total: number;
+  pump_rooms_missing: string[];
+  tanks: FireTankLevel[];
+  min_tank_kl: number | null;
+  tank_low: boolean;
+  alarms_active_today: number;
+  alarm_blocks: string[];
+  extinguisher_check_done: boolean | null;
+  exceptions: string[];
+}
+export interface StpCardOut {
+  status: string;
+  inlet_received_kl: number | null;
+  outlet_used_kl: number | null;
+  bypass_kl: number | null;
+  ph: number | null;
+  ph_in_range: boolean | null;
+  tds: number | null;
+  tds_ok: boolean | null;
+  colour_logged: boolean;
+  shifts_logged: number;
+  shifts_total: number;
+  exceptions: string[];
+}
+export interface GasPressurePoint { point: string; value: number | null; unit: string; }
+export interface GasCardOut {
+  status: string;
+  pressures: GasPressurePoint[];
+  min_pressure: number | null;
+  pressure_unit: string;
+  pressure_low: boolean;
+  active: number | null;
+  reserve: number | null;
+  empty: number | null;
+  total: number | null;
+  reserve_empty: boolean;
+  purchased_today: number | null;
+  exceptions: string[];
+}
 export interface EleDashboardOut {
   date: string;
   configured: boolean;

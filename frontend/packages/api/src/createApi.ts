@@ -66,6 +66,10 @@ import type {
   DieselReceiptOut,
   EleDashboardOut,
   GlanceOut,
+  ElectricityCardOut,
+  FireCardOut,
+  StpCardOut,
+  GasCardOut,
   StpDashboardOut,
   FireDashboardOut,
   GasDashboardOut,
@@ -256,6 +260,10 @@ export interface RwaApi {
     correctInlet: (societyId: string, readingId: string, body: InletCorrect) => Promise<ReadingOut>;
     electricityDashboard: (societyId: string, date?: string) => Promise<EleDashboardOut>;
     glance: (societyId: string, period: string, date?: string) => Promise<GlanceOut>;
+    execElectricity: (societyId: string, date?: string) => Promise<ElectricityCardOut>;
+    execFire: (societyId: string, date?: string) => Promise<FireCardOut>;
+    execStp: (societyId: string, date?: string) => Promise<StpCardOut>;
+    execGas: (societyId: string, date?: string) => Promise<GasCardOut>;
     stpDashboard: (societyId: string, date?: string) => Promise<StpDashboardOut>;
     fireDashboard: (societyId: string, date?: string) => Promise<FireDashboardOut>;
     gasDashboard: (societyId: string, date?: string) => Promise<GasDashboardOut>;
@@ -519,6 +527,14 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.get<EleDashboardOut>(`${s(societyId)}/electricity/dashboard${date ? `?date=${date}` : ''}`),
       glance: (societyId, period, date) =>
         client.get<GlanceOut>(`${s(societyId)}/glance?period=${period}${date ? `&date=${date}` : ''}`),
+      execElectricity: (societyId, date) =>
+        client.get<ElectricityCardOut>(`${s(societyId)}/exec/electricity${date ? `?date=${date}` : ''}`),
+      execFire: (societyId, date) =>
+        client.get<FireCardOut>(`${s(societyId)}/exec/fire${date ? `?date=${date}` : ''}`),
+      execStp: (societyId, date) =>
+        client.get<StpCardOut>(`${s(societyId)}/exec/stp${date ? `?date=${date}` : ''}`),
+      execGas: (societyId, date) =>
+        client.get<GasCardOut>(`${s(societyId)}/exec/gas${date ? `?date=${date}` : ''}`),
       stpDashboard: (societyId, date) =>
         client.get<StpDashboardOut>(`${s(societyId)}/stp/dashboard${date ? `?date=${date}` : ''}`),
       fireDashboard: (societyId, date) =>

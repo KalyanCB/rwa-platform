@@ -8,6 +8,7 @@ import type { ExecDashboard, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../src/api';
 import { Card, ErrorText } from '../../../src/components';
+import { ExecDisciplineCards } from '../../../src/ExecDisciplineCards';
 import { GlanceReport } from '../../../src/GlanceReport';
 import { HourlyTrendChart } from '../../../src/HourlyTrendChart';
 import { useAuthStore } from '../../../src/store';
@@ -80,6 +81,8 @@ export default function ExecDashboardScreen() {
       ) : (
         <>
           <HealthBand d={d} />
+          <Text style={styles.stripHead}>Services — live status</Text>
+          <ExecDisciplineCards id={id!} />
           {isPhone ? (
             <>
               <Collapsible title="Water" icon="💧" summary={<WaterSummary d={d} />}>
@@ -397,6 +400,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', gap: spacing(2) },
   col: { flex: 1, padding: spacing(2) },
   secHead: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: spacing(1) },
+  stripHead: { color: colors.textSecondary, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(1), marginBottom: spacing(1) },
   sep: { height: 1, backgroundColor: colors.border, marginVertical: spacing(1.5) },
   collapse: { padding: spacing(2), marginBottom: spacing(1.5) },
   collapseHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing(1.25) },

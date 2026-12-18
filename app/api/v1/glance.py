@@ -13,16 +13,17 @@ of days with an activation.
 from __future__ import annotations
 
 from datetime import date as date_cls
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.v1.electricity import GROUP as ELE_GROUP
 from app.api.v1.electricity import _consumption, dashboard as ele_dash
 from app.api.v1.fire import dashboard as fire_dash
+from app.api.v1.gas import dashboard as gas_dash
 from app.api.v1.stp import dashboard as stp_dash
 from app.api.v1.water import _inflows, _levels_at, _scope_rows, _window, MAIN_SERVICES
 from app.auth.deps import require_exec_view
@@ -30,10 +31,23 @@ from app.db.session import tenant_session
 from app.models import Reading, ReadingTemplate, ReadingTemplateItem
 from app.models.locations import Location
 from app.models.softservices import ChecklistEntry, ChecklistSection, ChecklistSubmission, ChecklistTask, ChecklistTemplate
+from app.models.spatial import Cluster
 from app.schemas.glance import (
-    GlanceDGDiesel, GlanceDiesel, GlanceEB, GlanceFireAlarm, GlanceFireTank,
-    GlanceLifts, GlanceOut, GlancePower, GlanceStp, GlanceWater,
+    ElectricityCardOut, ElectricityOutage, FireCardOut, FireTankLevel, GasCardOut, GasPressurePoint,
+    GlanceDGDiesel, GlanceDiesel, GlanceEB, GlanceFireAlarm, GlanceFireTank, GlanceLifts, GlanceOut,
+    GlancePower, GlanceStp, GlanceWater, StpCardOut,
 )
+
+# Tunable executive-dashboard thresholds (start sensible; adjust per site).
+STP_PH_MIN, STP_PH_MAX = 6.5, 8.5
+STP_TDS_MAX = 2100.0           # ppm — treated water for reuse
+GAS_PRESSURE_MIN = 0.5         # kg/cm² — manifold low-pressure flag
+
+
+def _ist_day_bounds(d: date_cls) -> tuple[datetime, datetime]:
+    """UTC [start, end) for IST calendar day `d`."""
+    t0 = datetime.combine(d, time(0, 0), tzinfo=IST)
+    return t0.astimezone(timezone.utc), (t0 + timedelta(days=1)).astimezone(timezone.utc)
 
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")
@@ -133,6 +147,231 @@ def _lifts(db, upto: datetime) -> GlanceLifts:
             elif "service" in t.text.lower():
                 out.service_working = int(val)
     return out
+
+
+@router.get("/societies/{society_id}/exec/electricity", response_model=ElectricityCardOut,
+            dependencies=[Depends(require_exec_view)])
+def exec_electricity(society_id: UUID, date: str | None = None) -> ElectricityCardOut:
+    """ELECTRICITY status card for the executive dashboard — grid-vs-DG now, today's peak
+    demand, yesterday's closed units, today's power cuts, and diesel days-of-cover."""
+    anchor = date_cls.fromisoformat(date) if date else datetime.now(IST).date()
+    e_today = ele_dash(society_id, anchor.isoformat())
+    # last 7 days (yesterday back) for yesterday's units + diesel daily-consumption average
+    hist = {i: ele_dash(society_id, (anchor - timedelta(days=i)).isoformat()) for i in range(1, 8)}
+    e_yest = hist[1]
+
+    # grid vs DG now — an outage row today with off_at but no on_at is in progress
+    on_dg, dg_since = False, None
+    if e_today.power and e_today.power.outages:
+        for o in e_today.power.outages:
+            if getattr(o, "off_at", None) and not getattr(o, "on_at", None):
+                on_dg, dg_since = True, o.off_at
+
+    closing = e_today.diesel.closing if e_today.diesel else None
+    cons = [h.diesel.consumed for h in hist.values()
+            if h.diesel and h.diesel.consumed is not None and h.diesel.consumed > 0]
+    avg_daily = (sum(cons) / len(cons)) if cons else None
+    days_cover = round(closing / avg_daily, 1) if (closing is not None and avg_daily) else None
+    diesel_low = days_cover is not None and days_cover < 2.0
+
+    oc = e_today.power.outage_count if e_today.power else 0
+    om = e_today.power.outage_minutes if e_today.power else None
+    outages = [ElectricityOutage(off_at=getattr(o, "off_at", None), on_at=getattr(o, "on_at", None),
+                                 minutes=getattr(o, "minutes", None))
+               for o in (e_today.power.outages if e_today.power else [])]
+
+    exceptions: list[str] = []
+    if on_dg:
+        exceptions.append("DG running now")
+    if diesel_low:
+        exceptions.append(f"Diesel low · ~{days_cover}d cover")
+    if oc:
+        exceptions.append(f"{oc} power cut{'s' if oc != 1 else ''} today"
+                          + (f" · {int(om)} min" if om else ""))
+    status = ("alert" if on_dg or (days_cover is not None and days_cover < 1.0)
+              else "warn" if (diesel_low or oc) else "ok")
+
+    return ElectricityCardOut(
+        status=status, on_dg_now=on_dg, dg_since=dg_since,
+        max_demand_kva=e_today.max_demand_kva,
+        units_label=_dlabel(anchor - timedelta(days=1)),
+        total_units=e_yest.total_kwh, common_units=e_yest.common_kwh,
+        outage_count_today=oc, outage_minutes_today=om, outages_today=outages,
+        diesel_closing_l=closing, diesel_days_cover=days_cover, diesel_low=diesel_low,
+        exceptions=exceptions,
+    )
+
+
+@router.get("/societies/{society_id}/exec/fire", response_model=FireCardOut,
+            dependencies=[Depends(require_exec_view)])
+def exec_fire(society_id: UUID, date: str | None = None) -> FireCardOut:
+    """FIRE status card — pump-room readiness today, fire-tank levels vs reserve, alarm
+    activations today, and whether this month's extinguisher check is done."""
+    from app.models.water import TankDetail
+    anchor = date_cls.fromisoformat(date) if date else datetime.now(IST).date()
+    f = fire_dash(society_id, anchor.isoformat())
+    alarms = f.activated_count or 0
+    alarm_blocks = [(b.name or b.block) for b in f.blocks if b.status == "activated"]
+
+    with tenant_session(society_id) as db:
+        fp = db.execute(select(ChecklistTemplate).where(
+            ChecklistTemplate.society_id == society_id, ChecklistTemplate.kind == "checklist",
+            ChecklistTemplate.attrs["group"].astext == "fire_pump")).scalars().first()
+        rooms = list(db.execute(select(Cluster).where(
+            Cluster.society_id == society_id, Cluster.kind == "high_rise")).scalars().all())
+        if fp and (fp.attrs or {}).get("include_clubhouse"):
+            rooms += list(db.execute(select(Cluster).where(
+                Cluster.society_id == society_id, Cluster.kind == "clubhouse")).scalars().all())
+        checked_ids: set = set()
+        if fp:
+            checked_ids = set(db.execute(select(ChecklistSubmission.cluster_id).where(
+                ChecklistSubmission.template_id == fp.id, ChecklistSubmission.round_day == anchor,
+                ChecklistSubmission.status.in_(["live", "verified"]))).scalars().all())
+        checked = sum(1 for r in rooms if r.id in checked_ids)
+        missing = [r.name for r in rooms if r.id not in checked_ids]
+
+        scope = _scope_rows(db)
+        fire_rows = [r for r in scope if r["service"] == "fire"]
+        fire_ids = [r["id"] for r in fire_rows]
+        flv = _levels_at(db, fire_ids, None)
+        reserves = dict(db.execute(select(TankDetail.location_id, TankDetail.min_reserve_kl)
+                                   .where(TankDetail.service == "fire")).all())
+        tanks: list[FireTankLevel] = []
+        mins: list[float] = []
+        for r in fire_rows:
+            kl = float(flv[r["id"]]["value"]) if r["id"] in flv else None
+            res = reserves.get(r["id"])
+            res = float(res) if res is not None else None
+            low = kl is not None and res is not None and kl < res
+            block = (r["name"] or "").replace(" Fire Tank", "").strip() or (r["name"] or "Tank")
+            tanks.append(FireTankLevel(block=block, kl=kl, reserve_kl=res, low=low))
+            if kl is not None:
+                mins.append(kl)
+        min_tank = min(mins) if mins else None
+        tank_low = any(t.low for t in tanks)
+
+        ext = db.execute(select(ChecklistTemplate).where(
+            ChecklistTemplate.society_id == society_id, ChecklistTemplate.kind == "checklist",
+            ChecklistTemplate.attrs["group"].astext == "fire_extinguisher")).scalars().first()
+        ext_done = None
+        if ext:
+            cnt = db.scalar(select(func.count()).select_from(ChecklistSubmission).where(
+                ChecklistSubmission.template_id == ext.id,
+                ChecklistSubmission.round_day >= anchor.replace(day=1),
+                ChecklistSubmission.status.in_(["live", "verified"]))) or 0
+            ext_done = bool(cnt)
+
+    exceptions: list[str] = []
+    if alarms:
+        exceptions.append(f"Alarm activated: {', '.join(alarm_blocks) or f'{alarms} block(s)'}")
+    if tank_low:
+        exceptions.append("Fire tank below reserve: " + ", ".join(t.block for t in tanks if t.low))
+    if rooms and missing:
+        head = ", ".join(missing[:2]) + (f" +{len(missing) - 2}" if len(missing) > 2 else "")
+        exceptions.append(f"{len(missing)} pump room(s) not checked: {head}")
+    if ext_done is False:
+        exceptions.append("Extinguisher check pending this month")
+    status = ("alert" if alarms or tank_low
+              else "warn" if ((rooms and missing) or ext_done is False) else "ok")
+
+    return FireCardOut(
+        status=status, pump_rooms_checked=checked, pump_rooms_total=len(rooms),
+        pump_rooms_missing=missing, tanks=tanks, min_tank_kl=min_tank, tank_low=tank_low,
+        alarms_active_today=alarms, alarm_blocks=alarm_blocks, extinguisher_check_done=ext_done,
+        exceptions=exceptions,
+    )
+
+
+@router.get("/societies/{society_id}/exec/stp", response_model=StpCardOut,
+            dependencies=[Depends(require_exec_view)])
+def exec_stp(society_id: UUID, date: str | None = None) -> StpCardOut:
+    """STP status card — today's inlet/outlet/bypass, final-tank pH & TDS, colour logged,
+    and how many shift logs are in today."""
+    anchor = date_cls.fromisoformat(date) if date else datetime.now(IST).date()
+    s = stp_dash(society_id, anchor.isoformat())
+    t0, t1 = _ist_day_bounds(anchor)
+    ph = tds = None
+    colour_logged = False
+    shifts_logged: set = set()
+    shifts_total = 3
+    with tenant_session(society_id) as db:
+        tpl = db.execute(select(ReadingTemplate).where(
+            ReadingTemplate.society_id == society_id,
+            ReadingTemplate.attrs["form"].astext == "shift_log")).scalars().first()
+        if tpl:
+            shifts_total = len((tpl.attrs or {}).get("shifts", [])) or 3
+            by_id = {it.id: it for it in db.execute(select(ReadingTemplateItem).where(
+                ReadingTemplateItem.template_id == tpl.id)).scalars().all()}
+            rows = db.execute(select(Reading).where(
+                Reading.template_item_id.in_(list(by_id.keys())), Reading.superseded_by.is_(None),
+                Reading.taken_at >= t0, Reading.taken_at < t1).order_by(Reading.taken_at)).scalars().all()
+            for r in rows:
+                it = by_id.get(r.template_item_id)
+                m = it.metric if it else None
+                sh = (r.attrs or {}).get("shift")
+                if sh:
+                    shifts_logged.add(str(sh))
+                if m == "ph" and r.value is not None:
+                    ph = float(r.value)
+                elif m == "tds" and r.value is not None:
+                    tds = float(r.value)
+                elif m == "colour":
+                    colour_logged = True
+
+    ph_in_range = (STP_PH_MIN <= ph <= STP_PH_MAX) if ph is not None else None
+    tds_ok = (tds <= STP_TDS_MAX) if tds is not None else None
+    bypass = s.bypass_kl
+    n_shifts = len(shifts_logged)
+
+    exceptions: list[str] = []
+    if bypass is not None and bypass > 0:
+        exceptions.append(f"Bypass {bypass} KL today")
+    if ph_in_range is False:
+        exceptions.append(f"pH {ph} out of range")
+    if tds_ok is False:
+        exceptions.append(f"TDS {tds} ppm high")
+    if n_shifts < shifts_total:
+        exceptions.append(f"{n_shifts}/{shifts_total} shift logs in")
+    status = ("alert" if ph_in_range is False or tds_ok is False
+              else "warn" if ((bypass is not None and bypass > 0) or n_shifts < shifts_total) else "ok")
+
+    return StpCardOut(
+        status=status, inlet_received_kl=s.received_kl, outlet_used_kl=s.used_kl, bypass_kl=bypass,
+        ph=ph, ph_in_range=ph_in_range, tds=tds, tds_ok=tds_ok, colour_logged=colour_logged,
+        shifts_logged=n_shifts, shifts_total=shifts_total, exceptions=exceptions,
+    )
+
+
+@router.get("/societies/{society_id}/exec/gas", response_model=GasCardOut,
+            dependencies=[Depends(require_exec_view)])
+def exec_gas(society_id: UUID, date: str | None = None) -> GasCardOut:
+    """GAS status card — manifold pressure, cylinder bank (active vs reserve), purchases today."""
+    anchor = date_cls.fromisoformat(date) if date else datetime.now(IST).date()
+    g = gas_dash(society_id, anchor.isoformat())
+    pressures = [GasPressurePoint(point=p.point, value=p.value, unit=getattr(p, "unit", None) or "kg/cm²")
+                 for p in g.pressures]
+    pvals = [p.value for p in g.pressures if p.value is not None]
+    min_p = min(pvals) if pvals else None
+    unit = pressures[0].unit if pressures else "kg/cm²"
+    pressure_low = min_p is not None and min_p < GAS_PRESSURE_MIN
+
+    active, standby, full, empty, total = (
+        g.grand_active, g.grand_standby, g.grand_full, g.grand_empty, g.grand_total)
+    reserve = (standby or 0) + (full or 0) if (standby is not None or full is not None) else None
+    reserve_empty = reserve is not None and reserve == 0 and bool(total)
+
+    exceptions: list[str] = []
+    if pressure_low:
+        exceptions.append(f"Pressure low ({min_p} {unit})")
+    if reserve_empty:
+        exceptions.append("Reserve bank empty")
+    status = "alert" if (reserve_empty or pressure_low) else "ok"
+
+    return GasCardOut(
+        status=status, pressures=pressures, min_pressure=min_p, pressure_unit=unit,
+        pressure_low=pressure_low, active=active, reserve=reserve, empty=empty, total=total,
+        reserve_empty=reserve_empty, purchased_today=g.purchased_today, exceptions=exceptions,
+    )
 
 
 @router.get("/societies/{society_id}/glance", response_model=GlanceOut,

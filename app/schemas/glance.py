@@ -66,6 +66,91 @@ class GlanceStp(BaseModel):
     bypass: float | None
 
 
+class ElectricityOutage(BaseModel):
+    off_at: str | None = None            # power off (start)
+    on_at: str | None = None             # power back (end); None = still off
+    minutes: float | None = None         # outage duration
+
+
+class ElectricityCardOut(BaseModel):
+    """Executive-dashboard ELECTRICITY status card: grid-vs-DG now, today's peak demand,
+    yesterday's closed units, today's power cuts (with start/end/duration), and diesel cover."""
+    status: str = "ok"                   # ok | warn | alert (RAG)
+    on_dg_now: bool = False              # an outage is in progress (DG running)
+    dg_since: str | None = None          # off_at of the ongoing outage
+    max_demand_kva: float | None = None  # today's peak max-demand
+    units_label: str = ""                # label of the units day (yesterday)
+    total_units: float | None = None     # yesterday's total units (closed)
+    common_units: float | None = None    # yesterday's common-area units
+    outage_count_today: int = 0
+    outage_minutes_today: float | None = None
+    outages_today: list[ElectricityOutage] = []   # each cut: start → end + duration
+    diesel_closing_l: float | None = None
+    diesel_days_cover: float | None = None   # closing ÷ recent avg daily consumption
+    diesel_low: bool = False
+    exceptions: list[str] = []           # short alert lines for the card
+
+
+class FireTankLevel(BaseModel):
+    block: str
+    kl: float | None = None
+    reserve_kl: float | None = None
+    low: bool = False
+
+
+class FireCardOut(BaseModel):
+    """Executive-dashboard FIRE status card."""
+    status: str = "ok"
+    pump_rooms_checked: int = 0
+    pump_rooms_total: int = 0
+    pump_rooms_missing: list[str] = []
+    tanks: list[FireTankLevel] = []
+    min_tank_kl: float | None = None
+    tank_low: bool = False
+    alarms_active_today: int = 0
+    alarm_blocks: list[str] = []
+    extinguisher_check_done: bool | None = None   # monthly extinguisher checklist done this month
+    exceptions: list[str] = []
+
+
+class StpCardOut(BaseModel):
+    """Executive-dashboard STP status card."""
+    status: str = "ok"
+    inlet_received_kl: float | None = None
+    outlet_used_kl: float | None = None
+    bypass_kl: float | None = None
+    ph: float | None = None
+    ph_in_range: bool | None = None
+    tds: float | None = None
+    tds_ok: bool | None = None
+    colour_logged: bool = False
+    shifts_logged: int = 0
+    shifts_total: int = 3
+    exceptions: list[str] = []
+
+
+class GasPressurePoint(BaseModel):
+    point: str
+    value: float | None = None
+    unit: str = "kg/cm²"
+
+
+class GasCardOut(BaseModel):
+    """Executive-dashboard GAS status card."""
+    status: str = "ok"
+    pressures: list[GasPressurePoint] = []
+    min_pressure: float | None = None
+    pressure_unit: str = "kg/cm²"
+    pressure_low: bool = False
+    active: int | None = None
+    reserve: int | None = None     # standby + full cylinders
+    empty: int | None = None
+    total: int | None = None
+    reserve_empty: bool = False
+    purchased_today: float | None = None
+    exceptions: list[str] = []
+
+
 class GlanceOut(BaseModel):
     period: str                 # today | yesterday | week | month
     from_date: str
