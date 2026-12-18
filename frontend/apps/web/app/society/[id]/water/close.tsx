@@ -49,13 +49,24 @@ export default function MorningCloseScreen() {
   useEffect(() => {
     if (!id) return;
     setLoading(true);
-    Promise.all([api.admin.getSociety(id), api.admin.getWaterDashboard(id, 1)])
-      .then(([soc, d]) => {
+    Promise.all([api.admin.getSociety(id), api.admin.getWaterDashboard(id, 1), api.admin.getWaterMorningRound(id)])
+      .then(([soc, d, round]) => {
         setSociety(soc); setData(d);
         const mainTanks = (d.stock?.services ?? [])
           .filter((sv) => MAIN.some((m) => m.key === sv.service))
           .flatMap((sv) => sv.tanks);
-        setVals(Object.fromEntries(mainTanks.map((t) => [t.id, plain(t.current_kl)])));
+        // If today's 6:30 round is already recorded, pre-fill the ALREADY-CALIBRATED levels so a
+        // mistaken save re-writes the same values — never the live current reading. Only fall back
+        // to the current level for the first calibration of the day (nothing recorded yet).
+        const recorded: Record<string, string> = round.recorded
+          ? Object.fromEntries(round.tanks.map((t) => [t.location_id, plain(t.value)]))
+          : {};
+        const next: Record<string, string> = {};
+        for (const t of mainTanks) {
+          const rv = recorded[t.id];
+          next[t.id] = rv != null && rv !== '' ? rv : plain(t.current_kl);
+        }
+        setVals(next);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
@@ -108,7 +119,7 @@ export default function MorningCloseScreen() {
         <>
           {alreadyDone && (
             <Card style={styles.note}>
-              <Text style={styles.noteTx}>⚠ Today's 6:30 is already recorded. Saving again will recalibrate it — overwriting the earlier round and recalculating yesterday's consumption.</Text>
+              <Text style={styles.noteTx}>⚠ Today's 6:30 is already recorded. The levels below are the values you calibrated — edit only the tank(s) that were wrong. Saving recalibrates: it overwrites the 6:30 round and recalculates yesterday's consumption.</Text>
             </Card>
           )}
           {MAIN.map((m) => {

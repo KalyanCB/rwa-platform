@@ -418,6 +418,17 @@ export interface MorningCloseOut {
   readings_recorded: number;
   recalculated: boolean;
 }
+export interface MorningRoundTank {
+  location_id: string;
+  name: string | null;
+  service: string;
+  value: string | number | null;   // recorded 06:30 level (KL), null if not recorded
+}
+export interface MorningRoundOut {
+  t0: string;
+  recorded: boolean;
+  tanks: MorningRoundTank[];
+}
 
 export interface TankCreate {
   code: string;

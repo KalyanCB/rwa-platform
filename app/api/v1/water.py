@@ -29,6 +29,8 @@ from app.schemas.water import (
     HourPoint,
     MorningCloseOut,
     MorningClosePayload,
+    MorningRoundOut,
+    MorningRoundTank,
     RollupPoint,
     ServiceStock,
     StockSummary,
@@ -698,6 +700,37 @@ def close_day(society_id: UUID, date: date_ | None = None) -> CloseDayOut:
         wk = _recompute_rollup(db, society_id, "week", _week_start(day))
         mo = _recompute_rollup(db, society_id, "month", _month_start(day))
         return CloseDayOut(closed=_row_out(row), week=_rollup_point(wk), month=_rollup_point(mo))
+
+
+@report_router.get(
+    "/societies/{society_id}/water/consumption/morning",
+    response_model=MorningRoundOut,
+    dependencies=[Depends(require_water_view)],
+)
+def morning_round(society_id: UUID) -> MorningRoundOut:
+    """Today's recorded 06:30 Main-tank levels (the calibrated baseline). The calibrate form
+    pre-fills these when recalibrating, so a mistaken save re-writes the SAME values rather
+    than clobbering the 6:30 round with the live current reading."""
+    open_day = datetime.now(IST).date()
+    t0, _t1 = _window(open_day)
+    with tenant_session(society_id) as db:
+        main = [r for r in _scope_rows(db) if r["service"] in CONSUMPTION_SERVICES]
+        ids = [r["id"] for r in main]
+        by_loc: dict = {}
+        if ids:
+            rows = db.execute(
+                select(Reading.location_id, Reading.value).where(
+                    Reading.metric == "level", Reading.taken_at == t0,
+                    Reading.location_id.in_(ids), Reading.superseded_by.is_(None),
+                )
+            ).all()
+            by_loc = {lid: val for lid, val in rows}
+        tanks = [
+            MorningRoundTank(location_id=r["id"], name=r["name"], service=r["service"],
+                             value=by_loc.get(r["id"]))
+            for r in main
+        ]
+        return MorningRoundOut(t0=t0.isoformat(), recorded=bool(by_loc), tanks=tanks)
 
 
 @report_router.post(

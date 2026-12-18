@@ -164,6 +164,21 @@ class MorningCloseOut(BaseModel):
     recalculated: bool = False       # true when this overwrote an earlier 6:30 round today
 
 
+class MorningRoundTank(BaseModel):
+    location_id: UUID
+    name: str | None
+    service: str
+    value: Decimal | None            # the recorded 06:30 level (KL) for today, None if not recorded
+
+
+class MorningRoundOut(BaseModel):
+    """Today's recorded 06:30 Main-tank round — so the calibrate form can pre-fill the
+    already-calibrated levels (not the live current reading) when recalibrating."""
+    t0: str                          # today 06:30 IST (the round's boundary)
+    recorded: bool                   # today's 06:30 round already exists
+    tanks: list[MorningRoundTank]
+
+
 class HourPoint(BaseModel):
     hour: str                        # ISO-8601 start of the hour bucket (IST)
     label: str                       # short "HH:00" label for the axis

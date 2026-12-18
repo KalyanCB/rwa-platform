@@ -59,6 +59,8 @@ export type {
   MorningClosePayload,
   MorningCloseReading,
   MorningCloseOut,
+  MorningRoundOut,
+  MorningRoundTank,
   TodayLive,
   WaterDashboardOut,
   HourlyTrendOut,
