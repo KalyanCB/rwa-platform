@@ -1087,6 +1087,12 @@ def _build_day_plan(db, society_id: UUID, d: date, department: str = "HK") -> Da
     towers = db.execute(
         select(Cluster).where(Cluster.kind == "high_rise").order_by(Cluster.display_order)
     ).scalars().all()
+    # Some tower-area forms also cover the clubhouse (e.g. the fire pump room, which has its own
+    # CH panel). A template opts in with attrs.include_clubhouse so ordinary tower rounds (HK floor
+    # rounds) stay tower-only.
+    clubhouses = db.execute(
+        select(Cluster).where(Cluster.kind == "clubhouse").order_by(Cluster.display_order)
+    ).scalars().all()
     buckets: dict[str, list[DayPlanItemOut]] = {c: [] for c in _CADENCES}
 
     def _item(t: ChecklistTemplate, cad: str, mandatory: bool, cluster) -> DayPlanItemOut:
@@ -1106,9 +1112,11 @@ def _build_day_plan(db, society_id: UUID, d: date, department: str = "HK") -> Da
     for t in tpls:
         cad = _cadence_of(t)
         mandatory = cad == "daily"
-        # Tower-area forms are planned & assigned once per tower; everything else once.
-        if t.area == "tower" and towers:
-            for tw in towers:
+        # Tower-area forms are planned & assigned once per tower (+ clubhouse when opted in);
+        # everything else once.
+        fan = list(towers) + (clubhouses if (t.attrs or {}).get("include_clubhouse") else [])
+        if t.area == "tower" and fan:
+            for tw in fan:
                 buckets[cad].append(_item(t, cad, mandatory, tw))
         else:
             buckets[cad].append(_item(t, cad, mandatory, None))
