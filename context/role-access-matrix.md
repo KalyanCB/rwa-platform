@@ -35,7 +35,7 @@ A section appears for a role when the role is `privileged`, or satisfies the gat
 | STP | `/stp` | `readings:view` |
 | Fire | `/fire` | `readings:view` |
 | Gas Bank | `/gas` | `readings:view` |
-| Soft Services | `/softservices` | role ∈ **HK_ROLES** = {HK Supervisor, AFM, Security Officer, FM, CRM, MC} |
+| Soft Services | `/softservices` | role ∈ **HK_ROLES** = {Housekeeping, HK Supervisor, AFM, ASO, Security Officer, FM, CRM, MC, MEP, MEP Supervisor, Plumber, Electrician} — one-department staff are pinned to their own dept's forms via `DEPT_FOR_ROLE` |
 | Action Board | `/action-tracker` | role ∈ **ACTION_ROLES** = {AFM, Security Officer, FM, CRM, MC} |
 | Payments & Procurement | `/payments` | tier `management` **or** role ∈ {FM, AFM, CRM, MC, Accountant, Security Officer} |
 | Assets | `/assets` | `assets:view` |
@@ -79,11 +79,11 @@ Grants from DB. **All management also get Exec Dashboard + Payments** (tier gate
 
 | Role | Permission grants | Sections (where) |
 |---|---|---|
-| **MEP** | assets:view, readings:submit/view, water:view | Water, Electricity, STP, Fire, Gas, Readings, Assets |
+| **MEP** | assets:view, readings:submit/view, water:view | Water, Electricity, STP, Fire, Gas, Readings, Assets, **Soft Services** (MEP dept only — Water Pump / STP Motors / Lift) |
 | **MEP Supervisor** | assets:view, readings:submit/view, water:view | same as MEP |
 | **Plumber** | assets:view, readings:submit/view, water:view | same as MEP |
 | **Electrician** | assets:view, readings:submit/view, water:view | same as MEP |
-| **Housekeeping** | assets:view, readings:submit/view | Readings, Assets (no Water) |
+| **Housekeeping** | assets:view, readings:submit/view | Readings, Assets, **Soft Services** (HK dept) — no Water |
 | **Security** | assets:view, readings:submit/view | Readings, Assets |
 | **Garden** | assets:view, readings:submit/view | Readings, Assets |
 
@@ -91,13 +91,13 @@ Grants from DB. **All management also get Exec Dashboard + Payments** (tier gate
 
 ---
 
-## 6. ⚠ Access gaps to review
+## 6. Access gaps — FIXED 2026-12-18 (commit b6376dd)
 
-These are real mismatches found during this mapping — they block intended work:
+All three were resolved; `HK_ROLES` (nav) now mirrors `SOFTSERVICE_FILL_ROLES` (backend):
 
-1. **MEP team cannot reach its own daily checklists.** The Water Pump, STP Motors and Lift checklists are MEP-department forms under **Soft Services**, but MEP / MEP Supervisor / Plumber / Electrician are **not** in `SOFTSERVICE_FILL_ROLES` (backend `deps.py`) nor `HK_ROLES` (frontend nav). Result: the section is hidden in the menu **and** the API returns 403. **Fix:** add the MEP roles to `SOFTSERVICE_FILL_ROLES`/`SOFTSERVICE_VIEW` and to the nav gate (scoped to their MEP department via `_DEPT_FOR_ROLE`).
-2. **Housekeeping staff may not match the HK gate.** The gates use the label `'HK Supervisor'`, but the seeded staff role is `'Housekeeping'`. If a cleaner is assigned the `Housekeeping` role, they fail both the nav HK gate and `SOFTSERVICE_FILL_ROLES`. Confirm the intended HK filler role label and align.
-3. **ASO** is allowed to fill Soft Services at the API (`SOFTSERVICE_FILL_ROLES`) but is absent from the nav `HK_ROLES`, so the menu entry never shows. Align frontend/backend.
+1. ✅ **MEP team can now reach its own daily checklists.** MEP / MEP Supervisor / Plumber / Electrician added to `SOFTSERVICE_FILL_ROLES` (`deps.py`, which backs both view + fill) and `HK_ROLES` (nav). The UI pins one-department staff to their MEP department via `DEPT_FOR_ROLE`, so they see only Water Pump / STP Motors / Lift — not HK forms. Verify stays AFM-and-above (MEP can fill but not verify). Verified live on prod.
+2. ✅ **Housekeeping** added to both sets (previously only `'HK Supervisor'` matched).
+3. ✅ **ASO** added to nav `HK_ROLES` (it was already in the backend fill set).
 
 ---
 
