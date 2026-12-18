@@ -49,11 +49,13 @@ def dashboard(society_id: UUID, date: str | None = None) -> StpDashboardOut:
             ReadingTemplate.attrs["group"].astext == GROUP)).scalars().all()
         if not tpl_ids:
             return StpDashboardOut(date=d.isoformat(), configured=False, inlet_open=None, inlet_close=None,
-                                   outlet_open=None, outlet_close=None, received_kl=None, used_kl=None, taken_at=None)
+                                   outlet_open=None, outlet_close=None, received_kl=None, used_kl=None,
+                                   bypass_kl=None, taken_at=None)
         items = db.execute(select(ReadingTemplateItem).where(
             ReadingTemplateItem.template_id.in_(tpl_ids))).scalars().all()
 
-        vals: dict[str, float | None] = {"inlet_open": None, "inlet_close": None, "outlet_open": None, "outlet_close": None}
+        vals: dict[str, float | None] = {"inlet_open": None, "inlet_close": None, "outlet_open": None,
+                                         "outlet_close": None, "bypass": None}
         latest_ts: datetime | None = None
         for it in items:
             role = (it.attrs or {}).get("stp_role")
@@ -76,5 +78,6 @@ def dashboard(society_id: UUID, date: str | None = None) -> StpDashboardOut:
             outlet_open=vals["outlet_open"], outlet_close=vals["outlet_close"],
             received_kl=diff("inlet_close", "inlet_open"),
             used_kl=diff("outlet_close", "outlet_open"),
+            bypass_kl=vals["bypass"],
             taken_at=latest_ts.isoformat() if latest_ts else None,
         )

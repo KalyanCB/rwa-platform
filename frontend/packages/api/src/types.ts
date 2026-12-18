@@ -855,6 +855,7 @@ export interface StpDashboardOut {
   outlet_close: number | null;
   received_kl: number | null;   // inlet_close − inlet_open
   used_kl: number | null;       // outlet_close − outlet_open
+  bypass_kl: number | null;     // untreated bypass flow
   taken_at: string | null;
 }
 export interface FireBlockOut {

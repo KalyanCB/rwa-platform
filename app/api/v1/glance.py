@@ -38,6 +38,11 @@ from app.schemas.glance import (
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")
 _MON_LABEL = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# Fire-alarm block labels for the FM sheet (towers → block letters; clubhouse spelled out).
+_BLOCK_LABEL = {
+    "Areva": "A Block", "Bhaskara": "B Block", "Ciro": "C Block", "D": "D Block",
+    "Eldora": "E Block", "F": "F Block", "G": "G Block", "Clubhouse": "Club House", "CH": "Club House",
+}
 
 
 def _sum(vals: list[float | None]) -> float | None:
@@ -142,7 +147,7 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
     days = [frm + timedelta(days=i) for i in range((to - frm).days + 1)]
     tot, com, fla, kva, dgu, dru = [], [], [], [], [], []
     drecv, dcons = [], []
-    stp_recv, stp_used = [], []
+    stp_recv, stp_used, stp_bypass = [], [], []
     alarm_days: dict[str, int] = {}
     alarm_name: dict[str, str] = {}
     first_open = last_close = None
@@ -159,10 +164,10 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
                 first_open = e.diesel.opening
             last_close = e.diesel.closing
         s = stp_dash(society_id, ds)
-        stp_recv.append(s.received_kl); stp_used.append(s.used_kl)
+        stp_recv.append(s.received_kl); stp_used.append(s.used_kl); stp_bypass.append(s.bypass_kl)
         f = fire_dash(society_id, ds)
         for b in f.blocks:
-            alarm_name[b.block] = b.name or b.block
+            alarm_name[b.block] = _BLOCK_LABEL.get(b.block, b.name or b.block)
             if b.status == "activated":
                 alarm_days[b.block] = alarm_days.get(b.block, 0) + 1
             else:
@@ -179,7 +184,7 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
         dg_running_hours=(round(outage_min / 60.0, 2) if outage_min is not None else None),
         dg_units=_sum(dgu),
     )
-    stp = GlanceStp(inlet_received=_sum(stp_recv), outlet_used=_sum(stp_used), bypass=None)
+    stp = GlanceStp(inlet_received=_sum(stp_recv), outlet_used=_sum(stp_used), bypass=_sum(stp_bypass))
     fire_alarm = [GlanceFireAlarm(block=alarm_name.get(k, k), status=("activated" if v else "normal"), count=v)
                   for k, v in alarm_days.items()]
 

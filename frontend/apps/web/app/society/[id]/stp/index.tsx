@@ -95,6 +95,13 @@ export default function StpDashboard() {
             <View style={styles.meterRow}><Text style={[styles.meterName, { fontWeight: '700' }]}>Used</Text><Text style={[styles.meterVal, { color: colors.positive }]}>{kl(data.used_kl)}</Text></View>
           </Card>
 
+          {data.bypass_kl != null && (
+            <Card>
+              <Text style={styles.cardH}>Bypass</Text>
+              <View style={styles.meterRow}><Text style={[styles.meterName, { fontWeight: '700' }]}>Untreated bypass</Text><Text style={[styles.meterVal, { color: colors.warning }]}>{kl(data.bypass_kl)}</Text></View>
+            </Card>
+          )}
+
           {(data.received_kl == null || data.used_kl == null) && (
             <Text style={styles.note}>⚠ Both opening and closing readings are needed on a day to show received / used.</Text>
           )}
