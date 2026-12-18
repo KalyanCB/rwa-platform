@@ -18,6 +18,8 @@ const ICON = (name: string): string =>
     : /dg unit/i.test(name) ? '⚡'
     : /power failure|dg running/i.test(name) ? '🔌'
     : /electricity reading/i.test(name) ? '📊'
+    : /bank report|gas bank/i.test(name) ? '🛢'
+    : /pressure/i.test(name) ? '📈'
     : /shift log/i.test(name) ? '📋'
     : /consumption|water/i.test(name) ? '💧' : '📝';
 
