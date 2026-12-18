@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { InletTodayOut, SocietyResponse } from '@rwa/api';
 
@@ -9,15 +9,16 @@ import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { WaterTabs } from '../../../../src/WaterTabs';
 import { InletCaptureModal } from '../../../../src/InletCaptureModal';
 import { InletRecords } from '../../../../src/InletRecords';
-import { Button, Card, ErrorText } from '../../../../src/components';
-import { fmtISTTime } from '../../../../src/datetime';
+import { ErrorText } from '../../../../src/components';
 import { colors, radius, spacing } from '../../../../src/theme';
 
 const SRC_COLOR: Record<string, string> = {
   manjeera: colors.accent, borewell: colors.positive, tanker: colors.warning,
 };
+const SOURCES: { key: string; label: string }[] = [
+  { key: 'manjeera', label: 'Manjeera' }, { key: 'borewell', label: 'Borewell' }, { key: 'tanker', label: 'Tanker' },
+];
 const kl = (n: number | null | undefined) => (n == null ? '—' : `${Number(n).toLocaleString()} KL`);
-const timeOf = (iso: string) => fmtISTTime(iso);
 
 export default function InletsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,8 +26,8 @@ export default function InletsScreen() {
   const [data, setData] = useState<InletTodayOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [capTid, setCapTid] = useState<string | null>(null);     // which inlet's capture popup is open
-  const [reloadSignal, setReloadSignal] = useState(0);            // bumped on save → refresh records + today
+  const [cap, setCap] = useState<{ tid: string; source: string; label: string } | null>(null); // open capture popup
+  const [reloadSignal, setReloadSignal] = useState(0);  // bumped on save → refresh records + today
 
   const loadToday = useCallback(() => {
     if (!id) return;
@@ -45,8 +46,10 @@ export default function InletsScreen() {
   }, [id]));
 
   const onSaved = () => { setReloadSignal((n) => n + 1); loadToday(); };
-  const capTemplateName = (data?.inlets ?? []).find((t) => t.template_id === capTid)?.template_name;
   const totals = data?.today_volume_by_source ?? {};
+  // source -> template that owns that inlet meter (Manjeera/Borewell share one template; Tanker its own)
+  const srcTid: Record<string, string> = {};
+  for (const t of data?.inlets ?? []) for (const it of t.items) if (it.source_type) srcTid[it.source_type] = t.template_id;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -59,83 +62,28 @@ export default function InletsScreen() {
         <Text style={styles.title}>Inlet Logs</Text>
         <Text style={styles.date}>{data?.date ?? ''}</Text>
       </View>
-      <Text style={styles.sub}>Record an inlet or tanker delivery, then review every captured record below.</Text>
+      <Text style={styles.sub}>Tap a source to record a reading / delivery, then review every captured record below.</Text>
       <ErrorText>{error}</ErrorText>
 
       {loading ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />
       ) : (
         <>
-          {/* today's received, by source */}
-          <View style={styles.totalsRow}>
-            {['manjeera', 'borewell', 'tanker'].map((src) => (
-              <Card key={src} style={styles.totalCard}>
-                <Text style={[styles.totalSrc, { color: SRC_COLOR[src] }]}>{src}</Text>
-                <Text style={styles.totalVal}>{kl(totals[src] ?? 0)}</Text>
-                <Text style={styles.totalCap}>received today</Text>
-              </Card>
-            ))}
+          {/* Record an inlet — one button per source; each shows today's received volume */}
+          <View style={styles.srcRow}>
+            {SOURCES.map((s) => {
+              const tid = srcTid[s.key];
+              return (
+                <Pressable key={s.key} disabled={!tid} nativeID={`record-${s.key}`}
+                  onPress={() => tid && setCap({ tid, source: s.key, label: s.label })}
+                  style={({ pressed }) => [styles.srcBtn, !tid && styles.srcBtnOff, pressed && { opacity: 0.85 }]}>
+                  <Text style={[styles.srcName, { color: SRC_COLOR[s.key] }]}>{s.label}</Text>
+                  <Text style={styles.srcVal}>{kl(totals[s.key] ?? 0)}</Text>
+                  <Text style={styles.srcCap}>{tid ? 'received today · tap to record' : 'not configured'}</Text>
+                </Pressable>
+              );
+            })}
           </View>
-
-          {(data?.inlets ?? []).map((t) => {
-            const isTanker = t.items.some((i) => i.source_type === 'tanker');
-            return (
-              <Card key={t.template_id} style={styles.inletCard}>
-                <View style={styles.inletHead}>
-                  <View>
-                    <Text style={styles.inletName}>{t.template_name}</Text>
-                    <Text style={styles.inletCadence}>{t.cadence}</Text>
-                  </View>
-                  <Button
-                    title={isTanker ? '+ Add delivery' : 'Record'}
-                    onPress={() => setCapTid(t.template_id)}
-                    nativeID={`record-${t.template_id}`}
-                  />
-                </View>
-
-                {t.items.map((it) => (
-                  <View key={it.item_id} style={styles.itemBlock}>
-                    <View style={styles.itemTop}>
-                      <Text style={styles.itemName}>{it.subject_label}</Text>
-                      {it.source_type ? (
-                        <Text style={[styles.srcBadge, { color: SRC_COLOR[it.source_type] ?? colors.textMuted }]}>
-                          {it.source_type}
-                        </Text>
-                      ) : null}
-                      {!isTanker && (
-                        <Text style={[styles.status, it.captured_today ? styles.ok : styles.pending]}>
-                          {it.captured_today ? '✓ captured' : 'pending'}
-                        </Text>
-                      )}
-                    </View>
-                    <Text style={styles.meta}>
-                      last meter {it.last_value == null ? '—' : Number(it.last_value).toLocaleString()} {it.unit}
-                      {it.today_volume != null ? `  ·  +${Number(it.today_volume).toLocaleString()} ${it.unit} today` : ''}
-                      {isTanker ? `  ·  ${it.today_count} deliver${it.today_count === 1 ? 'y' : 'ies'}` : ''}
-                    </Text>
-
-                    {/* tanker deliveries today */}
-                    {isTanker && it.today_readings.map((r) => (
-                      <View key={r.id} style={styles.delivery}>
-                        <Text style={styles.delTime}>{timeOf(r.taken_at)}</Text>
-                        <Text style={styles.delMain} numberOfLines={1}>
-                          {String(r.attrs?.supplier ?? '—')} · {kl(r.attrs?.volume as number)}
-                        </Text>
-                        <Text style={styles.delQual}>TDS {String(r.attrs?.tds ?? '—')} · pH {String(r.attrs?.ph ?? '—')}</Text>
-                        <Text style={styles.delPhotos}>📷 {r.photos?.length ?? 0}</Text>
-                      </View>
-                    ))}
-                    {isTanker && it.today_readings.length === 0 && (
-                      <Text style={styles.noneYet}>No deliveries recorded today.</Text>
-                    )}
-                  </View>
-                ))}
-              </Card>
-            );
-          })}
-          {(data?.inlets ?? []).length === 0 && (
-            <Text style={styles.empty}>No inlets configured. Run the water-inlets seed.</Text>
-          )}
 
           <Text style={styles.section}>Records</Text>
           <Text style={styles.sub}>Every captured inlet reading & tanker delivery. Tap a record to correct or verify it.</Text>
@@ -143,9 +91,9 @@ export default function InletsScreen() {
         </>
       )}
 
-      {id && capTid && (
-        <InletCaptureModal id={id} tid={capTid} title={capTemplateName}
-          onClose={() => setCapTid(null)} onSaved={onSaved} />
+      {id && cap && (
+        <InletCaptureModal id={id} tid={cap.tid} source={cap.source} title={cap.label}
+          onClose={() => setCap(null)} onSaved={onSaved} />
       )}
     </ScrollView>
   );
@@ -158,28 +106,10 @@ const styles = StyleSheet.create({
   date: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
   sub: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5), marginBottom: spacing(1) },
   section: { color: colors.textMuted, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(3), marginBottom: spacing(0.5) },
-  totalsRow: { flexDirection: 'row', gap: spacing(1.5), marginVertical: spacing(1.5) },
-  totalCard: { flex: 1, alignItems: 'center', paddingVertical: spacing(1.5) },
-  totalSrc: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  totalVal: { color: colors.textPrimary, fontSize: 20, fontWeight: '700', marginTop: 2 },
-  totalCap: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-  inletCard: { marginBottom: spacing(1.5) },
-  inletHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing(1) },
-  inletName: { color: colors.textPrimary, fontSize: 17, fontWeight: '700' },
-  inletCadence: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  itemBlock: { borderTopColor: colors.border, borderTopWidth: 1, paddingTop: spacing(1), marginTop: spacing(1) },
-  itemTop: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
-  itemName: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
-  srcBadge: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  status: { fontSize: 12, fontWeight: '700', marginLeft: 'auto' },
-  ok: { color: colors.positive },
-  pending: { color: colors.warning },
-  meta: { color: colors.textSecondary, fontSize: 13, marginTop: 4 },
-  delivery: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginTop: spacing(0.75), backgroundColor: colors.panelElevated, borderRadius: radius.sm, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.75) },
-  delTime: { color: colors.textMuted, fontSize: 12, width: 56 },
-  delMain: { color: colors.textPrimary, fontSize: 13, fontWeight: '600', flex: 1.6 },
-  delQual: { color: colors.textSecondary, fontSize: 12, flex: 1 },
-  delPhotos: { color: colors.textMuted, fontSize: 12, width: 40, textAlign: 'right' },
-  noneYet: { color: colors.textMuted, fontSize: 13, marginTop: spacing(0.75) },
-  empty: { color: colors.textMuted, fontSize: 14, marginTop: spacing(3), textAlign: 'center' },
+  srcRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1), marginVertical: spacing(1) },
+  srcBtn: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 130, maxWidth: 360, alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.panel, paddingVertical: spacing(1.5), paddingHorizontal: spacing(1) },
+  srcBtnOff: { opacity: 0.45 },
+  srcName: { fontSize: 15, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
+  srcVal: { color: colors.textPrimary, fontSize: 20, fontWeight: '700', marginTop: 2 },
+  srcCap: { color: colors.textMuted, fontSize: 11, marginTop: 2, textAlign: 'center' },
 });

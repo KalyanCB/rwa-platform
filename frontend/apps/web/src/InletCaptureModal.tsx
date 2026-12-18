@@ -32,8 +32,8 @@ function pickFiles(): Promise<File[]> {
  * supplier chips, TDS/pH and the long-fill receiving window. On submit it saves and calls
  * onSaved (so the records list refreshes) then closes — no page navigation.
  */
-export function InletCaptureModal({ id, tid, title, onClose, onSaved }: {
-  id: string; tid: string; title?: string; onClose: () => void; onSaved: () => void;
+export function InletCaptureModal({ id, tid, title, source, onClose, onSaved }: {
+  id: string; tid: string; title?: string; source?: string; onClose: () => void; onSaved: () => void;
 }) {
   const [tpl, setTpl] = useState<ReadingTemplateDetail | null>(null);
   const [st, setSt] = useState<Record<string, ItemState>>({});
@@ -43,6 +43,9 @@ export function InletCaptureModal({ id, tid, title, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
 
   const suppliers: InletSupplier[] = (tpl?.attrs?.suppliers as InletSupplier[]) ?? [];
+  // When launched for a specific source (Manjeera / Borewell / Tanker), capture only that meter.
+  const items = (tpl?.items ?? []).filter(
+    (i) => !source || String(i.attrs?.source_type ?? '').toLowerCase() === source.toLowerCase());
 
   useEffect(() => {
     if (!id || !tid) return;
@@ -84,7 +87,7 @@ export function InletCaptureModal({ id, tid, title, onClose, onSaved }: {
   const submit = async () => {
     if (!id || !tid || !tpl) return;
     const entries = [];
-    for (const i of tpl.items) {
+    for (const i of items) {
       const s = st[i.id];
       if (!s || !s.end.trim()) continue;  // only captured items
       const isTanker = i.attrs?.source_type === 'tanker';
@@ -130,7 +133,7 @@ export function InletCaptureModal({ id, tid, title, onClose, onSaved }: {
                 <View style={{ flex: 1 }}><Field label="Recorded by" value={reader} onChangeText={setReader} placeholder="e.g. FM" /></View>
               </View>
               <ScrollView style={styles.scroll}>
-                {tpl.items.map((i) => {
+                {items.map((i) => {
                   const s = st[i.id]; if (!s) return null;
                   const isTanker = i.attrs?.source_type === 'tanker';
                   return (

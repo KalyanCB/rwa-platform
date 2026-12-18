@@ -5,10 +5,13 @@ import { api } from './api';
 import { IconTabBar, type IconTabItem } from './IconTabBar';
 import { useAuthStore } from './store';
 
-export type StpTab = 'dashboard' | 'form' | 'records';
+export type StpTab = 'dashboard' | 'form' | 'records' | 'equipment';
 
 type Tpl = { tid: string; label: string };
 const cache: Record<string, Tpl[]> = {};
+
+// Who can see the Equipment tab (STP-motor MEP checklists) — mirrors SOFTSERVICE_FILL_ROLES.
+const EQUIP_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'HK Supervisor', 'AFM', 'ASO', 'Security Officer', 'FM', 'CRM', 'MC', 'Housekeeping'];
 
 const shortLabel = (name: string): string =>
   /consumption|water/i.test(name) ? 'Reading' : name.replace(/\s*stp\s*/i, '').trim() || name;
@@ -22,6 +25,7 @@ export function StpTabs({ id, active, activeTid }: { id: string; active: StpTab;
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const can = privileged || (me?.permissions ?? []).includes('readings:view');
+  const canEquipment = privileged || EQUIP_ROLES.includes(me?.role ?? '');
   const [tpls, setTpls] = useState<Tpl[]>(cache[id] ?? []);
 
   useEffect(() => {
@@ -49,5 +53,6 @@ export function StpTabs({ id, active, activeTid }: { id: string; active: StpTab;
     tabs.push({ key: t.tid, label: t.label, icon: 'droplet', active: on, onPress: () => go(`/society/${id}/stp/capture/${t.tid}`, on) });
   }
   tabs.push({ key: 'records', label: 'Records', icon: 'book', active: active === 'records', onPress: () => go(`/society/${id}/stp/records`, active === 'records') });
+  if (canEquipment) tabs.push({ key: 'equipment', label: 'Equipment', icon: 'tool', active: active === 'equipment', onPress: () => go(`/society/${id}/stp/equipment`, active === 'equipment') });
   return <IconTabBar tabs={tabs} />;
 }
