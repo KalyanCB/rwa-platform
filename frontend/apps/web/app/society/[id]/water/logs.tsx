@@ -97,10 +97,7 @@ export default function WaterLogsScreen() {
               <Pressable key={t.id} onPress={() => setCapTid(t.id)}
                 style={({ pressed }) => [styles.capCard, pressed && { opacity: 0.85 }]}>
                 <Text style={styles.capIcon}>{CAP_ICON(t.name)}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.capTitle}>{shortLabel(t.name)}</Text>
-                  <Text style={styles.capSub}>Tap to enter a round</Text>
-                </View>
+                <Text style={styles.capTitle} numberOfLines={1}>{shortLabel(t.name)}</Text>
                 <Text style={styles.capPlus}>+</Text>
               </Pressable>
             ))}
@@ -168,12 +165,11 @@ const styles = StyleSheet.create({
   title: { color: colors.textPrimary, fontSize: 24, fontWeight: '700' },
   subtitle: { color: colors.textSecondary, fontSize: 14, marginTop: spacing(0.5), marginBottom: spacing(1.5) },
   section: { color: colors.textMuted, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(1.5), marginBottom: spacing(1) },
-  capGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5), marginBottom: spacing(1) },
-  capCard: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.25), width: 260, maxWidth: '100%', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.panel, paddingHorizontal: spacing(1.75), paddingVertical: spacing(1.5) },
-  capIcon: { fontSize: 24 },
-  capTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
-  capSub: { color: colors.textSecondary, fontSize: 12, marginTop: 1 },
-  capPlus: { color: colors.accent, fontSize: 24, fontWeight: '800' },
+  capGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1), marginBottom: spacing(1) },
+  capCard: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 130, maxWidth: 360, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.panel, paddingHorizontal: spacing(1.5), paddingVertical: spacing(1.25) },
+  capIcon: { fontSize: 22 },
+  capTitle: { flex: 1, color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  capPlus: { color: colors.accent, fontSize: 22, fontWeight: '800' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75), marginBottom: spacing(1.25) },
   chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.6) },
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
