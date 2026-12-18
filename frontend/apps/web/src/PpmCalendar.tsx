@@ -81,44 +81,56 @@ export function PpmCalendar({ id }: { id: string }) {
         </View>
       </Card>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ paddingBottom: spacing(1) }}>
-        <View style={{ marginTop: spacing(1) }}>
-          {/* month ruler */}
-          <View style={styles.hdrRow}>
-            <View style={styles.labelCell} />
-            {Array.from({ length: WEEKS }, (_, i) => {
-              const month = Math.floor((i / WEEKS) * 12);
-              const firstOfMonth = Math.floor(((i - 1) / WEEKS) * 12) !== month;
-              return <Text key={i} style={styles.wkHdr}>{firstOfMonth ? MONTHS[month] : ''}</Text>;
-            })}
-          </View>
+      <View style={styles.matrix}>
+        {/* frozen label column */}
+        <View style={styles.labelCol}>
+          <View style={styles.hdrSpacer} />
           {SYSTEMS.filter((sys) => classes.some((c) => c.system === sys)).map((sys) => (
             <View key={sys}>
-              <Text style={styles.sysHead}>{sys}</Text>
+              <Text style={styles.sysHead} numberOfLines={1}>{sys}</Text>
               {classes.filter((c) => c.system === sys).map((c) => (
-                <View key={c.key} style={styles.row}>
-                  <View style={styles.labelCell}>
-                    <Text style={styles.rowLabel} numberOfLines={1}>
-                      {c.label} {c.statutory && <Text style={styles.statFlag}>⚖</Text>}
-                    </Text>
-                    <Text style={styles.rowSub}>{c.count}</Text>
-                  </View>
-                  {Array.from({ length: WEEKS }, (_, i) => {
-                    const cell = c.cells[i + 1];
-                    return (
-                      <View key={i} style={[styles.cell, i % 2 === 0 && styles.cellAlt]}>
-                        {cell && <View style={[styles.mark, { backgroundColor: CODE_COLOR[cell.code] }]}>
-                          <Text style={styles.markTxt}>{cell.code}</Text>
-                        </View>}
-                      </View>
-                    );
-                  })}
+                <View key={c.key} style={styles.labelCell}>
+                  <Text style={styles.rowLabel} numberOfLines={1}>
+                    {c.label} {c.statutory && <Text style={styles.statFlag}>⚖</Text>}
+                  </Text>
+                  <Text style={styles.rowSub}>{c.count}</Text>
                 </View>
               ))}
             </View>
           ))}
         </View>
-      </ScrollView>
+        {/* scrollable week cells */}
+        <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ paddingBottom: spacing(1) }}>
+          <View>
+            <View style={styles.hdrRow}>
+              {Array.from({ length: WEEKS }, (_, i) => {
+                const month = Math.floor((i / WEEKS) * 12);
+                const firstOfMonth = Math.floor(((i - 1) / WEEKS) * 12) !== month;
+                return <Text key={i} style={styles.wkHdr}>{firstOfMonth ? MONTHS[month] : ''}</Text>;
+              })}
+            </View>
+            {SYSTEMS.filter((sys) => classes.some((c) => c.system === sys)).map((sys) => (
+              <View key={sys}>
+                <Text style={[styles.sysHead, { opacity: 0 }]} numberOfLines={1}>{sys}</Text>
+                {classes.filter((c) => c.system === sys).map((c) => (
+                  <View key={c.key} style={styles.cellRow}>
+                    {Array.from({ length: WEEKS }, (_, i) => {
+                      const cell = c.cells[i + 1];
+                      return (
+                        <View key={i} style={[styles.cell, i % 2 === 0 && styles.cellAlt]}>
+                          {cell && <View style={[styles.mark, { backgroundColor: CODE_COLOR[cell.code] }]}>
+                            <Text style={styles.markTxt}>{cell.code}</Text>
+                          </View>}
+                        </View>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -147,11 +159,14 @@ const styles = StyleSheet.create({
   legItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   swatch: { width: 10, height: 10, borderRadius: 2 },
   legTxt: { color: colors.textMuted, fontSize: 11 },
+  matrix: { flexDirection: 'row', marginTop: spacing(1) },
+  labelCol: { width: LW },
+  hdrSpacer: { height: 16 },
   hdrRow: { flexDirection: 'row', alignItems: 'flex-end', height: 16 },
   wkHdr: { width: CW, textAlign: 'center', color: colors.textMuted, fontSize: 10, fontWeight: '700' },
-  sysHead: { color: colors.textSecondary, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(1), marginBottom: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', height: 24 },
-  labelCell: { width: LW, paddingRight: spacing(0.5), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sysHead: { color: colors.textSecondary, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(1), marginBottom: 2, height: 24 },
+  cellRow: { flexDirection: 'row', alignItems: 'center', height: 24 },
+  labelCell: { height: 24, paddingRight: spacing(0.5), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rowLabel: { color: colors.textPrimary, fontSize: 12, flex: 1 },
   rowSub: { color: colors.textMuted, fontSize: 10, marginLeft: 4 },
   statFlag: { color: colors.warning, fontSize: 11 },
