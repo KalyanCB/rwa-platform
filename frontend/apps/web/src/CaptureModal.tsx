@@ -30,6 +30,7 @@ export function CaptureModal({ id, tid, title, onClose, onSaved }: {
 }) {
   const [tpl, setTpl] = useState<ReadingTemplateDetail | null>(null);
   const [vals, setVals] = useState<Record<string, string>>({});
+  const [starts, setStarts] = useState<Record<string, string>>({});
   const [takenAt, setTakenAt] = useState(nowIST());
   const [reader, setReader] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -48,11 +49,20 @@ export function CaptureModal({ id, tid, title, onClose, onSaved }: {
     return (min != null && n < Number(min)) || (max != null && n > Number(max));
   };
 
+  // A cumulative meter on its first-ever capture: no prior reading to diff against, so we let the
+  // reader also enter the opening reading (seeds the baseline → day-1 consumption is available).
+  const needsStart = (i: ReadingTemplateDetail['items'][number]) =>
+    i.attrs?.is_diff === true && (i.last_value == null || i.last_value === '');
+
   const submit = async () => {
     if (!id || !tid || !tpl) return;
     setBusy(true); setError(null);
     try {
-      const entries = tpl.items.map((i) => ({ template_item_id: i.id, value: vals[i.id]?.trim() ? Number(vals[i.id]) : null }));
+      const entries = tpl.items.map((i) => ({
+        template_item_id: i.id,
+        value: vals[i.id]?.trim() ? Number(vals[i.id]) : null,
+        ...(needsStart(i) && starts[i.id]?.trim() ? { start: Number(starts[i.id]) } : {}),
+      }));
       await api.admin.submitReadingLog(id, tid, { taken_at: istLocalToIso(takenAt), reader: reader.trim() || null, entries });
       onSaved();
       onClose();
@@ -80,6 +90,11 @@ export function CaptureModal({ id, tid, title, onClose, onSaved }: {
                     <Text style={[styles.cInput, styles.headText]}>New value</Text>
                     <Text style={[styles.cUnit, styles.headText]}> </Text>
                   </View>
+                  {tpl.items.some(needsStart) && (
+                    <Text style={styles.openingHint}>
+                      First reading for these meters — enter the opening value too so consumption can be tracked.
+                    </Text>
+                  )}
                   {tpl.items.map((i) => {
                     const bad = outOfRange(vals[i.id] ?? '', i.min_value, i.max_value);
                     // Prefer the item's own label (the real meter/point name, e.g. "HT Main — Energy (kWh)",
@@ -93,7 +108,14 @@ export function CaptureModal({ id, tid, title, onClose, onSaved }: {
                           <Text style={styles.subLabel} numberOfLines={2}>{name}</Text>
                           {sub ? <Text style={styles.metricTag}>{sub}</Text> : null}
                         </View>
-                        <Text style={styles.cLast}>{num(i.last_value) ?? '—'}</Text>
+                        {needsStart(i) ? (
+                          <View style={styles.cLast}>
+                            <Field label="" value={starts[i.id] ?? ''} keyboardType="numeric" placeholder="opening"
+                              onChangeText={(t) => setStarts((v) => ({ ...v, [i.id]: t }))} />
+                          </View>
+                        ) : (
+                          <Text style={styles.cLast}>{num(i.last_value) ?? '—'}</Text>
+                        )}
                         <View style={styles.cInput}>
                           <Field label="" value={vals[i.id] ?? ''} keyboardType="numeric"
                             maxLength={isLevel(i.metric, i.unit) ? 6 : undefined}
@@ -133,10 +155,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.25), borderTopColor: colors.border, borderTopWidth: 1, gap: spacing(1) },
   headRow: { borderTopWidth: 0, backgroundColor: colors.panelElevated, paddingVertical: spacing(1) },
   headText: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  cSub: { flex: 2.4 },
+  openingHint: { color: colors.textSecondary, fontSize: 11.5, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.75), backgroundColor: colors.panelElevated },
+  cSub: { flex: 2.1 },
   subLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   metricTag: { color: colors.textMuted, fontWeight: '400', fontSize: 11, marginTop: 1 },
-  cLast: { flex: 0.8, color: colors.textMuted, fontSize: 13, textAlign: 'right' },
+  cLast: { flex: 1.0, color: colors.textMuted, fontSize: 13, textAlign: 'right' },
   cInput: { flex: 1.3 },
   cUnit: { flex: 0.45, color: colors.textSecondary, fontWeight: '600', fontSize: 13 },
   rangeWarn: { color: colors.negative, fontSize: 11, marginTop: 2 },

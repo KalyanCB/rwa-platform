@@ -2,7 +2,7 @@
 and reading queries. A subject is exactly one of asset/location; corrections supersede."""
 import uuid as _uuid
 from datetime import date as date_cls
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -237,6 +237,23 @@ def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDe
                 r_attrs = _inlet_entry_attrs(db, it, e, photos, r_attrs)
             if photos:
                 r_attrs["photos"] = photos
+            # First-ever capture of a cumulative meter: seed the OPENING reading so day-1
+            # consumption (closing − opening) is available immediately. Only when the caller
+            # sends a start value AND no prior reading exists for this subject+metric.
+            if e.start is not None:
+                prior, _ = _last_value(db, it.asset_id, it.location_id, it.metric)
+                if prior is None:
+                    opening_at = datetime.combine(
+                        payload.taken_at.astimezone(_IST).date(), time.min, tzinfo=_IST
+                    ).astimezone(timezone.utc)
+                    if opening_at >= payload.taken_at:            # reading taken at/around midnight
+                        opening_at = payload.taken_at - timedelta(minutes=1)
+                    db.add(Reading(
+                        society_id=society_id, log_id=log.id, template_item_id=it.id,
+                        asset_id=it.asset_id, location_id=it.location_id, metric=it.metric, unit=it.unit,
+                        value=e.start, taken_at=opening_at, source="manual", reader=payload.reader,
+                        notes="Opening baseline", attrs={"opening_seed": True},
+                    ))
             r = Reading(
                 society_id=society_id, log_id=log.id, template_item_id=it.id,
                 asset_id=it.asset_id, location_id=it.location_id, metric=it.metric, unit=it.unit,

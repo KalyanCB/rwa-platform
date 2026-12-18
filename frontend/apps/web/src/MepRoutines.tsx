@@ -122,7 +122,12 @@ export function MepRoutines({ id, groups }: { id: string; groups: string[] }) {
   const goChecklist = (item: DayPlanItemOut) => {
     const sub = subForItem(item);
     if (sub && sub.status !== 'open') { router.push(`/society/${id}/softservices/submission/${sub.id}`); return; }
-    router.push(`/society/${id}/softservices/fill/${item.template_id}`);
+    // Tower-scoped checklists (e.g. per-tower fire pump room) carry the cluster so the round is
+    // recorded against the right tower and the fill screen shows which one.
+    const q = item.cluster_id
+      ? `?cluster_id=${item.cluster_id}&loc=${encodeURIComponent(item.cluster_label ?? '')}`
+      : '';
+    router.push(`/society/${id}/softservices/fill/${item.template_id}${q}`);
   };
 
   if (loading) return <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} />;

@@ -16,6 +16,8 @@ import { colors, spacing } from '../../../../../src/theme';
 const plain = (s: string | null) => (s == null || s === '' ? '' : String(Number(s)));
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const isDiff = (it: ReadingItemOut) => it.attrs?.is_diff !== false;
+// First-ever capture of a cumulative meter → also let the reader enter the opening reading.
+const needsStart = (it: ReadingItemOut) => it.attrs?.is_diff === true && (it.last_value == null || it.last_value === '');
 const sectionOf = (it: ReadingItemOut) => String(it.attrs?.section ?? 'Readings');
 
 export default function ElectricityCapture() {
@@ -24,6 +26,7 @@ export default function ElectricityCapture() {
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [tpl, setTpl] = useState<ReadingTemplateDetail | null>(null);
   const [vals, setVals] = useState<Record<string, string>>({});
+  const [starts, setStarts] = useState<Record<string, string>>({});
   const [takenAt, setTakenAt] = useState(nowIST());
   const [reader, setReader] = useState('');
   const [loading, setLoading] = useState(true);
@@ -66,7 +69,11 @@ export default function ElectricityCapture() {
     try {
       const entries = tpl.items
         .filter((i) => (vals[i.id] ?? '').trim() !== '')
-        .map((i) => ({ template_item_id: i.id, value: Number(vals[i.id]) }));
+        .map((i) => ({
+          template_item_id: i.id,
+          value: Number(vals[i.id]),
+          ...(needsStart(i) && (starts[i.id] ?? '').trim() ? { start: Number(starts[i.id]) } : {}),
+        }));
       if (entries.length === 0) { setErr('Enter at least one reading.'); setBusy(false); return; }
       await api.admin.submitReadingLog(id, tid, { taken_at: istLocalToIso(takenAt), reader: reader.trim() || null, entries });
       router.replace(`/society/${id}/electricity` as never);
@@ -82,17 +89,24 @@ export default function ElectricityCapture() {
     const cur = curStr.trim() !== '' ? Number(curStr) : null;
     const delta = isDiff(it) && last != null && cur != null ? cur - last : null;
     const label = (it.label ?? '').replace(/\s*\(k?W?V?A?h?L?\)\s*$/i, '');
+    const startNew = needsStart(it);
     return (
       <View style={styles.row}>
         <View style={{ flex: 1 }}>
           <Text style={styles.rowName}>{label}</Text>
           <Text style={styles.rowSub}>
-            {isDiff(it) ? `last ${last == null ? '—' : fmt(last)} ${it.unit}` : `${it.unit}`}
+            {startNew ? `first reading — enter opening + current ${it.unit}` : isDiff(it) ? `last ${last == null ? '—' : fmt(last)} ${it.unit}` : `${it.unit}`}
             {delta != null && (<Text style={[styles.delta, delta < 0 && styles.deltaBad]}>{'   '}{delta < 0 ? '▼ below last reading' : `▲ +${fmt(delta)} ${it.unit}`}</Text>)}
           </Text>
         </View>
+        {startNew && (
+          <View style={styles.inputWrap}>
+            <Field label="" value={starts[it.id] ?? ''} keyboardType="numeric" placeholder="opening"
+              onChangeText={(t) => setStarts((v) => ({ ...v, [it.id]: t }))} />
+          </View>
+        )}
         <View style={styles.inputWrap}>
-          <Field label="" value={curStr} keyboardType="numeric" placeholder={isDiff(it) ? 'reading' : 'value'}
+          <Field label="" value={curStr} keyboardType="numeric" placeholder={startNew ? 'current' : isDiff(it) ? 'reading' : 'value'}
             onChangeText={(t) => setVals((v) => ({ ...v, [it.id]: t }))} />
         </View>
       </View>

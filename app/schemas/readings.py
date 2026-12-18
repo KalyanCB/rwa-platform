@@ -84,6 +84,7 @@ class TemplateDetail(TemplateOut):
 class EntryIn(BaseModel):
     template_item_id: UUID
     value: Decimal | None = None     # inlet: the END meter reading
+    start: Decimal | None = None     # diff meters, first-ever capture only: the OPENING reading to seed
     notes: str | None = None
     photos: list[str] = []           # evidence photo keys (from POST /reading-uploads)
     attrs: dict = {}                 # inlet tanker: {"supplier":…, "tds":…, "ph":…, "tanker_no":…}

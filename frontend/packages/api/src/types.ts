@@ -510,6 +510,7 @@ export interface ReadingTemplateDetail extends ReadingTemplateOut { items: Readi
 export interface ReadingEntry {
   template_item_id: string;
   value?: string | number | null;
+  start?: string | number | null;   // diff meters, first-ever capture: opening reading to seed
   notes?: string | null;
   photos?: string[];
   attrs?: Record<string, any>;
