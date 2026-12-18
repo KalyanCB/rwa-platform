@@ -22,9 +22,9 @@ const ASSIGN_ROLES_BY_DEPT: Record<string, string[]> = {
   MEP: ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician'],
 };
 // A staff member's own department (one-department staff land straight on it).
+// MEP moved to its own MEP area — Soft Services is Housekeeping only here.
 const DEPT_FOR_ROLE: Record<string, string> = {
   Housekeeping: 'HK', 'HK Supervisor': 'HK',
-  MEP: 'MEP', 'MEP Supervisor': 'MEP', Plumber: 'MEP', Electrician: 'MEP',
 };
 
 // Web-only app → use native <select>/<checkbox> directly (same approach as DateField).
@@ -307,10 +307,10 @@ export default function SoftServicesHome() {
                 )}
               </View>
 
-              {/* Department picker — FM/management switch departments; staff are pinned to theirs. */}
-              {canSelectDept && (dayPlan?.departments?.length ?? 0) > 1 && (
+              {/* Department picker — MEP has moved to its own MEP area, so Soft Services hides it. */}
+              {canSelectDept && dayPlan && dayPlan.departments.filter((d) => d.code !== 'MEP').length > 1 && (
                 <View style={styles.deptRow}>
-                  {dayPlan!.departments.map((d) => {
+                  {dayPlan!.departments.filter((d) => d.code !== 'MEP').map((d) => {
                     const on = d.code === dept;
                     return (
                       <Pressable key={d.code} onPress={() => setDept(d.code)}

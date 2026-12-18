@@ -14,22 +14,23 @@ export type MenuItem = {
   perm?: string; // permission required (members); omitted = privileged-only
   privilegedOnly?: boolean; // committee / platform-admin only
   hk?: boolean; // Soft Services — HK Supervisor / AFM / Security Officer / FM / CRM / MC (+ privileged)
+  mep?: boolean; // MEP — MEP department + ops leads (FM/AFM/CRM/MC) (+ privileged)
   action?: boolean; // Action Board — AFM / Security Officer / FM / CRM / MC (+ privileged)
   exec?: boolean; // Executive Dashboard — committee (MC) + management
   finance?: boolean; // Payments & Procurement — FM / AFM / CRM / Accountant / MC (+ privileged)
 };
 
-// Soft Services menu gate: HK fillers + ASO, plus the MEP department (pinned to its own
-// checklists via DEPT_FOR_ROLE in softservices/index.tsx). Mirrors SOFTSERVICE_FILL_ROLES.
-const HK_ROLES = ['Housekeeping', 'HK Supervisor', 'AFM', 'ASO', 'Security Officer', 'FM', 'CRM', 'MC',
-  'MEP', 'MEP Supervisor', 'Plumber', 'Electrician'];
+// Soft Services menu gate: HK fillers + ASO + the ops chain. MEP moved to its own MEP tile.
+const HK_ROLES = ['Housekeeping', 'HK Supervisor', 'AFM', 'ASO', 'Security Officer', 'FM', 'CRM', 'MC'];
+// MEP area gate: the MEP department + the ops leads who plan/verify it.
+const MEP_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'FM', 'AFM', 'CRM', 'MC'];
 const ACTION_ROLES = ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
 const FINANCE_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant', 'Security Officer'];
 
 // One glyph per section — shared between the console tiles and the hamburger menu.
 const SECTION_ICONS: Record<string, IconName> = {
   exec: 'trending-up', clusters: 'layers', amc: 'file-text', water: 'droplet',
-  electricity: 'zap', stp: 'droplet', fire: 'flame', gas: 'tank', softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
+  electricity: 'zap', stp: 'droplet', fire: 'flame', gas: 'tank', mep: 'tool', softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
   members: 'users', access: 'lock', approvals: 'check-circle', leases: 'key',
   compliance: 'shield', config: 'settings', payments: 'file-text',
 };
@@ -50,6 +51,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'stp', title: 'STP', desc: 'Sewage treatment — daily inlet/outlet RL → water received & used', href: `/society/${id}/stp`, perm: 'readings:view' },
     { key: 'fire', title: 'Fire', desc: 'Fire alarm system — block-wise daily status, activated floor/flat', href: `/society/${id}/fire`, perm: 'readings:view' },
     { key: 'gas', title: 'Gas Bank', desc: 'Daily cylinder bank report (A,B&C · D&E · F&G) + manifold pressure log', href: `/society/${id}/gas`, perm: 'readings:view' },
+    { key: 'mep', title: 'MEP', desc: 'Water · STP · Electricity · Fire · Lifts — equipment checklists & daily routines', href: `/society/${id}/mep`, mep: true },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
     { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },
@@ -70,6 +72,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'stp', title: 'STP', desc: 'Sewage treatment — inlet/outlet readings, water received & used', href: `/society/${id}/stp`, perm: 'readings:view' },
     { key: 'fire', title: 'Fire', desc: 'Fire alarm system — block-wise daily status, activated floor/flat', href: `/society/${id}/fire`, perm: 'readings:view' },
     { key: 'gas', title: 'Gas Bank', desc: 'Daily cylinder bank report (A,B&C · D&E · F&G) + manifold pressure log', href: `/society/${id}/gas`, perm: 'readings:view' },
+    { key: 'mep', title: 'MEP', desc: 'Water · STP · Electricity · Fire · Lifts — equipment checklists & daily routines', href: `/society/${id}/mep`, mep: true },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
     { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },
@@ -85,6 +88,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
       if (it.soon) return privileged;
       if (it.privilegedOnly) return privileged;
       if (it.hk) return privileged || HK_ROLES.includes(role);
+      if (it.mep) return privileged || MEP_ROLES.includes(role);
       if (it.action) return privileged || ACTION_ROLES.includes(role);
       if (it.finance) return privileged || me?.tier === 'management' || FINANCE_ROLES.includes(role);
       if (it.exec) return privileged || me?.tier === 'management';
