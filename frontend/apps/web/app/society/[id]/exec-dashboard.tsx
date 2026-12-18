@@ -8,7 +8,10 @@ import type { ExecDashboard, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../src/api';
 import { Card, ErrorText } from '../../../src/components';
-import { ExecDisciplineCards } from '../../../src/ExecDisciplineCards';
+import {
+  DiscSummary, EleBody, FireBody, GasBody, StpBody, useExecDisciplines,
+  eleHeadline, fireHeadline, gasHeadline, stpHeadline,
+} from '../../../src/ExecDisciplineCards';
 import { GlanceReport } from '../../../src/GlanceReport';
 import { HourlyTrendChart } from '../../../src/HourlyTrendChart';
 import { useAuthStore } from '../../../src/store';
@@ -51,6 +54,7 @@ export default function ExecDashboardScreen() {
   const who = me?.role || me?.tier || '';
   const canManage = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const hasStaffing = (d?.soft_services?.staffing?.length ?? 0) > 0;
+  const { ele, fire, stp, gas } = useExecDisciplines(id!);
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -81,8 +85,6 @@ export default function ExecDashboardScreen() {
       ) : (
         <>
           <HealthBand d={d} />
-          <Text style={styles.stripHead}>Services — live status</Text>
-          <ExecDisciplineCards id={id!} />
           {isPhone ? (
             <>
               <Collapsible title="Water" icon="💧" summary={<WaterSummary d={d} />}>
@@ -94,6 +96,26 @@ export default function ExecDashboardScreen() {
               {hasStaffing && (
                 <Collapsible title="Housekeeping" icon="🧹" summary={<StaffingSummary d={d} />}>
                   <StaffingFull d={d} id={id!} router={router} canManage={canManage} />
+                </Collapsible>
+              )}
+              {ele && (
+                <Collapsible title="Electricity" icon="⚡" summary={<DiscSummary status={ele.status} text={eleHeadline(ele)} />}>
+                  <EleBody c={ele} />
+                </Collapsible>
+              )}
+              {fire && (
+                <Collapsible title="Fire" icon="🔥" summary={<DiscSummary status={fire.status} text={fireHeadline(fire)} />}>
+                  <FireBody c={fire} />
+                </Collapsible>
+              )}
+              {stp && (
+                <Collapsible title="STP" icon="💧" summary={<DiscSummary status={stp.status} text={stpHeadline(stp)} />}>
+                  <StpBody c={stp} />
+                </Collapsible>
+              )}
+              {gas && (
+                <Collapsible title="Gas" icon="🛢️" summary={<DiscSummary status={gas.status} text={gasHeadline(gas)} />}>
+                  <GasBody c={gas} />
                 </Collapsible>
               )}
             </>
@@ -108,6 +130,30 @@ export default function ExecDashboardScreen() {
               {hasStaffing && (
                 <Card style={styles.col}><SectionHead title="Housekeeping" />
                   <StaffingSummary d={d} /><View style={styles.sep} /><StaffingFull d={d} id={id!} router={router} canManage={canManage} />
+                </Card>
+              )}
+              {ele && (
+                <Card style={styles.col}>
+                  <View style={styles.discHead}><SectionHead title="Electricity" /><DiscSummary status={ele.status} text={ele.on_dg_now ? 'DG running' : 'On grid'} /></View>
+                  <View style={styles.sep} /><EleBody c={ele} />
+                </Card>
+              )}
+              {fire && (
+                <Card style={styles.col}>
+                  <View style={styles.discHead}><SectionHead title="Fire" /><DiscSummary status={fire.status} text={fire.status === 'ok' ? 'All clear' : 'Check'} /></View>
+                  <View style={styles.sep} /><FireBody c={fire} />
+                </Card>
+              )}
+              {stp && (
+                <Card style={styles.col}>
+                  <View style={styles.discHead}><SectionHead title="STP" /><DiscSummary status={stp.status} text={`${stp.shifts_logged}/${stp.shifts_total} shifts`} /></View>
+                  <View style={styles.sep} /><StpBody c={stp} />
+                </Card>
+              )}
+              {gas && (
+                <Card style={styles.col}>
+                  <View style={styles.discHead}><SectionHead title="Gas" /><DiscSummary status={gas.status} text={gas.reserve_empty ? 'Reserve empty' : 'Banked'} /></View>
+                  <View style={styles.sep} /><GasBody c={gas} />
                 </Card>
               )}
             </View>
@@ -397,10 +443,10 @@ const styles = StyleSheet.create({
   healthLabel: { fontSize: 15, fontWeight: '800' },
   reasons: { marginTop: spacing(0.75), gap: 2 },
   reason: { color: colors.textSecondary, fontSize: 13 },
-  grid: { flexDirection: 'row', gap: spacing(2) },
-  col: { flex: 1, padding: spacing(2) },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(2) },
+  col: { flexGrow: 1, flexBasis: 300, minWidth: 280, padding: spacing(2) },
+  discHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1) },
   secHead: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: spacing(1) },
-  stripHead: { color: colors.textSecondary, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(1), marginBottom: spacing(1) },
   sep: { height: 1, backgroundColor: colors.border, marginVertical: spacing(1.5) },
   collapse: { padding: spacing(2), marginBottom: spacing(1.5) },
   collapseHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing(1.25) },

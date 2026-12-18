@@ -1,11 +1,10 @@
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { ElectricityCardOut, FireCardOut, GasCardOut, StpCardOut } from '@rwa/api';
 
 import { api } from './api';
-import { colors, radius, spacing } from './theme';
+import { colors, spacing } from './theme';
 
 const RAG: Record<string, string> = { ok: colors.positive, warn: colors.warning, alert: colors.negative };
 const num = (v: number | null | undefined, d = 0) =>
@@ -16,25 +15,55 @@ const hhmm = (iso: string | null) => {
   return Number.isNaN(t.getTime()) ? iso : t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 
-/** One discipline status card: title + RAG dot, metric rows, exception lines, tap → area. */
-function StatusCard({ icon, title, status, onPress, children, exceptions }: {
-  icon: string; title: string; status: string; onPress: () => void;
-  children: React.ReactNode; exceptions: string[];
-}) {
-  const c = RAG[status] ?? colors.textMuted;
+export type ExecDisciplines = {
+  ele: ElectricityCardOut | null;
+  fire: FireCardOut | null;
+  stp: StpCardOut | null;
+  gas: GasCardOut | null;
+};
+
+/** Loads the four discipline status cards for the exec dashboard. */
+export function useExecDisciplines(id: string): ExecDisciplines {
+  const [ele, setEle] = useState<ElectricityCardOut | null>(null);
+  const [fire, setFire] = useState<FireCardOut | null>(null);
+  const [stp, setStp] = useState<StpCardOut | null>(null);
+  const [gas, setGas] = useState<GasCardOut | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    api.admin.execElectricity(id).then(setEle).catch(() => {});
+    api.admin.execFire(id).then(setFire).catch(() => {});
+    api.admin.execStp(id).then(setStp).catch(() => {});
+    api.admin.execGas(id).then(setGas).catch(() => {});
+  }, [id]);
+  return { ele, fire, stp, gas };
+}
+
+/** RAG status dot — matches the dashboard health dot. */
+export function DiscDot({ status }: { status?: string }) {
+  return <View style={[styles.dot, { backgroundColor: RAG[status ?? 'ok'] ?? colors.textMuted }]} />;
+}
+
+/** One-line summary for a collapsible header. */
+export function DiscSummary({ status, text }: { status?: string; text: string }) {
   return (
-    <Pressable onPress={onPress} style={[styles.card, { borderColor: c }]}>
-      <View style={styles.head}>
-        <Text style={styles.icon}>{icon}</Text>
-        <Text style={styles.title}>{title}</Text>
-        <View style={[styles.dot, { backgroundColor: c }]} />
-      </View>
-      <View style={styles.body}>{children}</View>
-      {exceptions.map((e, i) => (
-        <Text key={i} style={[styles.exc, { color: c }]} numberOfLines={2}>· {e}</Text>
-      ))}
-    </Pressable>
+    <View style={styles.sumRow}>
+      <DiscDot status={status} />
+      <Text style={styles.sumTx}>{text}</Text>
+    </View>
   );
+}
+
+export function eleHeadline(c: ElectricityCardOut) {
+  return `${c.on_dg_now ? 'DG running' : 'On grid'}${c.diesel_days_cover != null ? ` · diesel ~${c.diesel_days_cover}d` : ''}`;
+}
+export function fireHeadline(c: FireCardOut) {
+  return `Pumps ${c.pump_rooms_checked}/${c.pump_rooms_total} · alarms ${c.alarms_active_today}`;
+}
+export function stpHeadline(c: StpCardOut) {
+  return `pH ${c.ph == null ? '—' : num(c.ph, 1)} · shifts ${c.shifts_logged}/${c.shifts_total}`;
+}
+export function gasHeadline(c: GasCardOut) {
+  return `Reserve ${num(c.reserve)}${c.min_pressure != null ? ` · P ${num(c.min_pressure, 2)} ${c.pressure_unit}` : ''}`;
 }
 
 function Row({ k, v, warn }: { k: string; v: string; warn?: boolean }) {
@@ -46,86 +75,73 @@ function Row({ k, v, warn }: { k: string; v: string; warn?: boolean }) {
   );
 }
 
-export function ExecDisciplineCards({ id }: { id: string }) {
-  const router = useRouter();
-  const [ele, setEle] = useState<ElectricityCardOut | null>(null);
-  const [fire, setFire] = useState<FireCardOut | null>(null);
-  const [stp, setStp] = useState<StpCardOut | null>(null);
-  const [gas, setGas] = useState<GasCardOut | null>(null);
+function Exceptions({ status, items }: { status: string; items: string[] }) {
+  const c = RAG[status] ?? colors.textMuted;
+  return <>{items.map((e, i) => <Text key={i} style={[styles.exc, { color: c }]}>· {e}</Text>)}</>;
+}
 
-  useEffect(() => {
-    if (!id) return;
-    api.admin.execElectricity(id).then(setEle).catch(() => {});
-    api.admin.execFire(id).then(setFire).catch(() => {});
-    api.admin.execStp(id).then(setStp).catch(() => {});
-    api.admin.execGas(id).then(setGas).catch(() => {});
-  }, [id]);
-
-  const go = (p: string) => router.push(`/society/${id}/${p}` as never);
-
+export function EleBody({ c }: { c: ElectricityCardOut }) {
   return (
-    <View style={styles.grid}>
-      {ele && (
-        <StatusCard icon="⚡" title="Electricity" status={ele.status} exceptions={ele.exceptions}
-          onPress={() => go('electricity')}>
-          <Row k="Supply now" v={ele.on_dg_now ? `DG running${ele.dg_since ? ` · since ${hhmm(ele.dg_since)}` : ''}` : 'On grid'} warn={ele.on_dg_now} />
-          <Row k="Max demand (today)" v={`${num(ele.max_demand_kva, 1)} kVA`} />
-          <Row k={`Units (${ele.units_label})`} v={`${num(ele.total_units)} total · ${num(ele.common_units)} common`} />
-          <Row k="Power cuts (today)" v={ele.outage_count_today ? `${ele.outage_count_today} · ${num(ele.outage_minutes_today)} min` : 'None'} warn={!!ele.outage_count_today} />
-          {ele.outages_today.map((o, i) => (
-            <Text key={i} style={styles.sub}>  {hhmm(o.off_at)} → {o.on_at ? hhmm(o.on_at) : 'now'} · {num(o.minutes)} min</Text>
-          ))}
-          <Row k="Diesel" v={`${num(ele.diesel_closing_l)} L${ele.diesel_days_cover != null ? ` · ~${ele.diesel_days_cover}d cover` : ''}`} warn={ele.diesel_low} />
-        </StatusCard>
-      )}
+    <View style={styles.body}>
+      <Row k="Supply now" v={c.on_dg_now ? `DG running${c.dg_since ? ` · since ${hhmm(c.dg_since)}` : ''}` : 'On grid'} warn={c.on_dg_now} />
+      <Row k="Max demand (today)" v={`${num(c.max_demand_kva, 1)} kVA`} />
+      <Row k={`Units (${c.units_label})`} v={`${num(c.total_units)} total · ${num(c.common_units)} common`} />
+      <Row k="Power cuts (today)" v={c.outage_count_today ? `${c.outage_count_today} · ${num(c.outage_minutes_today)} min` : 'None'} warn={!!c.outage_count_today} />
+      {c.outages_today.map((o, i) => (
+        <Text key={i} style={styles.sub}>  {hhmm(o.off_at)} → {o.on_at ? hhmm(o.on_at) : 'now'} · {num(o.minutes)} min</Text>
+      ))}
+      <Row k="Diesel" v={`${num(c.diesel_closing_l)} L${c.diesel_days_cover != null ? ` · ~${c.diesel_days_cover}d cover` : ''}`} warn={c.diesel_low} />
+      <Exceptions status={c.status} items={c.exceptions} />
+    </View>
+  );
+}
 
-      {fire && (
-        <StatusCard icon="🔥" title="Fire" status={fire.status} exceptions={fire.exceptions}
-          onPress={() => go('mep/fire')}>
-          <Row k="Pump rooms checked" v={`${fire.pump_rooms_checked}/${fire.pump_rooms_total}`} warn={fire.pump_rooms_total > 0 && fire.pump_rooms_checked < fire.pump_rooms_total} />
-          <Row k="Min fire tank" v={`${num(fire.min_tank_kl, 1)} KL`} warn={fire.tank_low} />
-          <Row k="Alarms (today)" v={fire.alarms_active_today ? `${fire.alarms_active_today} · ${fire.alarm_blocks.join(', ')}` : 'All clear'} warn={!!fire.alarms_active_today} />
-          <Row k="Extinguisher check" v={fire.extinguisher_check_done == null ? '—' : fire.extinguisher_check_done ? 'Done this month' : 'Pending'} warn={fire.extinguisher_check_done === false} />
-        </StatusCard>
-      )}
+export function FireBody({ c }: { c: FireCardOut }) {
+  return (
+    <View style={styles.body}>
+      <Row k="Pump rooms checked" v={`${c.pump_rooms_checked}/${c.pump_rooms_total}`} warn={c.pump_rooms_total > 0 && c.pump_rooms_checked < c.pump_rooms_total} />
+      <Row k="Min fire tank" v={`${num(c.min_tank_kl, 1)} KL`} warn={c.tank_low} />
+      <Row k="Alarms (today)" v={c.alarms_active_today ? `${c.alarms_active_today} · ${c.alarm_blocks.join(', ')}` : 'All clear'} warn={!!c.alarms_active_today} />
+      <Row k="Extinguisher check" v={c.extinguisher_check_done == null ? '—' : c.extinguisher_check_done ? 'Done this month' : 'Pending'} warn={c.extinguisher_check_done === false} />
+      <Exceptions status={c.status} items={c.exceptions} />
+    </View>
+  );
+}
 
-      {stp && (
-        <StatusCard icon="💧" title="STP" status={stp.status} exceptions={stp.exceptions}
-          onPress={() => go('mep/stp')}>
-          <Row k="Inlet / Outlet (today)" v={`${num(stp.inlet_received_kl, 1)} / ${num(stp.outlet_used_kl, 1)} KL`} />
-          <Row k="Bypass (today)" v={`${num(stp.bypass_kl, 1)} KL`} warn={!!(stp.bypass_kl && stp.bypass_kl > 0)} />
-          <Row k="pH" v={stp.ph == null ? '—' : `${num(stp.ph, 1)}${stp.ph_in_range === false ? ' (out)' : ''}`} warn={stp.ph_in_range === false} />
-          <Row k="TDS" v={stp.tds == null ? '—' : `${num(stp.tds)} ppm${stp.tds_ok === false ? ' (high)' : ''}`} warn={stp.tds_ok === false} />
-          <Row k="Final-tank colour" v={stp.colour_logged ? 'Logged' : '—'} />
-          <Row k="Shift logs" v={`${stp.shifts_logged}/${stp.shifts_total}`} warn={stp.shifts_logged < stp.shifts_total} />
-        </StatusCard>
-      )}
+export function StpBody({ c }: { c: StpCardOut }) {
+  return (
+    <View style={styles.body}>
+      <Row k="Inlet / Outlet (today)" v={`${num(c.inlet_received_kl, 1)} / ${num(c.outlet_used_kl, 1)} KL`} />
+      <Row k="Bypass (today)" v={`${num(c.bypass_kl, 1)} KL`} warn={!!(c.bypass_kl && c.bypass_kl > 0)} />
+      <Row k="pH" v={c.ph == null ? '—' : `${num(c.ph, 1)}${c.ph_in_range === false ? ' (out)' : ''}`} warn={c.ph_in_range === false} />
+      <Row k="TDS" v={c.tds == null ? '—' : `${num(c.tds)} ppm${c.tds_ok === false ? ' (high)' : ''}`} warn={c.tds_ok === false} />
+      <Row k="Final-tank colour" v={c.colour_logged ? 'Logged' : '—'} />
+      <Row k="Shift logs" v={`${c.shifts_logged}/${c.shifts_total}`} warn={c.shifts_logged < c.shifts_total} />
+      <Exceptions status={c.status} items={c.exceptions} />
+    </View>
+  );
+}
 
-      {gas && (
-        <StatusCard icon="🛢️" title="Gas" status={gas.status} exceptions={gas.exceptions}
-          onPress={() => go('gas')}>
-          <Row k="Min pressure" v={gas.min_pressure == null ? '—' : `${num(gas.min_pressure, 2)} ${gas.pressure_unit}`} warn={gas.pressure_low} />
-          {gas.pressures.map((p, i) => (
-            <Text key={i} style={styles.sub}>  {p.point}: {num(p.value, 2)} {p.unit}</Text>
-          ))}
-          <Row k="Cylinders (active)" v={num(gas.active)} />
-          <Row k="Reserve (standby+full)" v={num(gas.reserve)} warn={gas.reserve_empty} />
-          <Row k="Empty / Total" v={`${num(gas.empty)} / ${num(gas.total)}`} />
-          <Row k="Purchased (today)" v={num(gas.purchased_today)} />
-        </StatusCard>
-      )}
+export function GasBody({ c }: { c: GasCardOut }) {
+  return (
+    <View style={styles.body}>
+      <Row k="Min pressure" v={c.min_pressure == null ? '—' : `${num(c.min_pressure, 2)} ${c.pressure_unit}`} warn={c.pressure_low} />
+      {c.pressures.map((p, i) => (
+        <Text key={i} style={styles.sub}>  {p.point}: {num(p.value, 2)} {p.unit}</Text>
+      ))}
+      <Row k="Cylinders (active)" v={num(c.active)} />
+      <Row k="Reserve (standby+full)" v={num(c.reserve)} warn={c.reserve_empty} />
+      <Row k="Empty / Total" v={`${num(c.empty)} / ${num(c.total)}`} />
+      <Row k="Purchased (today)" v={num(c.purchased_today)} />
+      <Exceptions status={c.status} items={c.exceptions} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5), marginBottom: spacing(1.5) },
-  card: { flexGrow: 1, flexBasis: 240, minWidth: 240, maxWidth: 360, borderWidth: 1, borderRadius: radius.md,
-    padding: spacing(1.75), backgroundColor: colors.panel },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginBottom: spacing(1) },
-  icon: { fontSize: 16 },
-  title: { flex: 1, color: colors.textPrimary, fontSize: 15, fontWeight: '800' },
   dot: { width: 10, height: 10, borderRadius: 5 },
+  sumRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
+  sumTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
   body: { gap: 2 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing(1) },
   k: { color: colors.textMuted, fontSize: 12, flexShrink: 1 },
