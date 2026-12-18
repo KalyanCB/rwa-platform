@@ -387,6 +387,27 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
 - Gotcha: `docker exec`/`compose exec -T` consume stdin unreliably — ship scripts as files
   + `docker cp`, or base64-pipe inside a remote `sh -c`, then run; don't pipe via ssh stdin.
 
+## Capture labels, MEP breadcrumbs, opening-reading seed, per-tower fire pump (2026-12-18)
+- **Capture popup showed generic names** (every row "Electrical Metering" / `energy_kwh`):
+  `CaptureModal` rendered `subject_label` (the shared generic location) + raw metric. Fixed to
+  show each item's own `label` ("HT Main — Energy (kWh)", "DG-1 kWh meter") + attrs `section`
+  as sub-tag (f27988b).
+- **Breadcrumb scheme** = `Tenants / Society / Area / [Sub-area] / Form`. MEP checklists opened
+  via `softservices/fill` now read **MEP / <discipline>** (derived from `attrs.department==MEP`
+  + `attrs.group`) instead of "Soft Services"; HK stays under Soft Services. Fixed gas/capture
+  error crumb that dropped the society. All custom reading forms already matched (f27988b).
+- **Opening-reading seed on first-ever meter capture** (7eef2cc): `EntryIn.start` (optional);
+  `submit_log` seeds an OPENING `Reading` dated at start-of-IST-day (attrs `opening_seed`,
+  note "Opening baseline") when `start` given AND no prior reading for that subject+metric, so
+  day-1 consumption (closing − opening) is available and chains after. Capture UI shows an
+  "opening" input ONLY on first capture of an `is_diff==True` meter (no `last_value`). Verified
+  end-to-end on prod (consumption 50 from 1000→1050), test log cleaned up.
+- **Fire Pump Room per tower**: flipped `Fire Pump Room — Daily Checklist` to `area='tower'`
+  (prod data) → fans out over the 7 high-rise towers in the MEP Fire day plan; `MepRoutines`
+  passes `cluster_id`/`loc` to the fill screen so each tower's round records against its tower.
+  ⚠ Clubhouse (kind=clubhouse, has CH fire-pump panel) is NOT a high_rise cluster so it's not
+  yet covered by the per-tower fan-out.
+
 ## MEP / STP / Fire / Gas daily-ops forms + iOS tiles (2026-12-17 → 18)
 - **Electricity** section + animated/now-iOS tile; fixed staff-menu visibility (MEP/Electrician
   couldn't see Electricity — added to `memberItems`, commit 4cf6ce0).
