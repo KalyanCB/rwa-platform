@@ -7,9 +7,13 @@ import type { ReadingLogOut, ReadingTemplateOut, SocietyResponse } from '@rwa/ap
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { WaterTabs } from '../../../../src/WaterTabs';
+import { CaptureModal } from '../../../../src/CaptureModal';
 import { Card, DateField, ErrorText } from '../../../../src/components';
 import { dtIST } from '../../../../src/datetime';
+import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
+
+const CAP_ICON = (name: string): string => (/hour/i.test(name) ? '⏱' : /day|daily/i.test(name) ? '📅' : '💧');
 
 // "Daily Water Reading" -> "Daily"
 const shortLabel = (name: string): string =>
@@ -26,6 +30,11 @@ export default function WaterLogsScreen() {
   const [to, setTo] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [capTid, setCapTid] = useState<string | null>(null); // which template's capture popup is open
+
+  const me = useAuthStore((s) => s.me);
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const canReadings = privileged || (me?.permissions ?? []).includes('readings:view');
 
   // Only query with a date once it's a full YYYY-MM-DD; partial typing is ignored.
   const fromQ = /^\d{4}-\d{2}-\d{2}$/.test(from.trim()) ? from.trim() : '';
@@ -73,14 +82,36 @@ export default function WaterLogsScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
-        { label: 'Water', href: `/society/${id}/water` }, { label: 'Logs' },
+        { label: 'Water', href: `/society/${id}/water` }, { label: 'Consumption Logs' },
       ]} />
       {id && <WaterTabs id={id} active="logs" />}
-      <Text style={styles.title}>Reading Logs</Text>
-      <Text style={styles.subtitle}>
-        {rangeMode ? 'Daily & Hourly rounds in the selected range.' : 'Daily & Hourly rounds — last 24 hours. Pick a date range for more.'} Tap a round to see its tank levels.
-      </Text>
+      <Text style={styles.title}>Consumption Logs</Text>
+      <Text style={styles.subtitle}>Take a Daily or Hourly reading, then review the captured rounds below.</Text>
       <ErrorText>{error}</ErrorText>
+
+      {canReadings && waterTemplates.length > 0 && (
+        <>
+          <Text style={styles.section}>Take a reading</Text>
+          <View style={styles.capGrid}>
+            {waterTemplates.map((t) => (
+              <Pressable key={t.id} onPress={() => setCapTid(t.id)}
+                style={({ pressed }) => [styles.capCard, pressed && { opacity: 0.85 }]}>
+                <Text style={styles.capIcon}>{CAP_ICON(t.name)}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.capTitle}>{shortLabel(t.name)}</Text>
+                  <Text style={styles.capSub}>Tap to enter a round</Text>
+                </View>
+                <Text style={styles.capPlus}>+</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
+
+      <Text style={styles.section}>Captured rounds</Text>
+      <Text style={styles.subtitle}>
+        {rangeMode ? 'Rounds in the selected range.' : 'Last 24 hours. Pick a date range for more.'} Tap a round to see its tank levels.
+      </Text>
 
       <View style={styles.filters}>
         {chip('all', 'All', tplFilter === 'all')}
@@ -122,6 +153,12 @@ export default function WaterLogsScreen() {
         )
       )}
       <View style={{ height: spacing(6) }} />
+
+      {id && capTid && (
+        <CaptureModal id={id} tid={capTid}
+          title={shortLabel(waterTemplates.find((t) => t.id === capTid)?.name ?? '') || undefined}
+          onClose={() => setCapTid(null)} onSaved={load} />
+      )}
     </ScrollView>
   );
 }
@@ -130,6 +167,13 @@ const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 900, width: '100%', alignSelf: 'center' },
   title: { color: colors.textPrimary, fontSize: 24, fontWeight: '700' },
   subtitle: { color: colors.textSecondary, fontSize: 14, marginTop: spacing(0.5), marginBottom: spacing(1.5) },
+  section: { color: colors.textMuted, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing(1.5), marginBottom: spacing(1) },
+  capGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1.5), marginBottom: spacing(1) },
+  capCard: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.25), width: 260, maxWidth: '100%', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.panel, paddingHorizontal: spacing(1.75), paddingVertical: spacing(1.5) },
+  capIcon: { fontSize: 24 },
+  capTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  capSub: { color: colors.textSecondary, fontSize: 12, marginTop: 1 },
+  capPlus: { color: colors.accent, fontSize: 24, fontWeight: '800' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75), marginBottom: spacing(1.25) },
   chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.6) },
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
