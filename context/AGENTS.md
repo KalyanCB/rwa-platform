@@ -1,8 +1,9 @@
 # RWA Platform — AI session bootstrap
 
 Read this first. It's the current state of the project in one page. Deeper detail:
-`context/development-log.md` (what was built, in order) and `context/architecture.md`
-(data model · API · frontend map). Original design docs: `docs/00`–`docs/04`.
+`context/development-log.md` (what was built, in order), `context/architecture.md`
+(data model · API · frontend map), and `context/role-access-matrix.md` (every role →
+what it can do → which sections, plus access gaps). Original design docs: `docs/00`–`docs/04`.
 Source discovery: `docs/discovery/`.
 
 ## What this is

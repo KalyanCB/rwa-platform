@@ -386,3 +386,31 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
   --no-xattrs` on macOS.
 - Gotcha: `docker exec`/`compose exec -T` consume stdin unreliably — ship scripts as files
   + `docker cp`, or base64-pipe inside a remote `sh -c`, then run; don't pipe via ssh stdin.
+
+## MEP / STP / Fire / Gas daily-ops forms + iOS tiles (2026-12-17 → 18)
+- **Electricity** section + animated/now-iOS tile; fixed staff-menu visibility (MEP/Electrician
+  couldn't see Electricity — added to `memberItems`, commit 4cf6ce0).
+- **STP** section (Readings engine, group `STP Readings`): dashboard (inlet/outlet RL →
+  water received/used, day-bounded), consumption capture, records. Later added **STP Shift
+  Log** — a bespoke mixed-field capture (`attrs.form='shift_log'`, rendered by
+  `StpShiftLogForm`): shift picker (Morning/Afternoon/Night), 6 tank levels with **%/KL**
+  toggle, sand/carbon **filter backwash** (Done/Not-done + required evidence photo), final-tank
+  **chlorine (L)**, **colour evidence** photo+note, **pH**, **TDS**, **alum** added. Shift is
+  carried on every entry's `attrs` + the log `notes`.
+- **Fire** section: block-wise daily alarm status; activated → floor/flat captured.
+- **Gas Bank** section (NEW, own tile/dashboard/forms/records; `app/api/v1/gas.py`,
+  `schemas/gas.py`, group `Gas Readings`): **Gas Bank Report** (daily cylinder counts
+  Active/Standby/Full/Empty per bank A,B&C · D&E · F&G, **total = sum**, + cylinders
+  purchased; `GasBankForm` grid with live per-bank total) and **Gas Pressure Log** (manifold
+  pressure at ABC/DE/FG × Front/Second + basement supply-pipes OK/Issue, every 1–2 hrs;
+  `GasPressureForm`). Dashboard rolls up per-bank + grand totals + latest pressure round.
+- **MEP checklists** (Checklist engine, dept MEP, mirror the Water Pump shift log):
+  **Lift Operational Status** (passenger of 20 / service of 8) and **STP Motors — Daily Shift
+  Log** (per-motor sections × the same 7 checks as the Domestic/Kitchen pump sections).
+- **Home tiles**: replaced the animated tiles with **iOS-style glossy squircle app icons**
+  (`AppIconTile` + `react-native-svg` gradient; one vivid gradient per section). Old animated
+  components parked in `frontend/_animated_tiles_backup/`.
+- **Pending (flagged, not built):** Power-Failure (outage windows) + Diesel-Receipts (printable
+  slip) forms; short-video evidence pipeline (storage is image-only today).
+- See **role-access-matrix.md** for the full per-role × capability × location map and the
+  access gaps it surfaced (notably: MEP can't currently reach its own Soft Services checklists).
