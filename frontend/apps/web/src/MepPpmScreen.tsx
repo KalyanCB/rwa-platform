@@ -8,6 +8,7 @@ import { api } from './api';
 import { Breadcrumb } from './Breadcrumb';
 import { Button, Card, ErrorText } from './components';
 import { MepTabs } from './MepTabs';
+import { PpmCalendar } from './PpmCalendar';
 import { useAuthStore } from './store';
 import { colors, radius, spacing } from './theme';
 
@@ -23,6 +24,7 @@ export function MepPpmScreen() {
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [scope, setScope] = useState<PpmScopeOut | null>(null);
+  const [view, setView] = useState<'scope' | 'calendar'>('scope');
   const [open, setOpen] = useState<string | null>(null);       // expanded class key
   const [rows, setRows] = useState<Record<string, PpmAssetRow[]>>({});
   const [chk, setChk] = useState<Record<string, PpmChecklistOut>>({});
@@ -81,7 +83,16 @@ export function MepPpmScreen() {
         meters stay out of scope.
       </Text>
 
-      {!scope ? <ActivityIndicator style={{ marginTop: spacing(3) }} /> : (
+      <View style={styles.toggle}>
+        <Pressable onPress={() => setView('scope')} style={[styles.tgBtn, view === 'scope' && styles.tgOn]}>
+          <Text style={[styles.tgTxt, view === 'scope' && styles.tgTxtOn]}>Scope</Text>
+        </Pressable>
+        <Pressable onPress={() => setView('calendar')} style={[styles.tgBtn, view === 'calendar' && styles.tgOn]}>
+          <Text style={[styles.tgTxt, view === 'calendar' && styles.tgTxtOn]}>52-week calendar</Text>
+        </Pressable>
+      </View>
+
+      {view === 'calendar' ? (id ? <PpmCalendar id={id} /> : null) : !scope ? <ActivityIndicator style={{ marginTop: spacing(3) }} /> : (
         <>
           <Card>
             <View style={styles.statRow}>
@@ -181,6 +192,11 @@ const styles = StyleSheet.create({
   container: { padding: spacing(2), paddingBottom: spacing(6), maxWidth: 820, width: '100%', alignSelf: 'center' },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800', marginTop: spacing(1) },
   subtitle: { color: colors.textSecondary, fontSize: 13, marginBottom: spacing(1.5), lineHeight: 19 },
+  toggle: { flexDirection: 'row', gap: spacing(0.5), marginBottom: spacing(1.5), alignSelf: 'flex-start', backgroundColor: colors.panel, borderRadius: radius.md, padding: 3 },
+  tgBtn: { paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.75), borderRadius: radius.sm },
+  tgOn: { backgroundColor: colors.accent },
+  tgTxt: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  tgTxtOn: { color: '#0b0f14' },
   statRow: { flexDirection: 'row', gap: spacing(1), marginBottom: spacing(1.5) },
   stat2: { flex: 1, alignItems: 'center' },
   statN: { fontSize: 24, fontWeight: '800' },

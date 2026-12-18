@@ -879,6 +879,15 @@ export interface PpmChecklistOut {
   ppm_class: string; template_id: string | null; name: string;
   cadence: string; is_default: boolean; sections: PpmChecklistSection[];
 }
+export interface PpmCalRow {
+  asset_id: string; name: string; identifier: string | null; location: string | null;
+  class_key: string; class_label: string; system: string; statutory: boolean;
+  cells: Record<string, string>;   // week "1".."52" -> code W/M/Q/H/A
+}
+export interface PpmCalendarOut {
+  year: number; weeks: number; service_total: number; statutory_assets: number;
+  weekly_load: number[]; rows: PpmCalRow[];
+}
 
 export interface FireTankLevel { block: string; kl: number | null; reserve_kl: number | null; low: boolean; }
 export interface FireCardOut {

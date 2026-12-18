@@ -104,6 +104,8 @@ export type {
   AutoClassifyResult,
   PpmChecklistSection,
   PpmChecklistOut,
+  PpmCalRow,
+  PpmCalendarOut,
   GlanceEB,
   GlancePower,
   GlanceDiesel,

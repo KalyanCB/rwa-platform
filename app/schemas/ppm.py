@@ -55,3 +55,24 @@ class PpmChecklistOut(BaseModel):
     cadence: str
     is_default: bool              # true = the shared generic PM (no class-specific one yet)
     sections: list[PpmChecklistSection]
+
+
+class PpmCalRow(BaseModel):
+    asset_id: UUID
+    name: str
+    identifier: str | None
+    location: str | None
+    class_key: str
+    class_label: str
+    system: str
+    statutory: bool
+    cells: dict[int, str]         # week (1..52) -> level code W/M/Q/H/A
+
+
+class PpmCalendarOut(BaseModel):
+    year: int
+    weeks: int
+    service_total: int            # total planned services across the year
+    statutory_assets: int
+    weekly_load: list[int]        # services per week (len 52) — the smoothing/workload bar
+    rows: list[PpmCalRow]

@@ -16,11 +16,12 @@ from app.db.session import tenant_session
 from app.models.assets import Asset, AssetType
 from app.models.locations import Location
 from app.models.softservices import ChecklistSection, ChecklistTask, ChecklistTemplate
+from app.ppm.calendar import WEEKS, plan_asset, weekly_load
 from app.ppm.checklists import DEFAULT_MARKER, GENERIC_PM, PPM_GROUP
 from app.ppm.taxonomy import BY_KEY, CLASSES, classify
 from app.schemas.ppm import (
-    AutoClassifyResult, PpmAssetRow, PpmChecklistOut, PpmChecklistSection, PpmClassRow,
-    PpmScopeOut, SetPpmClass,
+    AutoClassifyResult, PpmAssetRow, PpmCalendarOut, PpmCalRow, PpmChecklistOut,
+    PpmChecklistSection, PpmClassRow, PpmScopeOut, SetPpmClass,
 )
 
 router = APIRouter()
@@ -213,3 +214,35 @@ def ppm_checklist(society_id: UUID, ppm_class: str) -> PpmChecklistOut:
             cadence=str((tpl.attrs or {}).get("cadence", "quarterly")),
             is_default=specific is None, sections=_sections_of(db, tpl.id),
         )
+
+
+@router.get("/societies/{society_id}/ppm/calendar", response_model=PpmCalendarOut,
+            dependencies=[Depends(require_exec_view)])
+def ppm_calendar(society_id: UUID, year: int | None = None) -> PpmCalendarOut:
+    """The 52-week plan for every PPM-scoped asset — cadence-driven, smoothed, statutory-anchored."""
+    from datetime import date
+    yr = year or date.today().year
+    with tenant_session(society_id) as db:
+        recs = db.execute(
+            select(Asset.id, Asset.name, Asset.identifier, Asset.ppm_class, Location)
+            .join(Location, Location.id == Asset.location_id, isouter=True)
+            .where(Asset.society_id == society_id, Asset.ppm_class.isnot(None))
+        ).all()
+        rows: list[PpmCalRow] = []
+        for aid, name, ident, cls_key, loc in recs:
+            cls = BY_KEY.get(cls_key)
+            if cls is None:
+                continue
+            cells = plan_asset(str(aid), cls.levels, cls.system, cls.statutory)
+            rows.append(PpmCalRow(
+                asset_id=aid, name=name or ident or "—", identifier=ident, location=_loc_label(loc),
+                class_key=cls.key, class_label=cls.label, system=cls.system, statutory=cls.statutory,
+                cells=cells,
+            ))
+    rows.sort(key=lambda r: (r.system, r.class_label, r.name))
+    load = weekly_load([r.cells for r in rows])
+    return PpmCalendarOut(
+        year=yr, weeks=WEEKS, service_total=sum(load),
+        statutory_assets=sum(1 for r in rows if r.statutory),
+        weekly_load=load, rows=rows,
+    )
