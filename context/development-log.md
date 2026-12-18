@@ -478,3 +478,13 @@ picker), `src/ElectricityGroupScreen.tsx` wrapper, routes `electricity/{eb,dg,di
 All capture paths set `template_id` (submit_log / createDieselReceipt) so rounds surface in logs.
 Nav = the tabs; access = ElectricityTabs `readings:view` gate (unchanged). Prod electricity logs
 are currently empty (no rounds captured yet); verified display e2e with a throwaway local log.
+
+## 2026-12-18 — STP consolidated into one Logs tab (a0c5233)
+Same restructure for STP. Replaced the per-template strip (Reading · Shift Log · Records) with a
+single **Logs** tab = capture entries on top + captured rounds below (reused `ReadingGroupBody`):
+STP Water Consumption (popup) + STP Shift Log (full-page `shift_log` form). Final STP strip =
+**Dashboard · Logs · Equipment** (Equipment = STP-motor MEP checklists, split earlier). New
+`src/StpGroupScreen.tsx` + `stp/logs.tsx`; `StpTabs` → 3 static tabs (Logs stays active on the
+capture route); `stp/records` → redirect to `stp/logs`. Added shift-log (📋) / water (💧) icons to
+ReadingGroupBody. Both capture paths set `template_id` (submitReadingLog). Nav = tabs, access =
+`readings:view` (Equipment = EQUIP_ROLES). Verified display e2e with a throwaway local STP log.
