@@ -503,3 +503,18 @@ Extended the "capture + rounds" + Equipment pattern across the remaining MEP are
 All new checklists: department=MEP → require_softservice_fill (Electrician/MEP/MEP Sup etc.); nav =
 Equipment tab (EQUIP_ROLES). Rounds filtered client-side by template_id. Verified e2e locally
 (DG/Gas via throwaway logs; Fire alarm navigates to block form); prod checklists confirmed via API.
+
+## 2026-12-18 — Dedicated MEP area; MEP removed from Soft Services (e6add6e)
+MEP checklists now live under their own **MEP** tile instead of Soft Services. New
+`/society/{id}/mep` with a tab per discipline — **Water · STP · Electricity · Fire · Lifts** — each
+running the full MEP daily-routines engine (assign to MEP Sup/Plumber/Electrician · Planned for
+Today · freeze · tap-to-fill), reused from the dept='MEP' day plan (`_build_day_plan`) and filtered
+client-side by ChecklistTemplate `attrs.group`. Files: `src/MepTabs.tsx` (MEP_DISCIPLINES group map +
+MEP_ROLES gate), `src/MepRoutines.tsx` (the engine), `src/MepDisciplineScreen.tsx`, routes
+`mep/{water,stp,electricity,fire,lift}.tsx` + `mep/index.tsx`→water. Two-way access preserved: the
+per-area Equipment tabs (Water/STP/Electricity/Fire) still open the same shared fill flow.
+Soft Services: MEP dropped from `HK_ROLES` (nav), the department picker and `DEPT_FOR_ROLE` — it is
+Housekeeping-only there now; MEP templates untouched. Lift Operational Status tagged
+`attrs.group='lift'`. Verified on prod: MEP day plan = 9 items (Water 3 / STP 1 / Electricity 1 /
+Fire 3 / Lifts 1), each landing in the right tab. MEP tile gated by MEP_ROLES; fill still enforced
+by require_softservice_fill.
