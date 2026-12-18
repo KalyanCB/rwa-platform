@@ -396,9 +396,11 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
   created the 4 roles with DEFAULT_STAFF (assets:view, readings:view, readings:submit). The whole
   readings router is `require_console` → staff need `readings:<view|submit>` (matched to path).
   **Gotcha for future roles**: after adding to STAFF_ROLES, run `_seed_roles` for each live society.
-- **STP Shift Log tanks**: single "Aeration tank (MBBR/SBR)" + "Equalization tank" renamed to
-  **Aeration Tank 1 / Aeration Tank 2** (plant has 2 aeration tanks, no separate equalization).
-  Item labels only (ids 98b610c2…, e7724370…); readings engine, no migration.
+- **STP Shift Log tanks**: renamed the single aeration tank into **Aeration Tank 1 / Aeration
+  Tank 2** (ids 98b610c2…, e7724370…) AND kept a separate **Equalization tank** (re-added as new
+  item 511fe485… at order 1). Final tank-level order: Raw/Collection sump · Equalization · Aeration
+  Tank 1 · Aeration Tank 2 · Clarifier/Settling · Filter feed · Treated/Final. Readings engine,
+  data-only, no migration.
 
 ## Operator roles + maker-checker policy + STP operator logins (2026-12-18, commit 949a407)
 - **New staff roles**: `STP Operator`, `Gas Operator`, `Fire Operator` (+ `HK Supervisor`, which
