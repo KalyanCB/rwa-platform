@@ -41,3 +41,17 @@ class AutoClassifyResult(BaseModel):
 
 class SetPpmClass(BaseModel):
     ppm_class: str | None         # null clears (removes from PPM scope)
+
+
+class PpmChecklistSection(BaseModel):
+    name: str
+    tasks: list[str]
+
+
+class PpmChecklistOut(BaseModel):
+    ppm_class: str
+    template_id: UUID | None      # the ChecklistTemplate backing it (editable in the form builder)
+    name: str
+    cadence: str
+    is_default: bool              # true = the shared generic PM (no class-specific one yet)
+    sections: list[PpmChecklistSection]

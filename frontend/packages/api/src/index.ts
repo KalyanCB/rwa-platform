@@ -102,6 +102,8 @@ export type {
   PpmScopeOut,
   PpmAssetRow,
   AutoClassifyResult,
+  PpmChecklistSection,
+  PpmChecklistOut,
   GlanceEB,
   GlancePower,
   GlanceDiesel,

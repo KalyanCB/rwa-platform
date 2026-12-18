@@ -73,6 +73,7 @@ import type {
   PpmScopeOut,
   PpmAssetRow,
   AutoClassifyResult,
+  PpmChecklistOut,
   StpDashboardOut,
   FireDashboardOut,
   GasDashboardOut,
@@ -271,6 +272,8 @@ export interface RwaApi {
     ppmAutoClassify: (societyId: string) => Promise<AutoClassifyResult>;
     ppmReview: (societyId: string, opts?: { cls?: string; only?: string; limit?: number }) => Promise<PpmAssetRow[]>;
     setPpmClass: (societyId: string, assetId: string, ppmClass: string | null) => Promise<PpmAssetRow>;
+    ppmChecklist: (societyId: string, ppmClass: string) => Promise<PpmChecklistOut>;
+    ppmDefaultChecklist: (societyId: string) => Promise<PpmChecklistOut>;
     stpDashboard: (societyId: string, date?: string) => Promise<StpDashboardOut>;
     fireDashboard: (societyId: string, date?: string) => Promise<FireDashboardOut>;
     gasDashboard: (societyId: string, date?: string) => Promise<GasDashboardOut>;
@@ -554,6 +557,10 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       },
       setPpmClass: (societyId, assetId, ppmClass) =>
         client.patch<PpmAssetRow>(`${s(societyId)}/assets/${assetId}/ppm-class`, { ppm_class: ppmClass }),
+      ppmChecklist: (societyId, ppmClass) =>
+        client.get<PpmChecklistOut>(`${s(societyId)}/ppm/checklist/${ppmClass}`),
+      ppmDefaultChecklist: (societyId) =>
+        client.post<PpmChecklistOut>(`${s(societyId)}/ppm/default-checklist`, {}),
       stpDashboard: (societyId, date) =>
         client.get<StpDashboardOut>(`${s(societyId)}/stp/dashboard${date ? `?date=${date}` : ''}`),
       fireDashboard: (societyId, date) =>

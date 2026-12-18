@@ -15,9 +15,12 @@ from app.auth.deps import require_exec_view, require_staff_assign
 from app.db.session import tenant_session
 from app.models.assets import Asset, AssetType
 from app.models.locations import Location
+from app.models.softservices import ChecklistSection, ChecklistTask, ChecklistTemplate
+from app.ppm.checklists import DEFAULT_MARKER, GENERIC_PM, PPM_GROUP
 from app.ppm.taxonomy import BY_KEY, CLASSES, classify
 from app.schemas.ppm import (
-    AutoClassifyResult, PpmAssetRow, PpmClassRow, PpmScopeOut, SetPpmClass,
+    AutoClassifyResult, PpmAssetRow, PpmChecklistOut, PpmChecklistSection, PpmClassRow,
+    PpmScopeOut, SetPpmClass,
 )
 
 router = APIRouter()
@@ -137,4 +140,76 @@ def set_ppm_class(society_id: UUID, asset_id: UUID, payload: SetPpmClass) -> Ppm
             id=a.id, name=a.name, identifier=a.identifier, location=_loc_label(loc),
             discipline=atype.code if atype else None,
             ppm_class=a.ppm_class, suggested=None,
+        )
+
+
+def _sections_of(db, template_id: UUID) -> list[PpmChecklistSection]:
+    secs = db.execute(
+        select(ChecklistSection).where(ChecklistSection.template_id == template_id)
+        .order_by(ChecklistSection.display_order)
+    ).scalars().all()
+    out: list[PpmChecklistSection] = []
+    for s in secs:
+        tasks = db.execute(
+            select(ChecklistTask.text).where(ChecklistTask.section_id == s.id, ChecklistTask.active.is_(True))
+            .order_by(ChecklistTask.display_order)
+        ).scalars().all()
+        out.append(PpmChecklistSection(name=s.name, tasks=list(tasks)))
+    return out
+
+
+def _ensure_default_template(db, society_id: UUID) -> ChecklistTemplate:
+    """Create the generic PM checklist as a real (editable) ChecklistTemplate if it doesn't exist."""
+    tpl = db.execute(select(ChecklistTemplate).where(
+        ChecklistTemplate.society_id == society_id,
+        ChecklistTemplate.attrs[DEFAULT_MARKER].astext == "true")).scalars().first()
+    if tpl is not None:
+        return tpl
+    tpl = ChecklistTemplate(
+        society_id=society_id, name=GENERIC_PM["name"], kind="checklist", area="common_area",
+        description="Generic preventive-maintenance checklist for PPM equipment.",
+        attrs={"group": PPM_GROUP, "department": "MEP", "cadence": GENERIC_PM["cadence"], DEFAULT_MARKER: True},
+    )
+    db.add(tpl)
+    db.flush()
+    for si, sec in enumerate(GENERIC_PM["sections"]):
+        s = ChecklistSection(society_id=society_id, template_id=tpl.id, name=sec["name"], display_order=si)
+        db.add(s)
+        db.flush()
+        for ti, text in enumerate(sec["tasks"]):
+            db.add(ChecklistTask(society_id=society_id, section_id=s.id, text=text, display_order=ti))
+    db.flush()
+    return tpl
+
+
+@router.post("/societies/{society_id}/ppm/default-checklist", response_model=PpmChecklistOut,
+             dependencies=[Depends(require_staff_assign)])
+def ppm_default_checklist(society_id: UUID) -> PpmChecklistOut:
+    """Create (idempotently) the shared generic PM checklist via the form builder and return it."""
+    with tenant_session(society_id) as db:
+        tpl = _ensure_default_template(db, society_id)
+        db.flush()
+        return PpmChecklistOut(
+            ppm_class="*", template_id=tpl.id, name=tpl.name,
+            cadence=str((tpl.attrs or {}).get("cadence", "quarterly")), is_default=True,
+            sections=_sections_of(db, tpl.id),
+        )
+
+
+@router.get("/societies/{society_id}/ppm/checklist/{ppm_class}", response_model=PpmChecklistOut,
+            dependencies=[Depends(require_exec_view)])
+def ppm_checklist(society_id: UUID, ppm_class: str) -> PpmChecklistOut:
+    """The PM checklist for a class — a class-specific template if one exists, else the generic one."""
+    if ppm_class not in BY_KEY:
+        raise HTTPException(status_code=404, detail=f"unknown ppm_class '{ppm_class}'")
+    with tenant_session(society_id) as db:
+        specific = db.execute(select(ChecklistTemplate).where(
+            ChecklistTemplate.society_id == society_id,
+            ChecklistTemplate.attrs["ppm_class"].astext == ppm_class)).scalars().first()
+        tpl = specific or _ensure_default_template(db, society_id)
+        db.flush()
+        return PpmChecklistOut(
+            ppm_class=ppm_class, template_id=tpl.id, name=tpl.name,
+            cadence=str((tpl.attrs or {}).get("cadence", "quarterly")),
+            is_default=specific is None, sections=_sections_of(db, tpl.id),
         )

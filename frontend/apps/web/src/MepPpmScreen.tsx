@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { PpmAssetRow, PpmScopeOut, SocietyResponse } from '@rwa/api';
+import type { PpmAssetRow, PpmChecklistOut, PpmScopeOut, SocietyResponse } from '@rwa/api';
 
 import { api } from './api';
 import { Breadcrumb } from './Breadcrumb';
@@ -25,6 +25,7 @@ export function MepPpmScreen() {
   const [scope, setScope] = useState<PpmScopeOut | null>(null);
   const [open, setOpen] = useState<string | null>(null);       // expanded class key
   const [rows, setRows] = useState<Record<string, PpmAssetRow[]>>({});
+  const [chk, setChk] = useState<Record<string, PpmChecklistOut>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -52,6 +53,9 @@ export function MepPpmScreen() {
     if (!rows[key] && id) {
       const r = await api.admin.ppmReview(id, { cls: key, limit: 500 });
       setRows((m) => ({ ...m, [key]: r }));
+    }
+    if (!chk[key] && id) {
+      api.admin.ppmChecklist(id, key).then((c) => setChk((m) => ({ ...m, [key]: c }))).catch(() => {});
     }
   };
 
@@ -114,6 +118,19 @@ export function MepPpmScreen() {
                         {c.suggested > 0 && <Text style={[styles.badge, styles.bSugg]}>{c.suggested} ?</Text>}
                       </View>
                     </Pressable>
+                    {expanded && chk[c.key] && (
+                      <View style={styles.chkWrap}>
+                        <Text style={styles.chkHead}>
+                          PM CHECKLIST · {chk[c.key]!.name}{chk[c.key]!.is_default ? ' (generic)' : ''} · {chk[c.key]!.cadence}
+                        </Text>
+                        {chk[c.key]!.sections.map((sec) => (
+                          <View key={sec.name} style={{ marginTop: spacing(0.5) }}>
+                            <Text style={styles.chkSec}>{sec.name}</Text>
+                            {sec.tasks.map((t, i) => <Text key={i} style={styles.chkTask}>•  {t}</Text>)}
+                          </View>
+                        ))}
+                      </View>
+                    )}
                     {expanded && (
                       <View style={styles.reviewWrap}>
                         {!list ? <ActivityIndicator /> : list.map((a) => (
@@ -178,6 +195,10 @@ const styles = StyleSheet.create({
   badge: { fontSize: 12, fontWeight: '700', paddingHorizontal: spacing(1), paddingVertical: 3, borderRadius: radius.sm, overflow: 'hidden' },
   bTagged: { backgroundColor: 'rgba(52,199,89,0.15)', color: colors.positive },
   bSugg: { backgroundColor: 'rgba(255,179,0,0.15)', color: colors.warning },
+  chkWrap: { marginTop: spacing(1), borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing(1), backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: radius.sm, padding: spacing(1) },
+  chkHead: { color: colors.accent, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
+  chkSec: { color: colors.textSecondary, fontSize: 12, fontWeight: '700', marginBottom: 2 },
+  chkTask: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
   reviewWrap: { marginTop: spacing(1), borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing(1), gap: spacing(0.5) },
   aRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingVertical: spacing(0.75) },
   aName: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },

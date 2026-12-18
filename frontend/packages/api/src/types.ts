@@ -874,6 +874,11 @@ export interface PpmAssetRow {
   discipline: string | null; ppm_class: string | null; suggested: string | null;
 }
 export interface AutoClassifyResult { applied: number; }
+export interface PpmChecklistSection { name: string; tasks: string[]; }
+export interface PpmChecklistOut {
+  ppm_class: string; template_id: string | null; name: string;
+  cadence: string; is_default: boolean; sections: PpmChecklistSection[];
+}
 
 export interface FireTankLevel { block: string; kl: number | null; reserve_kl: number | null; low: boolean; }
 export interface FireCardOut {
