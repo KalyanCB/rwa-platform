@@ -28,10 +28,9 @@ export default function StaffFill() {
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   // Maker-checker: FM/AFM fill & submit, CRM / Security Officer verify.
-  // Policy: field + supervisor staff ENTER the deployment sheet; FM/AFM and above VERIFY.
-  const canSubmit = privileged || ['FM', 'AFM', 'MC', 'Security Officer', 'ASO',
-    'HK Supervisor', 'MEP Supervisor', 'MEP', 'Plumber', 'Electrician',
-    'STP Operator', 'Gas Operator', 'Fire Operator'].includes(me?.role ?? '');
+  // Policy: deployments are entered by ops leads only (AFM/FM/SO/CRM); FM/AFM and above VERIFY.
+  // (Checklists, by contrast, are entered by field + supervisor staff.)
+  const canSubmit = privileged || ['AFM', 'FM', 'Security Officer', 'CRM'].includes(me?.role ?? '');
   const canVerify = privileged || ['FM', 'AFM'].includes(me?.role ?? '');
   const canEdit = canSubmit;  // editing the sheet = (re)submitting it
 

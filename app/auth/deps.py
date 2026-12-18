@@ -245,13 +245,9 @@ def require_finance_use(request: Request, principal: Principal = Depends(get_pri
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM/Accountant/MC required")
 
 
-# Staff Assignment (Daily Staff Deployment sheet) — the ops leads plus the field supervisors who
-# run their own team's roster (HK Supervisor, MEP Supervisor, the MEP operators).
-STAFF_ASSIGN_ROLES = {
-    "AFM", "Security Officer", "ASO", "FM", "CRM", "MC",
-    "HK Supervisor", "MEP Supervisor", "MEP", "Plumber", "Electrician",
-    "STP Operator", "Gas Operator", "Fire Operator",
-}
+# Staff Assignment (Daily Staff Deployment sheet) — ops leads only: AFM / FM / Security Officer /
+# CRM (+ committee/app admin). Field staff do NOT touch deployments (unlike checklists).
+STAFF_ASSIGN_ROLES = {"AFM", "FM", "Security Officer", "CRM"}
 
 
 def require_staff_assign(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -264,13 +260,9 @@ def require_staff_assign(request: Request, principal: Principal = Depends(get_pr
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/SO/CRM/MC required")
 
 
-# Deployment-sheet maker-checker: field + supervisor staff ENTER (fill & save the roster); FM/AFM
-# and above VERIFY (committee/app admin handled by tier/kind). A submitter can't verify their own.
-STAFF_SUBMIT_ROLES = {
-    "Security Officer", "ASO", "FM", "AFM", "MC",
-    "HK Supervisor", "MEP Supervisor", "MEP", "Plumber", "Electrician",
-    "STP Operator", "Gas Operator", "Fire Operator",
-}
+# Deployment-sheet maker-checker: ops leads AFM / FM / Security Officer / CRM ENTER (fill & save the
+# roster); FM/AFM and above VERIFY (committee/app admin via tier/kind). A submitter can't verify own.
+STAFF_SUBMIT_ROLES = {"AFM", "FM", "Security Officer", "CRM"}
 STAFF_VERIFY_ROLES = {"AFM", "FM"}
 
 
