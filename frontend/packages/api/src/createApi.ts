@@ -94,6 +94,8 @@ import type {
   StaffDeploymentOut,
   StaffDeploymentSaveIn,
   StaffInsightsOut,
+  StaffDeploySummaryOut,
+  StaffDeployHistoryOut,
   ChecklistTemplateDetail,
   ChecklistTemplateCreate,
   ChecklistTemplateUpdate,
@@ -307,6 +309,8 @@ export interface RwaApi {
     saveStaffDeployment: (societyId: string, templateId: string, body: StaffDeploymentSaveIn, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
     verifyStaffDeployment: (societyId: string, templateId: string, body?: { actor?: string | null }, day?: string, shift?: string) => Promise<StaffDeploymentOut>;
     getStaffInsights: (societyId: string, templateId: string, params?: { day?: string; windowDays?: number }) => Promise<StaffInsightsOut>;
+    getStaffDeploymentsSummary: (societyId: string, day?: string) => Promise<StaffDeploySummaryOut[]>;
+    getStaffDeploymentsHistory: (societyId: string, limit?: number) => Promise<StaffDeployHistoryOut[]>;
     // Service Contracts (MC-governed manpower contract per department; roster = agreed capacity)
     listServiceContracts: (societyId: string) => Promise<ServiceContractOut[]>;
     upsertServiceContract: (societyId: string, body: ServiceContractIn) => Promise<ServiceContractOut>;
@@ -705,6 +709,10 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         const qs = q.toString();
         return client.get<StaffInsightsOut>(`${s(societyId)}/staff-deployments/${templateId}/insights${qs ? `?${qs}` : ''}`);
       },
+      getStaffDeploymentsSummary: (societyId, day) =>
+        client.get<StaffDeploySummaryOut[]>(`${s(societyId)}/staff-deployments-summary${day ? `?day=${day}` : ''}`),
+      getStaffDeploymentsHistory: (societyId, limit) =>
+        client.get<StaffDeployHistoryOut[]>(`${s(societyId)}/staff-deployments-history${limit != null ? `?limit=${limit}` : ''}`),
       // Service Contracts (MC-governed manpower contract per department; roster = agreed capacity)
       listServiceContracts: (societyId) => client.get<ServiceContractOut[]>(`${s(societyId)}/service-contracts`),
       upsertServiceContract: (societyId, body) => client.put<ServiceContractOut>(`${s(societyId)}/service-contracts`, body),

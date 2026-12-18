@@ -72,6 +72,8 @@ from app.schemas.softservices import (
     StaffDeploymentOut,
     StaffDeploymentSaveIn,
     StaffDeploymentVerifyIn,
+    StaffDeployHistoryOut,
+    StaffDeploySummaryOut,
     StaffInsightsOut,
     StaffLineOut,
     SubmissionCreate,
@@ -1365,6 +1367,82 @@ def _present_by_shift(db, template_id: UUID, day: date) -> dict[str, int]:
     for sh, m, f in rows:
         out[_shift_key(sh)] = out.get(_shift_key(sh), 0) + int(m) + int(f)
     return out
+
+
+def _deploy_status(db, template_id: UUID, day: date) -> str:
+    """Aggregate status across a layout's sheets for the day (shift layouts have several):
+    verified if every sheet-with-data is verified, else submitted if any is, else draft;
+    empty if no sheet has been filled (a bare GET auto-creates an empty draft — ignore those)."""
+    rows = db.execute(
+        select(StaffDeployment.status, func.count(StaffDeploymentLine.id))
+        .outerjoin(StaffDeploymentLine, StaffDeploymentLine.deployment_id == StaffDeployment.id)
+        .where(StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day)
+        .group_by(StaffDeployment.id, StaffDeployment.status)
+    ).all()
+    active = [st for st, nlines in rows if (nlines or 0) > 0 or st in ("submitted", "verified")]
+    if not active:
+        return "empty"
+    if all(st == "verified" for st in active):
+        return "verified"
+    if any(st in ("submitted", "verified") for st in active):
+        return "submitted"
+    return "draft"
+
+
+@router.get("/societies/{society_id}/staff-deployments-summary",
+            response_model=list[StaffDeploySummaryOut], dependencies=[Depends(require_staff_assign)])
+def staff_deployments_summary(society_id: UUID, day: date | None = None) -> list[StaffDeploySummaryOut]:
+    """Today-at-a-glance for every staff-deployment layout, so the Staff Deployments tiles can
+    show the on-duty headcount + fill status without opening each sheet."""
+    with tenant_session(society_id) as db:
+        d = day or _ist_today()
+        tpl_ids = db.execute(
+            select(ChecklistTemplate.id).where(
+                ChecklistTemplate.society_id == society_id,
+                ChecklistTemplate.kind == "staff", ChecklistTemplate.active.is_(True),
+            )
+        ).scalars().all()
+        out: list[StaffDeploySummaryOut] = []
+        for tid in tpl_ids:
+            total, male, female, has = _present_headcount(db, tid, d)
+            out.append(StaffDeploySummaryOut(
+                template_id=tid, deploy_date=d, filled=has, total=total, male=male, female=female,
+                status=_deploy_status(db, tid, d), shifts=_present_by_shift(db, tid, d),
+            ))
+        return out
+
+
+@router.get("/societies/{society_id}/staff-deployments-history",
+            response_model=list[StaffDeployHistoryOut], dependencies=[Depends(require_staff_assign)])
+def staff_deployments_history(society_id: UUID, limit: int = 60) -> list[StaffDeployHistoryOut]:
+    """Past submitted/verified staff-deployment sheets across all layouts — most recent first,
+    for the history table under the Staff Deployments tiles."""
+    with tenant_session(society_id) as db:
+        rows = db.execute(
+            select(
+                StaffDeployment.template_id, ChecklistTemplate.name, StaffDeployment.deploy_date,
+                StaffDeployment.shift, StaffDeployment.status,
+                StaffDeployment.updated_by, StaffDeployment.updated_at,
+                StaffDeployment.verified_by, StaffDeployment.verified_at,
+                func.coalesce(func.sum(StaffDeploymentLine.male_count), 0),
+                func.coalesce(func.sum(StaffDeploymentLine.female_count), 0),
+            )
+            .join(ChecklistTemplate, ChecklistTemplate.id == StaffDeployment.template_id)
+            .outerjoin(StaffDeploymentLine, StaffDeploymentLine.deployment_id == StaffDeployment.id)
+            .where(StaffDeployment.society_id == society_id,
+                   StaffDeployment.status.in_(["submitted", "verified"]))
+            .group_by(StaffDeployment.id, ChecklistTemplate.name)
+            .order_by(StaffDeployment.deploy_date.desc(), ChecklistTemplate.name, StaffDeployment.shift)
+            .limit(max(1, min(limit, 365)))
+        ).all()
+        out: list[StaffDeployHistoryOut] = []
+        for (tid, tname, d, shift, status, upby, upat, vby, vat, m, f) in rows:
+            out.append(StaffDeployHistoryOut(
+                template_id=tid, template_name=tname, deploy_date=d, shift=shift or "", status=status,
+                total=int(m) + int(f), male=int(m), female=int(f),
+                updated_by=upby, updated_at=upat, verified_by=vby, verified_at=vat,
+            ))
+        return out
 
 
 def agreed_staffing_summary(db, day: date) -> list[dict]:

@@ -1508,6 +1508,30 @@ export interface StaffInsightsOut {
   towers: DeepCleanTowerStatus[];
   overdue_count: number;
 }
+export interface StaffDeploySummaryOut {
+  template_id: string;
+  deploy_date: string;
+  filled: boolean;
+  total: number;
+  male: number;
+  female: number;
+  status: string;                 // empty | draft | submitted | verified
+  shifts: Record<string, number>; // shift key → headcount
+}
+export interface StaffDeployHistoryOut {
+  template_id: string;
+  template_name: string | null;
+  deploy_date: string;
+  shift: string;
+  status: string;
+  total: number;
+  male: number;
+  female: number;
+  updated_by: string | null;
+  updated_at: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+}
 // AFM/FM live coverage board
 export interface ChecklistCoverageCell {
   sub_cluster_id: string | null;

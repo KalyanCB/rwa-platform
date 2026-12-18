@@ -362,6 +362,34 @@ class StaffDeploymentOut(BaseModel):
     total_female: int = 0
 
 
+class StaffDeploySummaryOut(BaseModel):
+    """Today-at-a-glance for one staff-deployment layout — for the Staff Deployments tiles."""
+    template_id: UUID
+    deploy_date: date
+    filled: bool                       # any headcount recorded for the day
+    total: int = 0                     # today's on-duty headcount (largest single shift)
+    male: int = 0
+    female: int = 0
+    status: str = "empty"              # empty | draft | submitted | verified
+    shifts: dict[str, int] = {}        # shift key → headcount (empty for single-fill layouts)
+
+
+class StaffDeployHistoryOut(BaseModel):
+    """One past staff-deployment sheet (submitted/verified) for the history table."""
+    template_id: UUID
+    template_name: str | None = None
+    deploy_date: date
+    shift: str = ""
+    status: str = "submitted"
+    total: int = 0
+    male: int = 0
+    female: int = 0
+    updated_by: str | None = None
+    updated_at: datetime | None = None
+    verified_by: str | None = None
+    verified_at: datetime | None = None
+
+
 class DeepCleanTowerStatus(BaseModel):
     tower_label: str
     last_deep_clean: date | None = None

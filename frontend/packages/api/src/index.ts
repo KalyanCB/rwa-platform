@@ -160,6 +160,8 @@ export type {
   StaffDeploymentOut,
   DeepCleanTowerStatus,
   StaffInsightsOut,
+  StaffDeploySummaryOut,
+  StaffDeployHistoryOut,
   ChecklistCoverageOut,
   ChecklistCoverageTower,
   ChecklistCoverageCell,
