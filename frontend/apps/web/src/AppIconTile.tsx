@@ -19,6 +19,7 @@ const PALETTE: Record<string, Grad> = {
   electricity: ['#ffd45e', '#f59e0b'],
   stp: ['#3ad8c2', '#0e9f8b'],
   fire: ['#ff9a62', '#ef4444'],
+  gas: ['#f6c177', '#d9730d'],
   softservices: ['#a78bfa', '#7c3aed'],
   action: ['#fb7aa8', '#e0407f'],
   payments: ['#8ea2c4', '#4f628a'],

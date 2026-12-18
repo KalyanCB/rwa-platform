@@ -63,6 +63,7 @@ import type {
   EleDashboardOut,
   StpDashboardOut,
   FireDashboardOut,
+  GasDashboardOut,
   ExecDashboard,
   PublicSociety,
   UploadResult,
@@ -244,6 +245,7 @@ export interface RwaApi {
     electricityDashboard: (societyId: string, date?: string) => Promise<EleDashboardOut>;
     stpDashboard: (societyId: string, date?: string) => Promise<StpDashboardOut>;
     fireDashboard: (societyId: string, date?: string) => Promise<FireDashboardOut>;
+    gasDashboard: (societyId: string, date?: string) => Promise<GasDashboardOut>;
     verifyTanker: (societyId: string, readingId: string, body: TankerVerifyIn) => Promise<ReadingOut>;
     getTankerReceipt: (societyId: string, readingId: string) => Promise<TankerReceiptOut>;
     exportInlets: (societyId: string, params?: { from?: string; to?: string; source?: string }) => Promise<Blob>;
@@ -497,6 +499,8 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.get<StpDashboardOut>(`${s(societyId)}/stp/dashboard${date ? `?date=${date}` : ''}`),
       fireDashboard: (societyId, date) =>
         client.get<FireDashboardOut>(`${s(societyId)}/fire/dashboard${date ? `?date=${date}` : ''}`),
+      gasDashboard: (societyId, date) =>
+        client.get<GasDashboardOut>(`${s(societyId)}/gas/dashboard${date ? `?date=${date}` : ''}`),
       verifyTanker: (societyId, readingId, body) =>
         client.post<ReadingOut>(`${s(societyId)}/reading-inlets/${readingId}/verify`, body),
       getTankerReceipt: (societyId, readingId) =>

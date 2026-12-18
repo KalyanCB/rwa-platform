@@ -26,7 +26,7 @@ const FINANCE_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant', 'Security Officer
 // One glyph per section — shared between the console tiles and the hamburger menu.
 const SECTION_ICONS: Record<string, IconName> = {
   exec: 'trending-up', clusters: 'layers', amc: 'file-text', water: 'droplet',
-  electricity: 'zap', stp: 'droplet', fire: 'flame', softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
+  electricity: 'zap', stp: 'droplet', fire: 'flame', gas: 'tank', softservices: 'clipboard', action: 'grid', assets: 'settings', readings: 'activity',
   members: 'users', access: 'lock', approvals: 'check-circle', leases: 'key',
   compliance: 'shield', config: 'settings', payments: 'file-text',
 };
@@ -46,6 +46,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'electricity', title: 'Electricity', desc: 'HT meter · WTP/STP/Clubhouse/tower CSP — total vs common consumption', href: `/society/${id}/electricity`, perm: 'readings:view' },
     { key: 'stp', title: 'STP', desc: 'Sewage treatment — daily inlet/outlet RL → water received & used', href: `/society/${id}/stp`, perm: 'readings:view' },
     { key: 'fire', title: 'Fire', desc: 'Fire alarm system — block-wise daily status, activated floor/flat', href: `/society/${id}/fire`, perm: 'readings:view' },
+    { key: 'gas', title: 'Gas Bank', desc: 'Daily cylinder bank report (A,B&C · D&E · F&G) + manifold pressure log', href: `/society/${id}/gas`, perm: 'readings:view' },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
     { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },
@@ -65,6 +66,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'electricity', title: 'Electricity', desc: 'HT · DG · diesel — consumption split & generation', href: `/society/${id}/electricity`, perm: 'readings:view' },
     { key: 'stp', title: 'STP', desc: 'Sewage treatment — inlet/outlet readings, water received & used', href: `/society/${id}/stp`, perm: 'readings:view' },
     { key: 'fire', title: 'Fire', desc: 'Fire alarm system — block-wise daily status, activated floor/flat', href: `/society/${id}/fire`, perm: 'readings:view' },
+    { key: 'gas', title: 'Gas Bank', desc: 'Daily cylinder bank report (A,B&C · D&E · F&G) + manifold pressure log', href: `/society/${id}/gas`, perm: 'readings:view' },
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
     { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },

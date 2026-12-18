@@ -809,6 +809,34 @@ export interface FireDashboardOut {
   blocks: FireBlockOut[];
   taken_at: string | null;
 }
+export interface GasBankOut {
+  bank: string;
+  active: number | null;
+  standby: number | null;
+  full: number | null;
+  empty: number | null;
+  total: number | null;         // active + standby + full + empty
+}
+export interface GasPressureOut {
+  point: string;
+  value: number | null;
+  unit: string;
+}
+export interface GasDashboardOut {
+  date: string;
+  configured: boolean;
+  banks: GasBankOut[];
+  grand_active: number | null;
+  grand_standby: number | null;
+  grand_full: number | null;
+  grand_empty: number | null;
+  grand_total: number | null;
+  purchased_today: number | null;
+  bank_taken_at: string | null;
+  pressures: GasPressureOut[];
+  basement_status: string | null;
+  pressure_taken_at: string | null;
+}
 export interface ReadingOut {
   id: string;
   log_id: string | null;
