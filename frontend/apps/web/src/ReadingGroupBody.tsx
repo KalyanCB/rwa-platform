@@ -17,7 +17,9 @@ const ICON = (name: string): string =>
     : /diesel/i.test(name) ? '🛢'
     : /dg unit/i.test(name) ? '⚡'
     : /power failure|dg running/i.test(name) ? '🔌'
-    : /electricity reading/i.test(name) ? '📊' : '📝';
+    : /electricity reading/i.test(name) ? '📊'
+    : /shift log/i.test(name) ? '📋'
+    : /consumption|water/i.test(name) ? '💧' : '📝';
 
 // Custom full-page capture forms (navigate) vs generic numeric rounds (popup).
 const isCustom = (t: ReadingTemplateOut) => !!t.attrs?.form;
