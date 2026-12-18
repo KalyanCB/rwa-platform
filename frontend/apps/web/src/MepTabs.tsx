@@ -5,7 +5,7 @@ import { IconTabBar, type IconTabItem } from './IconTabBar';
 import type { IconName } from './icons';
 import { useAuthStore } from './store';
 
-export type MepTab = 'water' | 'stp' | 'electricity' | 'fire' | 'lift';
+export type MepTab = 'water' | 'stp' | 'electricity' | 'fire' | 'lift' | 'job-cards';
 
 // Disciplines under MEP, in order. `groups` are the ChecklistTemplate attrs.group values each owns.
 export const MEP_DISCIPLINES: { key: MepTab; label: string; icon: IconName; groups: string[] }[] = [
@@ -17,7 +17,11 @@ export const MEP_DISCIPLINES: { key: MepTab; label: string; icon: IconName; grou
 ];
 
 // Who can reach the MEP area — the MEP department + the ops leads who plan/verify it.
-export const MEP_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'FM', 'AFM', 'CRM', 'MC'];
+export const MEP_ROLES = [
+  'MEP', 'MEP Supervisor', 'Plumber', 'Electrician',
+  'STP Operator', 'Gas Operator', 'Fire Operator',
+  'FM', 'AFM', 'CRM', 'MC',
+];
 
 /**
  * Tab strip across the MEP area: Water · STP · Electricity · Fire · Lifts. Each tab runs the
@@ -35,5 +39,9 @@ export function MepTabs({ id, active }: { id: string; active: MepTab }) {
     key: d.key, label: d.label, icon: d.icon, active: active === d.key,
     onPress: () => go(`/society/${id}/mep/${d.key}`, active === d.key),
   }));
+  tabs.push({
+    key: 'job-cards', label: 'Job Card', icon: 'clipboard', active: active === 'job-cards',
+    onPress: () => go(`/society/${id}/mep/job-cards`, active === 'job-cards'),
+  });
   return <IconTabBar tabs={tabs} />;
 }

@@ -1602,6 +1602,27 @@ export interface DayPlanOut {
   monthly: DayPlanItemOut[];
   quarterly: DayPlanItemOut[];
 }
+export interface JobCardOut {
+  id: string;
+  title: string;
+  details: string | null;
+  status: string;                      // open | closed
+  opened_by_membership_id: string | null;
+  opened_by_name: string | null;
+  opened_by_role: string | null;
+  started_at: string;
+  closed_at: string | null;
+  closed_by_name: string | null;
+  close_notes: string | null;
+  duration_mins: number | null;
+}
+export interface JobCardCreate {
+  title: string;
+  details?: string | null;
+}
+export interface JobCardClose {
+  close_notes?: string | null;
+}
 export interface DayPlanUpsertIn {
   template_id: string;
   cluster_id?: string | null;   // target a specific tower's row (tower-area forms)

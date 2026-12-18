@@ -4,6 +4,7 @@ from app.models.access import ChangeRequest, Role, RolePermission
 from app.models.action_tracker import ActionItem, ActionItemEvent
 from app.models.assets import Asset, AssetAttribute, AssetType
 from app.models.finance import PaymentRequest, PaymentRequestEvent, WorkflowDefinition, WorkflowStage
+from app.models.jobcards import JobCard
 from app.models.leases import Lease
 from app.models.lorawan import LorawanPacket
 from app.models.maintenance import AmcContract, AmcCoverage, ServiceEvent, ServiceSchedule
@@ -54,6 +55,7 @@ __all__ = [
     "AssetType",
     "Asset",
     "AssetAttribute",
+    "JobCard",
     "Lease",
     "AmcContract",
     "AmcCoverage",

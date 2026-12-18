@@ -119,6 +119,9 @@ import type {
   ConsolidatedOut,
   DayPlanItemOut,
   DayPlanOut,
+  JobCardOut,
+  JobCardCreate,
+  JobCardClose,
   DayPlanUpsertIn,
   FloorConfirmIn,
   ServiceContractOut,
@@ -283,6 +286,9 @@ export interface RwaApi {
     getConsolidated: (societyId: string, day?: string) => Promise<ConsolidatedOut>;
     confirmConsolidatedFloor: (societyId: string, body: FloorConfirmIn, opts?: { clusterId?: string; day?: string }) => Promise<ConsolidatedOut>;
     verifyConsolidated: (societyId: string, opts?: { clusterId?: string; day?: string; actor?: string }) => Promise<ConsolidatedOut>;
+    listJobCards: (societyId: string, params?: { status?: string; mineMembershipId?: string }) => Promise<JobCardOut[]>;
+    openJobCard: (societyId: string, body: JobCardCreate) => Promise<JobCardOut>;
+    closeJobCard: (societyId: string, cardId: string, body: JobCardClose) => Promise<JobCardOut>;
     getDayPlan: (societyId: string, day?: string, department?: string) => Promise<DayPlanOut>;
     upsertDayPlan: (societyId: string, body: DayPlanUpsertIn, day?: string, department?: string) => Promise<DayPlanItemOut>;
     freezeDayPlan: (societyId: string, actor?: string | null, day?: string, department?: string) => Promise<DayPlanOut>;
@@ -592,6 +598,16 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.get<ChecklistCoverageOut>(`${s(societyId)}/checklist-coverage${day ? `?day=${day}` : ''}`),
       getConsolidated: (societyId, day) =>
         client.get<ConsolidatedOut>(`${s(societyId)}/softservices/consolidated${day ? `?day=${day}` : ''}`),
+      listJobCards: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.status) q.set('status', params.status);
+        if (params?.mineMembershipId) q.set('mine_membership_id', params.mineMembershipId);
+        const qs = q.toString();
+        return client.get<JobCardOut[]>(`${s(societyId)}/mep/job-cards${qs ? `?${qs}` : ''}`);
+      },
+      openJobCard: (societyId, body) => client.post<JobCardOut>(`${s(societyId)}/mep/job-cards`, body),
+      closeJobCard: (societyId, cardId, body) =>
+        client.post<JobCardOut>(`${s(societyId)}/mep/job-cards/${cardId}/close`, body),
       getDayPlan: (societyId, day, department) => {
         const q = new URLSearchParams();
         if (day) q.set('day', day);
