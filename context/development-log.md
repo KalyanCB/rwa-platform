@@ -588,3 +588,11 @@ plus what closed today; staff see only their own open cards.
   Fixed `MepTabs.MEP_ROLES` (its own copy) to include STP/Gas/Fire Operator — they could see the
   MEP tile but the tab strip was hiding.
 - Deployed: commit eb821d9, migration 0041 applied on prod, smoke-tested open/list/close/duration.
+
+### Job card photos (same day)
+Start photos on open + completion photos on close (≤5 each). Reuses the `reading-uploads`
+endpoint/store (resource readings:submit — all MEP openers have it); keys stored in
+`job_cards.attrs.open_photos` / `close_photos` (no migration). `JobCardCreate.open_photos`,
+`JobCardClose.close_photos`, `JobCardOut.open_photos/close_photos`. Frontend uses the shared
+pickFiles→uploadReadingPhoto flow and PhotoThumb to render both sets on open & closed cards.
+Commit d009b04.
