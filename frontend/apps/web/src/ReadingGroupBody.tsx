@@ -18,6 +18,7 @@ const ICON = (name: string): string =>
     : /dg unit/i.test(name) ? '⚡'
     : /power failure|dg running/i.test(name) ? '🔌'
     : /electricity reading/i.test(name) ? '📊'
+    : /alarm/i.test(name) ? '🚨'
     : /bank report|gas bank/i.test(name) ? '🛢'
     : /pressure/i.test(name) ? '📈'
     : /shift log/i.test(name) ? '📋'
@@ -32,8 +33,8 @@ const isCustom = (t: ReadingTemplateOut) => !!t.attrs?.form;
  * custom forms (Power Failure, Diesel Receipt) navigate to their full-page form. Below,
  * the captured rounds for those templates, refreshed on save / focus.
  */
-export function ReadingGroupBody({ id, templates, captureBasePath }: {
-  id: string; templates: ReadingTemplateOut[]; captureBasePath: string;
+export function ReadingGroupBody({ id, templates, captureBasePath, alwaysNavigate }: {
+  id: string; templates: ReadingTemplateOut[]; captureBasePath: string; alwaysNavigate?: boolean;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>([]);
@@ -79,18 +80,21 @@ export function ReadingGroupBody({ id, templates, captureBasePath }: {
 
       <Text style={styles.section}>Take a reading</Text>
       <View style={styles.capGrid}>
-        {templates.map((t) => (
-          <Pressable key={t.id} nativeID={`capture-${t.id}`}
-            onPress={() => (isCustom(t) ? router.push(`${captureBasePath}/${t.id}` as never) : setCapTid(t.id))}
-            style={({ pressed }) => [styles.capCard, pressed && { opacity: 0.85 }]}>
-            <Text style={styles.capIcon}>{ICON(t.name)}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.capTitle} numberOfLines={1}>{t.name}</Text>
-              <Text style={styles.capSub}>{isCustom(t) ? 'Open form' : 'Tap to record'}</Text>
-            </View>
-            <Text style={styles.capPlus}>+</Text>
-          </Pressable>
-        ))}
+        {templates.map((t) => {
+          const nav = alwaysNavigate || isCustom(t);
+          return (
+            <Pressable key={t.id} nativeID={`capture-${t.id}`}
+              onPress={() => (nav ? router.push(`${captureBasePath}/${t.id}` as never) : setCapTid(t.id))}
+              style={({ pressed }) => [styles.capCard, pressed && { opacity: 0.85 }]}>
+              <Text style={styles.capIcon}>{ICON(t.name)}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.capTitle} numberOfLines={1}>{t.name}</Text>
+                <Text style={styles.capSub}>{nav ? 'Open form' : 'Tap to record'}</Text>
+              </View>
+              <Text style={styles.capPlus}>+</Text>
+            </Pressable>
+          );
+        })}
         {templates.length === 0 && <Text style={styles.muted}>No forms configured.</Text>}
       </View>
 
