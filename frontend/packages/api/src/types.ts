@@ -861,6 +861,20 @@ export interface ElectricityCardOut {
   diesel_low: boolean;
   exceptions: string[];
 }
+export interface PpmClassRow {
+  key: string; label: string; system: string; levels: string[];
+  responsibility: string; statutory: boolean; tagged: number; suggested: number;
+}
+export interface PpmScopeOut {
+  total_assets: number; tagged: number; suggested: number; out_of_scope: number;
+  classes: PpmClassRow[];
+}
+export interface PpmAssetRow {
+  id: string; name: string | null; identifier: string | null; location: string | null;
+  discipline: string | null; ppm_class: string | null; suggested: string | null;
+}
+export interface AutoClassifyResult { applied: number; }
+
 export interface FireTankLevel { block: string; kl: number | null; reserve_kl: number | null; low: boolean; }
 export interface FireCardOut {
   status: string;

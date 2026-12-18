@@ -5,7 +5,7 @@ import { IconTabBar, type IconTabItem } from './IconTabBar';
 import type { IconName } from './icons';
 import { useAuthStore } from './store';
 
-export type MepTab = 'water' | 'stp' | 'electricity' | 'fire' | 'lift' | 'job-cards';
+export type MepTab = 'water' | 'stp' | 'electricity' | 'fire' | 'lift' | 'job-cards' | 'ppm';
 
 // Disciplines under MEP, in order. `groups` are the ChecklistTemplate attrs.group values each owns.
 export const MEP_DISCIPLINES: { key: MepTab; label: string; icon: IconName; groups: string[] }[] = [
@@ -42,6 +42,10 @@ export function MepTabs({ id, active }: { id: string; active: MepTab }) {
   tabs.push({
     key: 'job-cards', label: 'Job Card', icon: 'clipboard', active: active === 'job-cards',
     onPress: () => go(`/society/${id}/mep/job-cards`, active === 'job-cards'),
+  });
+  tabs.push({
+    key: 'ppm', label: 'PPM', icon: 'tool', active: active === 'ppm',
+    onPress: () => go(`/society/${id}/mep/ppm`, active === 'ppm'),
   });
   return <IconTabBar tabs={tabs} />;
 }

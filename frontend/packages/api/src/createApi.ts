@@ -70,6 +70,9 @@ import type {
   FireCardOut,
   StpCardOut,
   GasCardOut,
+  PpmScopeOut,
+  PpmAssetRow,
+  AutoClassifyResult,
   StpDashboardOut,
   FireDashboardOut,
   GasDashboardOut,
@@ -264,6 +267,10 @@ export interface RwaApi {
     execFire: (societyId: string, date?: string) => Promise<FireCardOut>;
     execStp: (societyId: string, date?: string) => Promise<StpCardOut>;
     execGas: (societyId: string, date?: string) => Promise<GasCardOut>;
+    ppmScope: (societyId: string) => Promise<PpmScopeOut>;
+    ppmAutoClassify: (societyId: string) => Promise<AutoClassifyResult>;
+    ppmReview: (societyId: string, opts?: { cls?: string; only?: string; limit?: number }) => Promise<PpmAssetRow[]>;
+    setPpmClass: (societyId: string, assetId: string, ppmClass: string | null) => Promise<PpmAssetRow>;
     stpDashboard: (societyId: string, date?: string) => Promise<StpDashboardOut>;
     fireDashboard: (societyId: string, date?: string) => Promise<FireDashboardOut>;
     gasDashboard: (societyId: string, date?: string) => Promise<GasDashboardOut>;
@@ -535,6 +542,18 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.get<StpCardOut>(`${s(societyId)}/exec/stp${date ? `?date=${date}` : ''}`),
       execGas: (societyId, date) =>
         client.get<GasCardOut>(`${s(societyId)}/exec/gas${date ? `?date=${date}` : ''}`),
+      ppmScope: (societyId) => client.get<PpmScopeOut>(`${s(societyId)}/ppm/scope`),
+      ppmAutoClassify: (societyId) => client.post<AutoClassifyResult>(`${s(societyId)}/ppm/auto-classify`, {}),
+      ppmReview: (societyId, opts) => {
+        const q = new URLSearchParams();
+        if (opts?.cls) q.set('cls', opts.cls);
+        if (opts?.only) q.set('only', opts.only);
+        if (opts?.limit) q.set('limit', String(opts.limit));
+        const qs = q.toString();
+        return client.get<PpmAssetRow[]>(`${s(societyId)}/ppm/review${qs ? `?${qs}` : ''}`);
+      },
+      setPpmClass: (societyId, assetId, ppmClass) =>
+        client.patch<PpmAssetRow>(`${s(societyId)}/assets/${assetId}/ppm-class`, { ppm_class: ppmClass }),
       stpDashboard: (societyId, date) =>
         client.get<StpDashboardOut>(`${s(societyId)}/stp/dashboard${date ? `?date=${date}` : ''}`),
       fireDashboard: (societyId, date) =>
