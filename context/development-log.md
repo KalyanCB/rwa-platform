@@ -572,3 +572,19 @@ Housekeeping-only there now; MEP templates untouched. Lift Operational Status ta
 `attrs.group='lift'`. Verified on prod: MEP day plan = 9 items (Water 3 / STP 1 / Electricity 1 /
 Fire 3 / Lifts 1), each landing in the right tab. MEP tile gated by MEP_ROLES; fill still enforced
 by require_softservice_fill.
+
+## 2026-12-18 — MEP Job Card work log
+New MEP → **Job Card** tab. Any MEP staff opens a job card describing what they're doing (free
+text — HelpDesk ticket, flat issue, checklist) with a start time, then closes it when done
+(optional note). FM/management read all open cards as a live workload board (who/what/elapsed)
+plus what closed today; staff see only their own open cards.
+
+- `job_cards` table, migration **0041**, society-scoped RLS. `models/jobcards.JobCard`
+  (opened_by snapshot name/role, title, details, status, started_at, closed_at, close_notes).
+- `api/v1/jobcards.py` under `/admin/societies/{id}/mep/job-cards`: POST open, GET list
+  (`?status=`, `?mine_membership_id=`), POST `/{id}/close`. Open/close → require_softservice_fill;
+  list → require_softservice_view. duration_mins derived server-side.
+- Frontend: `MepTabs` "Job Card" tab (clipboard) + `MepJobCardScreen.tsx` + `mep/job-cards.tsx`.
+  Fixed `MepTabs.MEP_ROLES` (its own copy) to include STP/Gas/Fire Operator — they could see the
+  MEP tile but the tab strip was hiding.
+- Deployed: commit eb821d9, migration 0041 applied on prod, smoke-tested open/list/close/duration.
