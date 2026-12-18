@@ -488,3 +488,18 @@ STP Water Consumption (popup) + STP Shift Log (full-page `shift_log` form). Fina
 capture route); `stp/records` → redirect to `stp/logs`. Added shift-log (📋) / water (💧) icons to
 ReadingGroupBody. Both capture paths set `template_id` (submitReadingLog). Nav = tabs, access =
 `readings:view` (Equipment = EQUIP_ROLES). Verified display e2e with a throwaway local STP log.
+
+## 2026-12-18 — MEP Equipment tabs + Gas/Fire consolidation (71a4843, 7ff0695, 69753b2)
+Extended the "capture + rounds" + Equipment pattern across the remaining MEP areas:
+- **Electricity → Equipment tab** (Dashboard · EB · DG · Diesel · Equipment, EQUIP_ROLES-gated).
+  First group **DG Sets** → seeded MEP daily checklist `DG Sets — Daily Checklist` (4 sections
+  DG-1..DG-4 × 8 checks). Reuses EquipmentChecklists; attrs.group='dg_set'.
+- **Gas** consolidated → Dashboard · Logs (Gas Bank Report + Gas Pressure Log, both full-page
+  forms, as capture entries + rounds below). GasGroupScreen + gas/logs; gas/records redirects.
+- **Fire** → Dashboard · Logs · Equipment. Logs = Fire Alarm System Status (bespoke block-status
+  form; ReadingGroupBody gained `alwaysNavigate` so it opens the form, not a numeric popup).
+  Equipment seeded 3 MEP fire-safety checklists: Fire Pump Room (daily), Fire Extinguishers
+  (monthly), Hydrant & Sprinkler System (monthly) — groups fire_pump/fire_extinguisher/fire_hydrant.
+All new checklists: department=MEP → require_softservice_fill (Electrician/MEP/MEP Sup etc.); nav =
+Equipment tab (EQUIP_ROLES). Rounds filtered client-side by template_id. Verified e2e locally
+(DG/Gas via throwaway logs; Fire alarm navigates to block form); prod checklists confirmed via API.
