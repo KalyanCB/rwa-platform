@@ -395,9 +395,10 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
   deployments; **FM/AFM and above VERIFY**. Wiring:
   - Checklists: `SOFTSERVICE_FILL_ROLES` += the 3 operators; `SOFTSERVICE_VERIFY_ROLES` = {AFM, FM}
     (was {AFM, Security Officer, FM}).
-  - Deployments: `STAFF_ASSIGN_ROLES` + `STAFF_SUBMIT_ROLES` += HK Supervisor / MEP Supervisor /
-    MEP / Plumber / Electrician / the 3 operators; `STAFF_VERIFY_ROLES` = {AFM, FM} (was
-    {AFM, FM, CRM, MC}). Committee/app-admin still pass via tier/kind.
+  - Deployments (CORRECTED, commit d57ce42): entered by **ops leads only** —
+    `STAFF_ASSIGN_ROLES` = `STAFF_SUBMIT_ROLES` = {AFM, FM, Security Officer, CRM};
+    `STAFF_VERIFY_ROLES` = {AFM, FM}. Field staff do NOT touch deployments (unlike checklists).
+    Committee/app-admin still pass via tier/kind.
   - Frontend: `nav.MEP_ROLES` + `MepRoutines.ASSIGN_ROLES` += operators; staff sheet
     `canSubmit` (field+supervisor) / `canVerify` (FM/AFM) updated.
 - **STP operator logins created on prod** (role `STP Operator`, dept MEP, tier staff): Jayadev
