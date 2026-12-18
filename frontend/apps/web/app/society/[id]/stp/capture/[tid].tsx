@@ -7,6 +7,7 @@ import type { ReadingItemOut, ReadingTemplateDetail, SocietyResponse } from '@rw
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { StpTabs } from '../../../../../src/StpTabs';
+import { StpShiftLogForm } from '../../../../../src/StpShiftLogForm';
 import { nowIST, istLocalToIso } from '../../../../../src/datetime';
 import { Button, Card, DateTimeField, ErrorText, Field } from '../../../../../src/components';
 import { colors, spacing } from '../../../../../src/theme';
@@ -95,6 +96,11 @@ export default function StpCapture() {
       </View>
     );
   };
+
+  // Shift Log is a bespoke mixed-field form; the rest of the STP templates use the numeric grid.
+  if (!loading && tpl && tpl.attrs?.form === 'shift_log') {
+    return <StpShiftLogForm id={id ?? ''} tid={tid ?? ''} society={society} tpl={tpl} />;
+  }
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
