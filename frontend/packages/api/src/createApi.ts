@@ -64,6 +64,7 @@ import type {
   DieselReceiptCreated,
   DieselReceiptOut,
   EleDashboardOut,
+  GlanceOut,
   StpDashboardOut,
   FireDashboardOut,
   GasDashboardOut,
@@ -246,6 +247,7 @@ export interface RwaApi {
     inletHistory: (societyId: string, params?: { from?: string; to?: string; source?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
     correctInlet: (societyId: string, readingId: string, body: InletCorrect) => Promise<ReadingOut>;
     electricityDashboard: (societyId: string, date?: string) => Promise<EleDashboardOut>;
+    glance: (societyId: string, period: string, date?: string) => Promise<GlanceOut>;
     stpDashboard: (societyId: string, date?: string) => Promise<StpDashboardOut>;
     fireDashboard: (societyId: string, date?: string) => Promise<FireDashboardOut>;
     gasDashboard: (societyId: string, date?: string) => Promise<GasDashboardOut>;
@@ -500,6 +502,8 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ReadingOut>(`${s(societyId)}/reading-inlets/${readingId}/correct`, body),
       electricityDashboard: (societyId, date) =>
         client.get<EleDashboardOut>(`${s(societyId)}/electricity/dashboard${date ? `?date=${date}` : ''}`),
+      glance: (societyId, period, date) =>
+        client.get<GlanceOut>(`${s(societyId)}/glance?period=${period}${date ? `&date=${date}` : ''}`),
       stpDashboard: (societyId, date) =>
         client.get<StpDashboardOut>(`${s(societyId)}/stp/dashboard${date ? `?date=${date}` : ''}`),
       fireDashboard: (societyId, date) =>

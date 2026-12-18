@@ -806,6 +806,28 @@ export interface DieselReceiptOut {
   verified_by: string | null;
   verified_at: string | null;
 }
+export interface GlanceEB { kva_recorded: number | null; flats_units: number | null; common_units: number | null; total_units: number | null; }
+export interface GlancePower { had_failure: boolean; outage_minutes: number | null; dg_running_hours: number | null; dg_units: number | null; }
+export interface GlanceDGDiesel { name: string; litres: number | null; }
+export interface GlanceDiesel { opening: number | null; received: number | null; consumed: number | null; closing: number | null; per_dg: GlanceDGDiesel[]; in_dg_sets: number | null; in_barrels: number | null; }
+export interface GlanceFireTank { block: string; kl: number | null; }
+export interface GlanceWater { previous_stock: number | null; manjeera_received: number | null; borewell_received: number | null; tanker_received: number | null; present_stock: number | null; total_consumption: number | null; fire_tanks: GlanceFireTank[]; }
+export interface GlanceFireAlarm { block: string; status: string; count: number; }
+export interface GlanceLifts { passenger_working: number | null; passenger_total: number | null; service_working: number | null; service_total: number | null; }
+export interface GlanceStp { inlet_received: number | null; outlet_used: number | null; bypass: number | null; }
+export interface GlanceOut {
+  period: string;
+  from_date: string;
+  to_date: string;
+  label: string;
+  eb: GlanceEB;
+  power: GlancePower;
+  diesel: GlanceDiesel;
+  water: GlanceWater;
+  fire_alarm: GlanceFireAlarm[];
+  lifts: GlanceLifts;
+  stp: GlanceStp;
+}
 export interface EleDashboardOut {
   date: string;
   configured: boolean;

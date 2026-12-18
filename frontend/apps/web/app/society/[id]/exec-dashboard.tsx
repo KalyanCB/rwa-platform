@@ -8,6 +8,7 @@ import type { ExecDashboard, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../src/api';
 import { Card, ErrorText } from '../../../src/components';
+import { GlanceReport } from '../../../src/GlanceReport';
 import { HourlyTrendChart } from '../../../src/HourlyTrendChart';
 import { useAuthStore } from '../../../src/store';
 import { colors, radius, spacing } from '../../../src/theme';
@@ -32,6 +33,7 @@ export default function ExecDashboardScreen() {
   const [d, setD] = useState<ExecDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'overview' | 'today' | 'yesterday' | 'week' | 'month'>('overview');
 
   const load = useCallback(() => {
     if (!id) return;
@@ -61,8 +63,19 @@ export default function ExecDashboardScreen() {
         </Pressable>
       </View>
 
+      <View style={styles.tabs}>
+        {([['overview', 'Overview'], ['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This Week'], ['month', 'This Month']] as const).map(([key, lbl]) => (
+          <Pressable key={key} onPress={() => setTab(key)} style={[styles.tab, tab === key && styles.tabOn]}>
+            <Text style={[styles.tabTx, tab === key && styles.tabTxOn]}>{lbl}</Text>
+          </Pressable>
+        ))}
+      </View>
+
       <ErrorText>{error}</ErrorText>
-      {loading || !d ? (
+
+      {tab !== 'overview' ? (
+        <GlanceReport id={id!} period={tab} />
+      ) : loading || !d ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(5) }} />
       ) : (
         <>
@@ -366,6 +379,11 @@ function CountPill({ n, label, warn }: { n: number; label: string; warn?: boolea
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 1040, width: '100%', alignSelf: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing(2) },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75), marginBottom: spacing(1.5) },
+  tab: { paddingVertical: spacing(0.75), paddingHorizontal: spacing(1.5), borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
+  tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  tabTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  tabTxOn: { color: '#fff', fontWeight: '700' },
   greet: { color: colors.textPrimary, fontSize: 22, fontWeight: '700' },
   sub: { color: colors.textSecondary, fontSize: 13, marginTop: 2, textTransform: 'capitalize' },
   consoleBtn: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.75) },
