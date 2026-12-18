@@ -1,64 +1,28 @@
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 
-import { api } from './api';
 import { IconTabBar, type IconTabItem } from './IconTabBar';
-import type { IconName } from './icons';
 import { useAuthStore } from './store';
 
-export type ElectricityTab = 'dashboard' | 'form' | 'records';
-
-type Tpl = { tid: string; label: string };
-const cache: Record<string, Tpl[]> = {};
-
-// short tab labels for the electricity forms
-const shortLabel = (name: string): string =>
-  /electricity reading/i.test(name) ? 'Consumption'
-    : /dg unit/i.test(name) ? 'DG Units'
-    : /diesel stock/i.test(name) ? 'Diesel Stock'
-    : /diesel availab/i.test(name) ? 'DG Diesel'
-    : /power failure|dg running/i.test(name) ? 'Power/DG'
-    : /receipt/i.test(name) ? 'Diesel In'
-    : name.replace(/\s*electricity\s*/i, '').trim() || name;
-
-const tplIcon = (name: string): IconName =>
-  /diesel|dg/i.test(name) ? 'droplet' : /electricity reading|consum/i.test(name) ? 'bar-chart' : 'calendar';
+export type ElectricityTab = 'dashboard' | 'eb' | 'dg' | 'diesel' | 'form';
 
 /**
- * Tab strip across the Electricity area — mirrors WaterTabs. Dashboard + one tab per
- * 'Electricity Readings' template (data-driven) + Records.
+ * Tab strip across the Electricity area: Dashboard · EB Consumption · DG Consumption · Diesel Logs.
+ * Each consolidated tab holds its forms as capture entries + the captured rounds below.
  */
-export function ElectricityTabs({ id, active, activeTid }: { id: string; active: ElectricityTab; activeTid?: string }) {
+export function ElectricityTabs({ id, active }: { id: string; active: ElectricityTab; activeTid?: string }) {
   const router = useRouter();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const can = privileged || (me?.permissions ?? []).includes('readings:view');
-  const [tpls, setTpls] = useState<Tpl[]>(cache[id] ?? []);
-
-  useEffect(() => {
-    if (!id || cache[id]) return;
-    api.admin.listReadingTemplates(id)
-      .then((ts) => {
-        const ele = ts
-          .filter((t) => t.active && t.attrs?.group === 'Electricity Readings')
-          .sort((a, b) => ((a.display_order ?? 0) - (b.display_order ?? 0)) || a.name.localeCompare(b.name))
-          .map((t) => ({ tid: t.id, label: shortLabel(t.name) }));
-        cache[id] = ele;
-        setTpls(ele);
-      })
-      .catch(() => {});
-  }, [id]);
-
   if (!can) return null;
-  const go = (path: string, on: boolean) => { if (!on) router.replace(path as never); };
 
+  const go = (path: string, on: boolean) => { if (!on) router.replace(path as never); };
   const tabs: IconTabItem[] = [
     { key: 'dashboard', label: 'Dashboard', icon: 'bar-chart', active: active === 'dashboard', onPress: () => go(`/society/${id}/electricity`, active === 'dashboard') },
+    { key: 'eb', label: 'EB Consumption', icon: 'activity', active: active === 'eb', onPress: () => go(`/society/${id}/electricity/eb`, active === 'eb') },
+    { key: 'dg', label: 'DG Consumption', icon: 'zap', active: active === 'dg', onPress: () => go(`/society/${id}/electricity/dg`, active === 'dg') },
+    { key: 'diesel', label: 'Diesel Logs', icon: 'droplet', active: active === 'diesel', onPress: () => go(`/society/${id}/electricity/diesel`, active === 'diesel') },
   ];
-  for (const t of tpls) {
-    const on = active === 'form' && activeTid === t.tid;
-    tabs.push({ key: t.tid, label: t.label, icon: tplIcon(t.label), active: on, onPress: () => go(`/society/${id}/electricity/capture/${t.tid}`, on) });
-  }
-  tabs.push({ key: 'records', label: 'Records', icon: 'book', active: active === 'records', onPress: () => go(`/society/${id}/electricity/records`, active === 'records') });
   return <IconTabBar tabs={tabs} />;
 }
