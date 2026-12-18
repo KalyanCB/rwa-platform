@@ -1614,14 +1614,18 @@ export interface JobCardOut {
   closed_at: string | null;
   closed_by_name: string | null;
   close_notes: string | null;
+  open_photos: string[];
+  close_photos: string[];
   duration_mins: number | null;
 }
 export interface JobCardCreate {
   title: string;
   details?: string | null;
+  open_photos?: string[];
 }
 export interface JobCardClose {
   close_notes?: string | null;
+  close_photos?: string[];
 }
 export interface DayPlanUpsertIn {
   template_id: string;

@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { JobCardOut, SocietyResponse } from '@rwa/api';
 
@@ -8,8 +8,25 @@ import { api } from './api';
 import { Breadcrumb } from './Breadcrumb';
 import { Button, Card, ErrorText, Field } from './components';
 import { MepTabs } from './MepTabs';
+import { PhotoThumb } from './PhotoThumb';
 import { useAuthStore } from './store';
-import { colors, spacing } from './theme';
+import { colors, radius, spacing } from './theme';
+
+const MAX_PHOTOS = 5;
+type Photo = { key: string; preview: string };
+
+/** Web file picker → the chosen image File[]. */
+function pickFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    if (Platform.OS !== 'web') return resolve([]);
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    input.onchange = () => resolve(Array.from(input.files ?? []));
+    input.click();
+  });
+}
 
 /** "2h 15m" / "45m" / "just now" from a minute count. */
 function fmtDur(mins: number | null): string {
@@ -29,8 +46,9 @@ function elapsed(c: JobCardOut, now: number): number | null {
 
 /**
  * MEP → Job Card. Any MEP staff opens a job card describing what they're doing (free text —
- * a HelpDesk ticket, a flat issue, a checklist) with a start time, then closes it when done.
- * FM / management see every open card as a live workload board, plus what closed today.
+ * a HelpDesk ticket, a flat issue, a checklist) with a start time and start photos, then closes
+ * it with completion photos when done. FM / management see every open card as a live workload
+ * board, plus what closed today — with both sets of photos.
  */
 export function MepJobCardScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -39,7 +57,9 @@ export function MepJobCardScreen() {
   const [cards, setCards] = useState<JobCardOut[]>([]);
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
+  const [startPhotos, setStartPhotos] = useState<Photo[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [closePhotos, setClosePhotos] = useState<Record<string, Photo[]>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [now, setNow] = useState(Date.now());
@@ -68,12 +88,44 @@ export function MepJobCardScreen() {
     return () => clearInterval(t);
   }, [load]);
 
+  // Pick + upload images, returning Photo[] (key + local preview), capped to room left.
+  const upload = async (room: number): Promise<Photo[]> => {
+    if (!id || room <= 0) return [];
+    const files = await pickFiles();
+    const out: Photo[] = [];
+    for (const f of files.slice(0, room)) {
+      const { key } = await api.admin.uploadReadingPhoto(id, f);
+      out.push({ key, preview: URL.createObjectURL(f) });
+    }
+    return out;
+  };
+
+  const addStartPhotos = async () => {
+    setErr('');
+    try {
+      const added = await upload(MAX_PHOTOS - startPhotos.length);
+      if (added.length) setStartPhotos((p) => [...p, ...added]);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Photo upload failed'); }
+  };
+  const addClosePhotos = async (cardId: string) => {
+    setErr('');
+    try {
+      const cur = closePhotos[cardId] ?? [];
+      const added = await upload(MAX_PHOTOS - cur.length);
+      if (added.length) setClosePhotos((p) => ({ ...p, [cardId]: [...cur, ...added] }));
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Photo upload failed'); }
+  };
+
   const start = async () => {
     if (!id || !title.trim()) return;
     setBusy(true); setErr('');
     try {
-      await api.admin.openJobCard(id, { title: title.trim(), details: details.trim() || null });
-      setTitle(''); setDetails('');
+      await api.admin.openJobCard(id, {
+        title: title.trim(),
+        details: details.trim() || null,
+        open_photos: startPhotos.map((p) => p.key),
+      });
+      setTitle(''); setDetails(''); setStartPhotos([]);
       load();
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : 'Could not start the job card');
@@ -86,14 +138,53 @@ export function MepJobCardScreen() {
     if (!id) return;
     setBusy(true); setErr('');
     try {
-      await api.admin.closeJobCard(id, cardId, { close_notes: (notes[cardId] || '').trim() || null });
+      await api.admin.closeJobCard(id, cardId, {
+        close_notes: (notes[cardId] || '').trim() || null,
+        close_photos: (closePhotos[cardId] ?? []).map((p) => p.key),
+      });
       setNotes((n) => { const x = { ...n }; delete x[cardId]; return x; });
+      setClosePhotos((p) => { const x = { ...p }; delete x[cardId]; return x; });
       load();
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : 'Could not close the job card');
     } finally {
       setBusy(false);
     }
+  };
+
+  // Strip of just-picked local photos (with remove ✕) + an Add tile.
+  const LocalStrip = ({ pics, onAdd, onDrop, label }: {
+    pics: Photo[]; onAdd: () => void; onDrop: (idx: number) => void; label: string;
+  }) => (
+    <>
+      <Text style={styles.subLabel}>{label}</Text>
+      <View style={styles.photos}>
+        {pics.map((p, idx) => (
+          <View key={p.key} style={styles.thumbWrap}>
+            <Image source={{ uri: p.preview }} style={styles.thumb} />
+            <Pressable onPress={() => onDrop(idx)} style={styles.thumbX}><Text style={styles.thumbXTx}>×</Text></Pressable>
+          </View>
+        ))}
+        {pics.length < MAX_PHOTOS && (
+          <Pressable onPress={onAdd} style={styles.addPhoto}>
+            <Text style={styles.addGlyph}>＋</Text><Text style={styles.addTx}>Add</Text>
+          </Pressable>
+        )}
+      </View>
+    </>
+  );
+
+  // Strip of stored photos (by upload key) for an already-saved card.
+  const StoredStrip = ({ keys, label }: { keys: string[]; label: string }) => {
+    if (!keys.length) return null;
+    return (
+      <>
+        <Text style={styles.subLabel}>{label}</Text>
+        <View style={styles.photos}>
+          {keys.map((k) => <PhotoThumb key={k} societyId={id} photoKey={k} size={72} />)}
+        </View>
+      </>
+    );
   };
 
   const open = cards.filter((c) => c.status === 'open');
@@ -108,8 +199,9 @@ export function MepJobCardScreen() {
       {id && <MepTabs id={id} active="job-cards" />}
       <Text style={styles.title}>MEP · Job Card</Text>
       <Text style={styles.subtitle}>
-        Start a job card when you begin a task — a HelpDesk ticket, a flat issue, a checklist — and close
-        it when you're done. FM & management see every open card as a live workload board.
+        Start a job card when you begin a task — a HelpDesk ticket, a flat issue, a checklist — attach
+        start photos, and close it with completion photos when you're done. FM & management see every
+        open card as a live workload board.
       </Text>
 
       {/* Start a new job card */}
@@ -127,6 +219,12 @@ export function MepJobCardScreen() {
           value={details}
           onChangeText={setDetails}
           multiline
+        />
+        <LocalStrip
+          label="Start photos (optional)"
+          pics={startPhotos}
+          onAdd={addStartPhotos}
+          onDrop={(idx) => setStartPhotos((p) => p.filter((_, j) => j !== idx))}
         />
         <View style={{ height: spacing(1) }} />
         <Button title="Start job card" onPress={start} loading={busy} disabled={!title.trim()} />
@@ -146,6 +244,7 @@ export function MepJobCardScreen() {
           <Text style={styles.meta}>
             {c.opened_by_name ?? 'Staff'}{c.opened_by_role ? ` · ${c.opened_by_role}` : ''} · started {new Date(c.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </Text>
+          <StoredStrip keys={c.open_photos} label="Start photos" />
           <View style={{ height: spacing(0.5) }} />
           <Field
             label="Closing note (optional)"
@@ -153,6 +252,13 @@ export function MepJobCardScreen() {
             value={notes[c.id] || ''}
             onChangeText={(v) => setNotes((n) => ({ ...n, [c.id]: v }))}
           />
+          <LocalStrip
+            label="Completion photos (optional)"
+            pics={closePhotos[c.id] ?? []}
+            onAdd={() => addClosePhotos(c.id)}
+            onDrop={(idx) => setClosePhotos((p) => ({ ...p, [c.id]: (p[c.id] ?? []).filter((_, j) => j !== idx) }))}
+          />
+          <View style={{ height: spacing(1) }} />
           <Button title="Close job card" variant="ghost" onPress={() => close(c.id)} loading={busy} />
         </Card>
       ))}
@@ -173,6 +279,8 @@ export function MepJobCardScreen() {
                 {' · '}{new Date(c.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 {c.closed_at ? ` → ${new Date(c.closed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
               </Text>
+              <StoredStrip keys={c.open_photos} label="Start photos" />
+              <StoredStrip keys={c.close_photos} label="Completion photos" />
             </Card>
           ))}
         </>
@@ -198,4 +306,13 @@ const styles = StyleSheet.create({
   durPill: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
   details: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
   meta: { color: colors.textSecondary, fontSize: 12, marginTop: spacing(0.5) },
+  subLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginTop: spacing(1), marginBottom: spacing(0.5) },
+  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1) },
+  thumbWrap: { position: 'relative' },
+  thumb: { width: 72, height: 72, borderRadius: radius.sm, backgroundColor: colors.panelElevated },
+  thumbX: { position: 'absolute', top: -6, right: -6, backgroundColor: colors.negative, borderRadius: 10, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  thumbXTx: { color: '#fff', fontSize: 14, fontWeight: '700', lineHeight: 16 },
+  addPhoto: { width: 72, height: 72, borderRadius: radius.sm, borderColor: colors.border, borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  addGlyph: { color: colors.accent, fontSize: 22, fontWeight: '700' },
+  addTx: { color: colors.textMuted, fontSize: 11 },
 });

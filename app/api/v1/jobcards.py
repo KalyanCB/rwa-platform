@@ -32,6 +32,11 @@ def _member_name(db, membership_id) -> str | None:
     )
 
 
+def _photos(jc: JobCard, key: str) -> list[str]:
+    v = (jc.attrs or {}).get(key)
+    return [str(x) for x in v] if isinstance(v, list) else []
+
+
 def _out(jc: JobCard) -> JobCardOut:
     end = jc.closed_at or datetime.now(_IST)
     dur = None
@@ -41,7 +46,9 @@ def _out(jc: JobCard) -> JobCardOut:
         id=jc.id, title=jc.title, details=jc.details, status=jc.status,
         opened_by_membership_id=jc.opened_by_membership_id, opened_by_name=jc.opened_by_name,
         opened_by_role=jc.opened_by_role, started_at=jc.started_at, closed_at=jc.closed_at,
-        closed_by_name=jc.closed_by_name, close_notes=jc.close_notes, duration_mins=dur,
+        closed_by_name=jc.closed_by_name, close_notes=jc.close_notes,
+        open_photos=_photos(jc, "open_photos"), close_photos=_photos(jc, "close_photos"),
+        duration_mins=dur,
     )
 
 
@@ -60,6 +67,7 @@ def open_job_card(
             opened_by_name=name, opened_by_role=principal.role,
             title=title, details=(payload.details or None), status="open",
             started_at=datetime.now(_IST),
+            attrs={"open_photos": [str(k) for k in (payload.open_photos or [])]},
         )
         db.add(jc)
         db.flush()
@@ -106,5 +114,6 @@ def close_job_card(
         jc.closed_by_name = _member_name(db, principal.membership_id) or (principal.role or "Staff")
         if payload.close_notes:
             jc.close_notes = payload.close_notes.strip()
+        jc.attrs = {**(jc.attrs or {}), "close_photos": [str(k) for k in (payload.close_photos or [])]}
         db.flush()
         return _out(jc)
