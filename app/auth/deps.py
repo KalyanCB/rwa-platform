@@ -155,7 +155,11 @@ def require_tanker_verify(request: Request, principal: Principal = Depends(get_p
 # HK Supervisor, AFM, ASO, FM, CRM, MC — who can all view + submit (run) a checklist round,
 # and raise/work/fix HK observations. AFM and above verify a live round. Only the Managing
 # Committee (MC) and app management can build/edit the checklist FORMS (templates).
-SOFTSERVICE_FILL_ROLES = {"HK Supervisor", "AFM", "ASO", "Security Officer", "FM", "CRM", "MC"}
+# HK fillers + the MEP department (its own daily checklists live under Soft Services, dept-scoped).
+SOFTSERVICE_FILL_ROLES = {
+    "Housekeeping", "HK Supervisor", "AFM", "ASO", "Security Officer", "FM", "CRM", "MC",
+    "MEP", "MEP Supervisor", "Plumber", "Electrician",
+}
 SOFTSERVICE_VERIFY_ROLES = {"AFM", "Security Officer", "FM"}
 # The Daily Consolidated Checklist is signed off once a day by FM, AFM or CRM (+ MC/admin).
 CONSOLIDATION_VERIFY_ROLES = {"AFM", "FM", "CRM"}

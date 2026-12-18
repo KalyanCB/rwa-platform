@@ -19,7 +19,10 @@ export type MenuItem = {
   finance?: boolean; // Payments & Procurement — FM / AFM / CRM / Accountant / MC (+ privileged)
 };
 
-const HK_ROLES = ['HK Supervisor', 'AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
+// Soft Services menu gate: HK fillers + ASO, plus the MEP department (pinned to its own
+// checklists via DEPT_FOR_ROLE in softservices/index.tsx). Mirrors SOFTSERVICE_FILL_ROLES.
+const HK_ROLES = ['Housekeeping', 'HK Supervisor', 'AFM', 'ASO', 'Security Officer', 'FM', 'CRM', 'MC',
+  'MEP', 'MEP Supervisor', 'Plumber', 'Electrician'];
 const ACTION_ROLES = ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
 const FINANCE_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant', 'Security Officer'];
 
