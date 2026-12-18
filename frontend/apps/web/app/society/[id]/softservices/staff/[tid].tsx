@@ -28,8 +28,11 @@ export default function StaffFill() {
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   // Maker-checker: FM/AFM fill & submit, CRM / Security Officer verify.
-  const canSubmit = privileged || ['FM', 'AFM', 'MC'].includes(me?.role ?? '');
-  const canVerify = privileged || ['CRM', 'Security Officer', 'MC'].includes(me?.role ?? '');
+  // Policy: field + supervisor staff ENTER the deployment sheet; FM/AFM and above VERIFY.
+  const canSubmit = privileged || ['FM', 'AFM', 'MC', 'Security Officer', 'ASO',
+    'HK Supervisor', 'MEP Supervisor', 'MEP', 'Plumber', 'Electrician',
+    'STP Operator', 'Gas Operator', 'Fire Operator'].includes(me?.role ?? '');
+  const canVerify = privileged || ['FM', 'AFM'].includes(me?.role ?? '');
   const canEdit = canSubmit;  // editing the sheet = (re)submitting it
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);

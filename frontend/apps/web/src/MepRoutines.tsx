@@ -11,7 +11,7 @@ import { useAuthStore } from './store';
 import { colors, radius, spacing } from './theme';
 
 const DEPT = 'MEP';
-const ASSIGN_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician'];
+const ASSIGN_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'STP Operator', 'Gas Operator', 'Fire Operator'];
 
 // Web-only app → native controls (same approach as the Soft Services day plan).
 function WebMultiSelect({ values, onChange, options, disabled }: {

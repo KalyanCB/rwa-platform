@@ -23,7 +23,7 @@ export type MenuItem = {
 // Soft Services menu gate: HK fillers + ASO + the ops chain. MEP moved to its own MEP tile.
 const HK_ROLES = ['Housekeeping', 'HK Supervisor', 'AFM', 'ASO', 'Security Officer', 'FM', 'CRM', 'MC'];
 // MEP area gate: the MEP department + the ops leads who plan/verify it.
-const MEP_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'FM', 'AFM', 'CRM', 'MC'];
+const MEP_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'STP Operator', 'Gas Operator', 'Fire Operator', 'FM', 'AFM', 'CRM', 'MC'];
 const ACTION_ROLES = ['AFM', 'Security Officer', 'FM', 'CRM', 'MC'];
 const FINANCE_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant', 'Security Officer'];
 

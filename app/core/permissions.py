@@ -20,4 +20,4 @@ DEFAULT_STAFF: list[str] = ["assets:view", "readings:view", "readings:submit"]
 
 COMMITTEE_ROLES = ["President", "Vice President", "Secretary", "Joint Secretary", "Treasurer", "Joint Treasurer", "MC Member"]
 MANAGEMENT_ROLES = ["CRM", "FM", "AFM", "Security Officer", "ASO", "Clubhouse Executive", "HelpDesk Executive", "Accountant", "Project Supervisor"]
-STAFF_ROLES = ["Housekeeping", "Security", "Garden", "MEP", "MEP Supervisor", "Plumber", "Electrician"]
+STAFF_ROLES = ["Housekeeping", "HK Supervisor", "Security", "Garden", "MEP", "MEP Supervisor", "Plumber", "Electrician", "STP Operator", "Gas Operator", "Fire Operator"]

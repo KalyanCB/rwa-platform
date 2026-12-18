@@ -156,11 +156,14 @@ def require_tanker_verify(request: Request, principal: Principal = Depends(get_p
 # and raise/work/fix HK observations. AFM and above verify a live round. Only the Managing
 # Committee (MC) and app management can build/edit the checklist FORMS (templates).
 # HK fillers + the MEP department (its own daily checklists live under Soft Services, dept-scoped).
+# Field + supervisor staff ENTER (run/submit) checklists; FM/AFM and above VERIFY.
 SOFTSERVICE_FILL_ROLES = {
     "Housekeeping", "HK Supervisor", "AFM", "ASO", "Security Officer", "FM", "CRM", "MC",
     "MEP", "MEP Supervisor", "Plumber", "Electrician",
+    "STP Operator", "Gas Operator", "Fire Operator",
 }
-SOFTSERVICE_VERIFY_ROLES = {"AFM", "Security Officer", "FM"}
+# Policy: a live checklist round is verified by FM/AFM (and above — committee/app admin, below).
+SOFTSERVICE_VERIFY_ROLES = {"AFM", "FM"}
 # The Daily Consolidated Checklist is signed off once a day by FM, AFM or CRM (+ MC/admin).
 CONSOLIDATION_VERIFY_ROLES = {"AFM", "FM", "CRM"}
 
@@ -242,9 +245,13 @@ def require_finance_use(request: Request, principal: Principal = Depends(get_pri
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/CRM/Accountant/MC required")
 
 
-# Staff Assignment (Daily Staff Deployment sheet) — the ops leads: FM, AFM, Security Officer
-# (SO), ASO, CRM, MC (+ app management). SO/ASO run the on-ground roster (security + others).
-STAFF_ASSIGN_ROLES = {"AFM", "Security Officer", "ASO", "FM", "CRM", "MC"}
+# Staff Assignment (Daily Staff Deployment sheet) — the ops leads plus the field supervisors who
+# run their own team's roster (HK Supervisor, MEP Supervisor, the MEP operators).
+STAFF_ASSIGN_ROLES = {
+    "AFM", "Security Officer", "ASO", "FM", "CRM", "MC",
+    "HK Supervisor", "MEP Supervisor", "MEP", "Plumber", "Electrician",
+    "STP Operator", "Gas Operator", "Fire Operator",
+}
 
 
 def require_staff_assign(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -257,10 +264,14 @@ def require_staff_assign(request: Request, principal: Principal = Depends(get_pr
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM/AFM/SO/CRM/MC required")
 
 
-# Deployment-sheet maker-checker: SO/ASO submit (fill & save the roster); the roles above
-# them — AFM, FM, CRM, MC — verify. A submitter does not also verify their own sheet.
-STAFF_SUBMIT_ROLES = {"Security Officer", "ASO", "FM", "AFM", "MC"}
-STAFF_VERIFY_ROLES = {"AFM", "FM", "CRM", "MC"}
+# Deployment-sheet maker-checker: field + supervisor staff ENTER (fill & save the roster); FM/AFM
+# and above VERIFY (committee/app admin handled by tier/kind). A submitter can't verify their own.
+STAFF_SUBMIT_ROLES = {
+    "Security Officer", "ASO", "FM", "AFM", "MC",
+    "HK Supervisor", "MEP Supervisor", "MEP", "Plumber", "Electrician",
+    "STP Operator", "Gas Operator", "Fire Operator",
+}
+STAFF_VERIFY_ROLES = {"AFM", "FM"}
 
 
 def require_staff_submit(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
