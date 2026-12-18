@@ -60,6 +60,9 @@ import type {
   InletCorrect,
   TankerVerifyIn,
   TankerReceiptOut,
+  DieselReceiptIn,
+  DieselReceiptCreated,
+  DieselReceiptOut,
   EleDashboardOut,
   StpDashboardOut,
   FireDashboardOut,
@@ -248,6 +251,8 @@ export interface RwaApi {
     gasDashboard: (societyId: string, date?: string) => Promise<GasDashboardOut>;
     verifyTanker: (societyId: string, readingId: string, body: TankerVerifyIn) => Promise<ReadingOut>;
     getTankerReceipt: (societyId: string, readingId: string) => Promise<TankerReceiptOut>;
+    createDieselReceipt: (societyId: string, body: DieselReceiptIn) => Promise<DieselReceiptCreated>;
+    getDieselReceipt: (societyId: string, readingId: string) => Promise<DieselReceiptOut>;
     exportInlets: (societyId: string, params?: { from?: string; to?: string; source?: string }) => Promise<Blob>;
     addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
     uploadReadingPhoto: (societyId: string, file: Blob) => Promise<UploadResult>;
@@ -505,6 +510,10 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ReadingOut>(`${s(societyId)}/reading-inlets/${readingId}/verify`, body),
       getTankerReceipt: (societyId, readingId) =>
         client.get<TankerReceiptOut>(`${s(societyId)}/reading-inlets/${readingId}/receipt`),
+      createDieselReceipt: (societyId, body) =>
+        client.post<DieselReceiptCreated>(`${s(societyId)}/electricity/diesel-receipts`, body),
+      getDieselReceipt: (societyId, readingId) =>
+        client.get<DieselReceiptOut>(`${s(societyId)}/electricity/diesel-receipts/${readingId}/receipt`),
       exportInlets: (societyId, params) => {
         const q = new URLSearchParams();
         if (params?.from) q.set('from', params.from);

@@ -766,6 +766,46 @@ export interface EleDieselOut {
   consumed: number | null;
   closing: number | null;
 }
+export interface EleOutageOut {
+  off_at: string | null;
+  on_at: string | null;
+  minutes: number | null;
+  note: string | null;
+}
+export interface ElePowerOut {
+  outage_count: number;
+  outage_minutes: number | null;
+  outages: EleOutageOut[];
+}
+export interface DieselReceiptIn {
+  received_at: string;
+  supplier?: string | null;
+  quantity_l: number;
+  invoice_no?: string | null;
+  vehicle_no?: string | null;
+  rate?: number | null;
+  amount?: number | null;
+  verified_by?: string | null;
+  reader?: string | null;
+}
+export interface DieselReceiptCreated {
+  reading_id: string;
+  receipt_no: string;
+}
+export interface DieselReceiptOut {
+  reading_id: string;
+  receipt_no: string;
+  society_name: string;
+  received_at: string;
+  supplier: string | null;
+  quantity_l: number | null;
+  invoice_no: string | null;
+  vehicle_no: string | null;
+  rate: number | null;
+  amount: number | null;
+  verified_by: string | null;
+  verified_at: string | null;
+}
 export interface EleDashboardOut {
   date: string;
   configured: boolean;
@@ -781,6 +821,7 @@ export interface EleDashboardOut {
   dg_units_total: number | null;
   dg_meters: EleMeterOut[];
   diesel: EleDieselOut | null;
+  power: ElePowerOut | null;
   missing: string[];
 }
 export interface StpDashboardOut {

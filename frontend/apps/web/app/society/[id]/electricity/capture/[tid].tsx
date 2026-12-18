@@ -6,7 +6,9 @@ import type { ReadingItemOut, ReadingTemplateDetail, SocietyResponse } from '@rw
 
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
+import { DieselReceiptForm } from '../../../../../src/DieselReceiptForm';
 import { ElectricityTabs } from '../../../../../src/ElectricityTabs';
+import { PowerFailureForm } from '../../../../../src/PowerFailureForm';
 import { nowIST, istLocalToIso } from '../../../../../src/datetime';
 import { Button, Card, DateTimeField, ErrorText, Field } from '../../../../../src/components';
 import { colors, spacing } from '../../../../../src/theme';
@@ -96,6 +98,11 @@ export default function ElectricityCapture() {
       </View>
     );
   };
+
+  if (!loading && tpl?.attrs?.form === 'power_failure')
+    return <PowerFailureForm id={id ?? ''} tid={tid ?? ''} society={society} tpl={tpl} />;
+  if (!loading && tpl?.attrs?.form === 'diesel_receipt')
+    return <DieselReceiptForm id={id ?? ''} tid={tid ?? ''} society={society} tpl={tpl} />;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>

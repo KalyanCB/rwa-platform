@@ -23,7 +23,9 @@ from sqlalchemy import select
 from app.auth.deps import require_electricity_view
 from app.db.session import tenant_session
 from app.models import Reading, ReadingTemplate, ReadingTemplateItem
-from app.schemas.electricity import EleDashboardOut, EleDieselOut, EleMeterOut
+from app.schemas.electricity import (
+    EleDashboardOut, EleDieselOut, EleMeterOut, EleOutageOut, ElePowerOut,
+)
 
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")
@@ -49,11 +51,46 @@ def _consumption(db, item_id: UUID, upto: datetime, is_diff: bool) -> float | No
     return delta if delta >= 0 else None     # meter rollover/reset → treat as unknown
 
 
+def _sum_day(db, item_ids: list[UUID], frm: datetime, upto: datetime) -> float | None:
+    """Sum of every (non-superseded) reading for these items within [frm, upto] — used for
+    append-a-row items like diesel receipts, where the day holds many rows, not a running meter."""
+    if not item_ids:
+        return None
+    rows = db.execute(
+        select(Reading.value).where(
+            Reading.template_item_id.in_(item_ids), Reading.superseded_by.is_(None),
+            Reading.taken_at >= frm, Reading.taken_at <= upto, Reading.value.isnot(None),
+        )
+    ).all()
+    return round(sum(float(v[0]) for v in rows), 2) if rows else None
+
+
+def _day_outages(db, item_ids: list[UUID], frm: datetime, upto: datetime) -> list[EleOutageOut]:
+    """Each power-failure row for the day as an outage window (off→on, minutes, note)."""
+    if not item_ids:
+        return []
+    rows = db.execute(
+        select(Reading.value, Reading.attrs, Reading.notes).where(
+            Reading.template_item_id.in_(item_ids), Reading.superseded_by.is_(None),
+            Reading.taken_at >= frm, Reading.taken_at <= upto,
+        ).order_by(Reading.taken_at)
+    ).all()
+    out: list[EleOutageOut] = []
+    for v, a, n in rows:
+        a = a or {}
+        out.append(EleOutageOut(
+            off_at=a.get("off_at"), on_at=a.get("on_at"),
+            minutes=(float(v) if v is not None else None), note=(n or a.get("note")),
+        ))
+    return out
+
+
 @router.get("/societies/{society_id}/electricity/dashboard", response_model=EleDashboardOut,
             dependencies=[Depends(require_electricity_view)])
 def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
     d = date_cls.fromisoformat(date) if date else datetime.now(IST).date()
     upto = datetime.combine(d, time.max, tzinfo=IST).astimezone(timezone.utc)
+    frm = datetime.combine(d, time.min, tzinfo=IST).astimezone(timezone.utc)
     prev_upto = datetime.combine(d - timedelta(days=1), time.max, tzinfo=IST).astimezone(timezone.utc)
 
     with tenant_session(society_id) as db:
@@ -75,6 +112,8 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
         dg_meters: list[EleMeterOut] = []
         dg_total: float | None = None
         avail_ids: list[UUID] = []   # DG-wise diesel availability items (tanks + barrels)
+        received_ids: list[UUID] = []  # Diesel Receipts items (append-a-row, summed over the day)
+        outage_ids: list[UUID] = []    # Power Failure items (one row per outage window)
         missing: list[str] = []
 
         for it in items:
@@ -106,24 +145,39 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
                                              name=a.get("dg_name"), consumption=val))
             elif role in ("diesel_tank", "diesel_barrels"):
                 avail_ids.append(it.id)
+            elif role == "diesel_received":
+                received_ids.append(it.id)
+            elif role == "power_outage":
+                outage_ids.append(it.id)
 
         flats = (total - common_total) if total is not None else None
         pct = (common_total / total * 100.0) if total else None
         pf = (total / ht_kvah) if (total is not None and ht_kvah) else None
 
         # Diesel is DERIVED from DG-wise availability: closing = Σ today, opening = Σ yesterday,
-        # received = Diesel Receipts (pending), consumed = opening + received − closing.
+        # received = Σ Diesel Receipts for the day, consumed = opening + received − closing.
+        received = _sum_day(db, received_ids, frm, upto)
         diesel_out = None
-        if avail_ids:
+        if avail_ids or received is not None:
             today_vals = [v for i in avail_ids if (v := _consumption(db, i, upto, False)) is not None]
             prev_vals = [v for i in avail_ids if (v := _consumption(db, i, prev_upto, False)) is not None]
             closing = round(sum(today_vals), 2) if today_vals else None
             opening = round(sum(prev_vals), 2) if prev_vals else None
-            received = None   # from the Diesel Receipts form (not built yet)
             consumed = (round((opening or 0) + (received or 0) - (closing or 0), 2)
                         if (opening is not None and closing is not None) else None)
-            if opening is not None or closing is not None:
+            if opening is not None or closing is not None or received is not None:
                 diesel_out = EleDieselOut(opening=opening, received=received, consumed=consumed, closing=closing)
+
+        # Power failures (outage windows) — each row is one cut; the DG ran that whole window.
+        outages = _day_outages(db, outage_ids, frm, upto)
+        power_out = None
+        if outages:
+            mins = [o.minutes for o in outages if o.minutes is not None]
+            power_out = ElePowerOut(
+                outage_count=len(outages),
+                outage_minutes=(round(sum(mins), 1) if mins else None),
+                outages=outages,
+            )
 
         return EleDashboardOut(
             date=d.isoformat(), configured=True, total_kwh=total, common_kwh=round(common_total, 2),
@@ -132,5 +186,5 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             ht_kvah=ht_kvah, power_factor=(round(pf, 3) if pf is not None else None),
             max_demand_kva=md, common_meters=common_meters, towers=towers,
             dg_units_total=(round(dg_total, 2) if dg_total is not None else None), dg_meters=dg_meters,
-            diesel=diesel_out, missing=missing,
+            diesel=diesel_out, power=power_out, missing=missing,
         )

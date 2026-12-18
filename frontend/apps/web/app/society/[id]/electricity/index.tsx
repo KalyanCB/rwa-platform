@@ -22,6 +22,10 @@ const units = (n: number | null | undefined) =>
   n == null ? '—' : n.toLocaleString(undefined, { maximumFractionDigits: 0 });
 const litres = (n: number | null | undefined) =>
   n == null ? '—' : `${n.toLocaleString(undefined, { maximumFractionDigits: 0 })} L`;
+const fmtMin = (m: number | null | undefined) =>
+  m == null ? '—' : m >= 60 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}m` : `${Math.round(m)}m`;
+const fmtTime = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '—';
 const dayLabel = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -129,6 +133,19 @@ export default function ElectricityDashboard() {
               <View style={styles.meterRow}><Text style={styles.meterName}>Received</Text><Text style={styles.meterVal}>{litres(data.diesel.received)}</Text></View>
               <View style={styles.meterRow}><Text style={styles.meterName}>Consumed</Text><Text style={styles.meterVal}>{litres(data.diesel.consumed)}</Text></View>
               <View style={styles.meterRow}><Text style={[styles.meterName, { fontWeight: '700' }]}>Closing (available)</Text><Text style={[styles.meterVal, { color: colors.positive }]}>{litres(data.diesel.closing)}</Text></View>
+            </Card>
+          )}
+
+          {data.power && (
+            <Card>
+              <Text style={styles.cardH}>Power failures · {data.power.outage_count} outage{data.power.outage_count === 1 ? '' : 's'}{data.power.outage_minutes != null ? ` · ${fmtMin(data.power.outage_minutes)} total` : ''}</Text>
+              {data.power.outages.map((o, i) => (
+                <View key={i} style={styles.meterRow}>
+                  <Text style={styles.meterName}>{fmtTime(o.off_at)} → {fmtTime(o.on_at)}{o.note ? `  · ${o.note}` : ''}</Text>
+                  <Text style={styles.meterVal}>{fmtMin(o.minutes)}</Text>
+                </View>
+              ))}
+              <Text style={styles.note}>DG ran through each window. Units generated are on the DG Units form.</Text>
             </Card>
           )}
 

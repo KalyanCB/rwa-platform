@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import datetime
+from uuid import UUID
+
 from pydantic import BaseModel
 
 
@@ -16,6 +19,53 @@ class EleDieselOut(BaseModel):
     received: float | None
     consumed: float | None
     closing: float | None     # opening + received − consumed
+
+
+class EleOutageOut(BaseModel):
+    off_at: str | None        # ISO (IST) power-off time
+    on_at: str | None         # ISO (IST) power-restored time
+    minutes: float | None     # duration of the outage (= DG running window)
+    note: str | None = None   # e.g. "DG tripped before power returned"
+
+
+class ElePowerOut(BaseModel):
+    outage_count: int
+    outage_minutes: float | None     # Σ outage durations for the day
+    outages: list[EleOutageOut]
+
+
+# ---- Diesel Receipts (feeds the dashboard's 'Received') ----
+
+class DieselReceiptIn(BaseModel):
+    received_at: datetime
+    supplier: str | None = None
+    quantity_l: float
+    invoice_no: str | None = None
+    vehicle_no: str | None = None
+    rate: float | None = None        # ₹/L (optional — it's a purchase)
+    amount: float | None = None      # ₹ total (optional)
+    verified_by: str | None = None
+    reader: str | None = None
+
+
+class DieselReceiptCreated(BaseModel):
+    reading_id: UUID
+    receipt_no: str
+
+
+class DieselReceiptOut(BaseModel):
+    reading_id: UUID
+    receipt_no: str
+    society_name: str
+    received_at: datetime
+    supplier: str | None
+    quantity_l: float | None
+    invoice_no: str | None
+    vehicle_no: str | None
+    rate: float | None
+    amount: float | None
+    verified_by: str | None
+    verified_at: str | None
 
 
 class EleDashboardOut(BaseModel):
@@ -39,5 +89,8 @@ class EleDashboardOut(BaseModel):
 
     # diesel (Diesel Stock form)
     diesel: EleDieselOut | None
+
+    # power failure / DG running (outage windows)
+    power: ElePowerOut | None = None
 
     missing: list[str]               # meters without enough readings for the day
