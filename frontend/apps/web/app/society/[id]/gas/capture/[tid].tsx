@@ -36,7 +36,7 @@ export default function GasCapture() {
   if (err || !tpl) {
     return (
       <ScrollView contentContainerStyle={{ padding: spacing(2) }}>
-        <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: 'Gas Bank', href: `/society/${id}/gas` }, { label: 'Reading' }]} />
+        <Breadcrumb items={[{ label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` }, { label: 'Gas Bank', href: `/society/${id}/gas` }, { label: 'Reading' }]} />
         <ErrorText>{err ?? 'Template not found'}</ErrorText>
       </ScrollView>
     );

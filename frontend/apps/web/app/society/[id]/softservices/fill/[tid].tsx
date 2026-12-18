@@ -181,11 +181,28 @@ export default function FillChecklist() {
   const allTasks = scoped.flatMap((s) => s.tasks);
   const doneCount = allTasks.filter((tk) => (st[tk.id]?.status) === 'completed').length;
 
+  // Breadcrumb reflects the checklist's own home: MEP checklists sit under MEP / <discipline>
+  // (derived from attrs.group), everything else under Soft Services.
+  const isMep = String(tpl.attrs?.department ?? '') === 'MEP';
+  const grp = String(tpl.attrs?.group ?? '').toLowerCase();
+  const mepDisc = grp === 'water' ? { key: 'water', label: 'Water' }
+    : grp === 'stp' ? { key: 'stp', label: 'STP' }
+    : grp === 'dg_set' ? { key: 'electricity', label: 'Electricity' }
+    : grp === 'lift' ? { key: 'lift', label: 'Lifts' }
+    : grp.startsWith('fire') ? { key: 'fire', label: 'Fire' }
+    : null;
+  const parentCrumbs = isMep
+    ? [
+        { label: 'MEP', href: `/society/${id}/mep` },
+        ...(mepDisc ? [{ label: mepDisc.label, href: `/society/${id}/mep/${mepDisc.key}` }] : []),
+      ]
+    : [{ label: 'Soft Services', href: `/society/${id}/softservices` }];
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
-        { label: 'Soft Services', href: `/society/${id}/softservices` }, { label: tpl.name },
+        ...parentCrumbs, { label: tpl.name },
       ]} />
       <Text style={styles.title}>{tpl.name}</Text>
       {loc ? <View style={styles.locBanner}><Text style={styles.locTx}>📍 {loc}</Text></View> : null}

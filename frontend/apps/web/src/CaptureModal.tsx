@@ -82,11 +82,16 @@ export function CaptureModal({ id, tid, title, onClose, onSaved }: {
                   </View>
                   {tpl.items.map((i) => {
                     const bad = outOfRange(vals[i.id] ?? '', i.min_value, i.max_value);
+                    // Prefer the item's own label (the real meter/point name, e.g. "HT Main — Energy (kWh)",
+                    // "DG-1 kWh meter"); the subject is often a shared generic location ("Electrical Metering").
+                    const name = (i.label && i.label.trim()) || i.subject_label;
+                    const section = typeof i.attrs?.section === 'string' ? i.attrs.section : '';
+                    const sub = section || ((i.label && i.label.trim()) ? '' : i.metric);
                     return (
                       <View key={i.id} style={styles.row}>
                         <View style={styles.cSub}>
-                          <Text style={styles.subLabel} numberOfLines={2}>{i.subject_label}</Text>
-                          <Text style={styles.metricTag}>{i.metric}</Text>
+                          <Text style={styles.subLabel} numberOfLines={2}>{name}</Text>
+                          {sub ? <Text style={styles.metricTag}>{sub}</Text> : null}
                         </View>
                         <Text style={styles.cLast}>{num(i.last_value) ?? '—'}</Text>
                         <View style={styles.cInput}>
