@@ -445,3 +445,21 @@ role-scoped workspace. First live tenant in production: **Lansum Etania (LEWA)**
   present 231 / consumption 337) + fire tanks/alarm matched exactly; a synthetic 2-day feed
   reproduced EB 10820/4485/6335 and STP 196/134. EB/STP read blank today only because those
   forms aren't being filled yet — they populate automatically once they are.
+
+## Water area tab restructure — popup capture + Equipment (2026-12-18)
+- Collapsed the Water tab strip to **Dashboard · Consumption Logs · Inlet Logs · Equipment · Tanks**.
+- **Consumption Logs** (`water/logs.tsx`): merges the old Daily/Hourly/Logs tabs. Section 1 "Take a
+  reading" = Daily/Hourly cards → `CaptureModal` popup (same reading form, submit saves + refreshes
+  in place, no nav); Section 2 = the rounds list. Cards share one row on mobile.
+- **Inlet Logs** (`water/inlets.tsx`): merges Inlets + Records. Section 1 "Record an inlet" = today
+  totals + per-inlet entry points → `InletCaptureModal` popup (meter end, photos, supplier chips,
+  TDS/pH, receiving window); Section 2 "Records" = `InletRecords` (extracted history table + filters
+  + CSV + correct/verify modal). Old `water/records` route redirects to `water/inlets`.
+- **Equipment** (`water/equipment.tsx`): surfaces MEP equipment checklists filtered to
+  attrs.department=MEP & group in (water, stp) — Water Pump Daily/Monthly/Quarterly + STP Motors
+  Daily Shift Log — grouped by equipment, each opens the existing Soft Services fill flow
+  (`/softservices/fill/{tid}`). MEP can fill here or from Soft Services. Tab gated to MEP +
+  soft-service roles + privileged.
+- New shared components: `src/CaptureModal.tsx`, `src/InletCaptureModal.tsx`, `src/InletRecords.tsx`.
+- All frontend-only (reuse existing reading/checklist APIs). Follows the standing rule: every
+  surfaced form gets a nav path + access. See context/role-access-matrix.md.
