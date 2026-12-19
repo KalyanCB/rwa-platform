@@ -111,6 +111,7 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
         total = ht_kvah = md = None
         common_total = 0.0
         common_n = 0        # common/tower meters that actually had a computable value
+        common_missing = 0  # common/tower meters configured but not yet computable today
         common_meters: list[EleMeterOut] = []
         towers: list[EleMeterOut] = []
         dg_meters: list[EleMeterOut] = []
@@ -135,6 +136,7 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             elif role in ("common", "tower_csp"):
                 if val is None:
                     missing.append(label)
+                    common_missing += 1
                 else:
                     common_total += val
                     common_n += 1
@@ -155,8 +157,11 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             elif role == "power_outage":
                 outage_ids.append(it.id)
 
-        flats = (total - common_total) if total is not None else None
-        pct = (common_total / total * 100.0) if total else None
+        # The flats-vs-common split is only meaningful when EVERY common/tower meter is known;
+        # a missing sub-meter would understate common and overstate flats, so show "—" instead.
+        common_known = common_missing == 0
+        flats = (total - common_total) if (total is not None and common_known) else None
+        pct = (common_total / total * 100.0) if (total and common_known) else None
         pf = (total / ht_kvah) if (total is not None and ht_kvah) else None
 
         # Diesel is DERIVED from DG-wise availability: closing = Σ today, opening = Σ yesterday,
@@ -186,7 +191,7 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
 
         return EleDashboardOut(
             date=d.isoformat(), configured=True, total_kwh=total,
-            common_kwh=(round(common_total, 2) if common_n else None),
+            common_kwh=(round(common_total, 2) if (common_n and common_known) else None),
             flats_kwh=(round(flats, 2) if flats is not None else None),
             pct_common=(round(pct, 1) if pct is not None else None),
             ht_kvah=ht_kvah, power_factor=(round(pf, 3) if pf is not None else None),
