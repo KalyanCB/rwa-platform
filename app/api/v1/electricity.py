@@ -132,7 +132,10 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             elif role == "ht_kvah":
                 ht_kvah = val
             elif role == "ht_md":
-                md = val
+                # HT metering multiplying factor (CT/PT ratio): the meter shows a scaled-down
+                # demand, so actual kVA = reading × mf. Stored on the item (attrs.mf), default 1.
+                mf = float(a.get("mf") or 1)
+                md = (val * mf) if val is not None else None
             elif role in ("common", "tower_csp"):
                 if val is None:
                     missing.append(label)

@@ -602,7 +602,14 @@ def _hourly_trend(db, hours_back: int = 24) -> HourlyTrendOut:
     and for every pair of consecutive rounds compute net use = (level_start − level_end) +
     inflow_received, then spread that evenly across the hours the pair spans. Hours with no
     reading of their own are therefore *averaged* across the gap (flagged `estimated`). A tank
-    refill nets out against its inflow; residual measurement noise is clamped to >= 0."""
+    refill nets out against its inflow; residual measurement noise is clamped to >= 0.
+
+    Carry-forward netting: a long fill's recorded receiving window (recv_start/recv_end) can
+    lag the level readings that actually captured the rise — the level climbs in one pair with
+    no inflow credited (net < 0), then the inflow is credited in a later pair whose level is
+    already flat (net ≈ inflow), which would show as a phantom consumption spike at the receipt
+    hour. So an unexplained level-rise (negative net) is carried forward and used to cancel that
+    later over-credited inflow, keeping the fill netted against its own rise across the gap."""
     now = datetime.now(IST)
     end = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)  # include current hour
     start = end - timedelta(hours=hours_back)
@@ -634,12 +641,19 @@ def _hourly_trend(db, hours_back: int = 24) -> HourlyTrendOut:
         def bi(dt: datetime) -> int:
             return int((dt - start).total_seconds() // 3600)
 
+        carry = 0.0   # unexplained level-rise (<=0) carried forward to net out a later
+                      # over-credited inflow whose receipt window lags the actual fill
         for (ta, la), (tb, lb) in zip(points, points[1:]):
             span = (tb - ta).total_seconds()
             if span <= 0:
                 continue
             inflow = float(sum(_inflows(db, ta, tb).values()))
-            net = (la - lb) + inflow                       # consumption over [ta, tb]
+            net = (la - lb) + inflow + carry               # consumption over [ta, tb], net of carry
+            if net < 0:                                     # level rose beyond credited inflow →
+                carry = net                                # keep carrying the deficit, no use this pair
+                net = 0.0
+            else:
+                carry = 0.0
             seg0, seg1 = max(ta, start), min(tb, end)
             if seg1 <= seg0:
                 continue
