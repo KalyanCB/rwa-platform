@@ -181,6 +181,22 @@ def _reading_out(r: Reading, label: str) -> ReadingOut:
     )
 
 
+def _item_label_map(db, item_ids) -> dict:
+    """template_item_id -> its label. The item label is the meter's real name (e.g. 'Tower F CSP',
+    'HT Main — Energy'); the asset/location may be a single shared subject, so prefer this."""
+    ids = {i for i in item_ids if i}
+    if not ids:
+        return {}
+    rows = db.execute(select(ReadingTemplateItem.id, ReadingTemplateItem.label)
+                      .where(ReadingTemplateItem.id.in_(ids))).all()
+    return {i: lab for i, lab in rows if lab}
+
+
+def _reading_label(r: Reading, amap: dict, lmap: dict, imap: dict) -> str:
+    return (imap.get(r.template_item_id)
+            or (amap.get(r.asset_id) if r.asset_id else lmap.get(r.location_id)) or "—")
+
+
 def _inlet_entry_attrs(db, it: ReadingTemplateItem, e, photos: list[str], r_attrs: dict) -> dict:
     """Inlet capture rules + carry-forward. Evidence: 1-3 photos. Tanker: supplier + TDS + pH.
     `start` carries from the last reading for this meter; `volume = end - start`."""
@@ -264,7 +280,8 @@ def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDe
             made.append(r)
         db.flush()
         amap, lmap = _subject_maps(db, [r.asset_id for r in made if r.asset_id], [r.location_id for r in made if r.location_id])
-        readings = [_reading_out(r, (amap.get(r.asset_id) if r.asset_id else lmap.get(r.location_id)) or "—") for r in made]
+        imap = _item_label_map(db, [r.template_item_id for r in made])
+        readings = [_reading_out(r, _reading_label(r, amap, lmap, imap)) for r in made]
         return LogDetail(
             id=log.id, template_id=template_id, template_name=t.name, taken_at=log.taken_at,
             reader=log.reader, status=log.status, reading_count=len(made), readings=readings,
@@ -309,7 +326,8 @@ def get_log(society_id: UUID, log_id: UUID) -> LogDetail:
         tname = db.scalar(select(ReadingTemplate.name).where(ReadingTemplate.id == lg.template_id)) if lg.template_id else None
         rs = db.execute(select(Reading).where(Reading.log_id == log_id).order_by(Reading.taken_at)).scalars().all()
         amap, lmap = _subject_maps(db, [r.asset_id for r in rs if r.asset_id], [r.location_id for r in rs if r.location_id])
-        readings = [_reading_out(r, (amap.get(r.asset_id) if r.asset_id else lmap.get(r.location_id)) or "—") for r in rs]
+        imap = _item_label_map(db, [r.template_item_id for r in rs])
+        readings = [_reading_out(r, _reading_label(r, amap, lmap, imap)) for r in rs]
         return LogDetail(id=lg.id, template_id=lg.template_id, template_name=tname, taken_at=lg.taken_at,
                          reader=lg.reader, status=lg.status, reading_count=len(rs), readings=readings)
 
@@ -401,7 +419,8 @@ def list_readings(society_id: UUID, asset_id: UUID | None = None, location_id: U
             stmt = stmt.where(Reading.superseded_by.is_(None))
         rs = db.execute(stmt.order_by(Reading.taken_at.desc()).limit(min(limit, 1000))).scalars().all()
         amap, lmap = _subject_maps(db, [r.asset_id for r in rs if r.asset_id], [r.location_id for r in rs if r.location_id])
-        return [_reading_out(r, (amap.get(r.asset_id) if r.asset_id else lmap.get(r.location_id)) or "—") for r in rs]
+        imap = _item_label_map(db, [r.template_item_id for r in rs])
+        return [_reading_out(r, _reading_label(r, amap, lmap, imap)) for r in rs]
 
 
 @router.post("/societies/{society_id}/readings", response_model=ReadingOut, status_code=201)
@@ -421,4 +440,5 @@ def create_reading(society_id: UUID, payload: ReadingCreate) -> ReadingOut:
             old.superseded_by = r.id
             db.flush()
         amap, lmap = _subject_maps(db, [r.asset_id] if r.asset_id else [], [r.location_id] if r.location_id else [])
-        return _reading_out(r, (amap.get(r.asset_id) if r.asset_id else lmap.get(r.location_id)) or "—")
+        imap = _item_label_map(db, [r.template_item_id])
+        return _reading_out(r, _reading_label(r, amap, lmap, imap))
