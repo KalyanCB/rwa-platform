@@ -142,7 +142,10 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             if role == "ht_kwh":
                 total = val
             elif role == "ht_kvah":
-                ht_kvah = val
+                # Apparent energy rides the same HT metering CT/PT ratio as max demand: the
+                # kVAh register reads scaled-down, so billed apparent consumption = diff × mf.
+                mf = float(a.get("mf") or 1)
+                ht_kvah = (val * mf) if val is not None else None
             elif role == "ht_md":
                 # Max demand is a PEAK, not a running total — take the highest reading recorded
                 # in the day, then apply the HT metering multiplying factor (CT/PT ratio): the
