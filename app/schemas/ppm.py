@@ -1,6 +1,7 @@
 """PPM scope + classification schemas."""
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -67,6 +68,73 @@ class PpmCalRow(BaseModel):
     system: str
     statutory: bool
     cells: dict[int, str]         # week (1..52) -> level code W/M/Q/H/A
+    done: dict[int, str] = {}     # week -> 'done' | 'verified' (overlay from the service log)
+
+
+# ── Execution loop: due → fill → log → verify ───────────────────────────────────
+class PpmItem(BaseModel):
+    section: str
+    task: str
+    ok: bool = True
+    value: str | None = None
+    note: str | None = None
+
+
+class PpmDueItem(BaseModel):
+    asset_id: UUID
+    name: str
+    identifier: str | None
+    location: str | None
+    class_key: str
+    class_label: str
+    level: str                    # code M/Q/H/A
+    level_label: str
+    week: int
+    status: str                   # due | overdue | done | verified
+    log_id: UUID | None = None
+
+
+class PpmDueOut(BaseModel):
+    year: int
+    week: int                     # current week
+    due: list[PpmDueItem]         # this week, not yet done
+    overdue: list[PpmDueItem]     # past weeks, not yet done
+    pending_verify: int           # submitted, awaiting FM verification
+
+
+class PpmCompleteIn(BaseModel):
+    asset_id: UUID
+    year: int
+    week: int
+    level: str
+    items: list[PpmItem] = []
+    notes: str | None = None
+
+
+class PpmVerifyIn(BaseModel):
+    approve: bool = True
+    note: str | None = None
+
+
+class PpmLogRow(BaseModel):
+    id: UUID
+    asset_id: UUID
+    asset_name: str
+    class_key: str
+    class_label: str
+    year: int
+    week: int
+    level: str
+    level_label: str
+    status: str
+    notes: str | None
+    items: list[PpmItem]
+    performed_by: str | None
+    performed_by_role: str | None
+    performed_at: datetime
+    verified_by: str | None
+    verified_at: datetime | None
+    verify_note: str | None
 
 
 class PpmCalendarOut(BaseModel):

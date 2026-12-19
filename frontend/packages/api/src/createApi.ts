@@ -75,6 +75,9 @@ import type {
   AutoClassifyResult,
   PpmChecklistOut,
   PpmCalendarOut,
+  PpmDueOut,
+  PpmLogRow,
+  PpmItem,
   StpDashboardOut,
   FireDashboardOut,
   GasDashboardOut,
@@ -276,6 +279,10 @@ export interface RwaApi {
     ppmChecklist: (societyId: string, ppmClass: string) => Promise<PpmChecklistOut>;
     ppmDefaultChecklist: (societyId: string) => Promise<PpmChecklistOut>;
     ppmCalendar: (societyId: string, year?: number) => Promise<PpmCalendarOut>;
+    ppmDue: (societyId: string, year?: number) => Promise<PpmDueOut>;
+    ppmComplete: (societyId: string, body: { asset_id: string; year: number; week: number; level: string; items: PpmItem[]; notes?: string | null }) => Promise<PpmLogRow>;
+    ppmVerify: (societyId: string, logId: string, approve: boolean, note?: string | null) => Promise<PpmLogRow>;
+    ppmLog: (societyId: string, status?: string, limit?: number) => Promise<PpmLogRow[]>;
     stpDashboard: (societyId: string, date?: string) => Promise<StpDashboardOut>;
     fireDashboard: (societyId: string, date?: string) => Promise<FireDashboardOut>;
     gasDashboard: (societyId: string, date?: string) => Promise<GasDashboardOut>;
@@ -565,6 +572,14 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<PpmChecklistOut>(`${s(societyId)}/ppm/default-checklist`, {}),
       ppmCalendar: (societyId, year) =>
         client.get<PpmCalendarOut>(`${s(societyId)}/ppm/calendar${year ? `?year=${year}` : ''}`),
+      ppmDue: (societyId, year) =>
+        client.get<PpmDueOut>(`${s(societyId)}/ppm/due${year ? `?year=${year}` : ''}`),
+      ppmComplete: (societyId, body) =>
+        client.post<PpmLogRow>(`${s(societyId)}/ppm/complete`, body),
+      ppmVerify: (societyId, logId, approve, note) =>
+        client.post<PpmLogRow>(`${s(societyId)}/ppm/verify/${logId}`, { approve, note: note ?? null }),
+      ppmLog: (societyId, status, limit) =>
+        client.get<PpmLogRow[]>(`${s(societyId)}/ppm/log${status ? `?status=${status}` : ''}${limit ? `${status ? '&' : '?'}limit=${limit}` : ''}`),
       stpDashboard: (societyId, date) =>
         client.get<StpDashboardOut>(`${s(societyId)}/stp/dashboard${date ? `?date=${date}` : ''}`),
       fireDashboard: (societyId, date) =>

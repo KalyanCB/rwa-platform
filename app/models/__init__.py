@@ -8,6 +8,7 @@ from app.models.jobcards import JobCard
 from app.models.leases import Lease
 from app.models.lorawan import LorawanPacket
 from app.models.maintenance import AmcContract, AmcCoverage, ServiceEvent, ServiceSchedule
+from app.models.ppm import PpmServiceLog
 from app.models.readings import Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem
 from app.models.softservices import (
     ChecklistConsolidation,
@@ -88,4 +89,5 @@ __all__ = [
     "ActionItem",
     "ActionItemEvent",
     "LorawanPacket",
+    "PpmServiceLog",
 ]

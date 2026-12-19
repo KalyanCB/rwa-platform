@@ -9,6 +9,7 @@ import { Breadcrumb } from './Breadcrumb';
 import { Button, Card, ErrorText } from './components';
 import { MepTabs } from './MepTabs';
 import { PpmCalendar } from './PpmCalendar';
+import { PpmTasks } from './PpmTasks';
 import { useAuthStore } from './store';
 import { colors, radius, spacing } from './theme';
 
@@ -24,7 +25,7 @@ export function MepPpmScreen() {
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [scope, setScope] = useState<PpmScopeOut | null>(null);
-  const [view, setView] = useState<'scope' | 'calendar'>('scope');
+  const [view, setView] = useState<'scope' | 'calendar' | 'tasks'>('scope');
   const [open, setOpen] = useState<string | null>(null);       // expanded class key
   const [rows, setRows] = useState<Record<string, PpmAssetRow[]>>({});
   const [chk, setChk] = useState<Record<string, PpmChecklistOut>>({});
@@ -90,9 +91,14 @@ export function MepPpmScreen() {
         <Pressable onPress={() => setView('calendar')} style={[styles.tgBtn, view === 'calendar' && styles.tgOn]}>
           <Text style={[styles.tgTxt, view === 'calendar' && styles.tgTxtOn]}>52-week calendar</Text>
         </Pressable>
+        <Pressable onPress={() => setView('tasks')} style={[styles.tgBtn, view === 'tasks' && styles.tgOn]}>
+          <Text style={[styles.tgTxt, view === 'tasks' && styles.tgTxtOn]}>Tasks</Text>
+        </Pressable>
       </View>
 
-      {view === 'calendar' ? (id ? <PpmCalendar id={id} /> : null) : !scope ? <ActivityIndicator style={{ marginTop: spacing(3) }} /> : (
+      {view === 'tasks' ? (id ? <PpmTasks id={id} /> : null)
+        : view === 'calendar' ? (id ? <PpmCalendar id={id} /> : null)
+        : !scope ? <ActivityIndicator style={{ marginTop: spacing(3) }} /> : (
         <>
           <Card>
             <View style={styles.statRow}>

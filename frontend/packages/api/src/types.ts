@@ -883,10 +883,27 @@ export interface PpmCalRow {
   asset_id: string; name: string; identifier: string | null; location: string | null;
   class_key: string; class_label: string; system: string; statutory: boolean;
   cells: Record<string, string>;   // week "1".."52" -> code W/M/Q/H/A
+  done: Record<string, string>;    // week -> 'done' | 'verified'
 }
 export interface PpmCalendarOut {
   year: number; weeks: number; service_total: number; statutory_assets: number;
   weekly_load: number[]; rows: PpmCalRow[];
+}
+export interface PpmItem { section: string; task: string; ok: boolean; value?: string | null; note?: string | null; }
+export interface PpmDueItem {
+  asset_id: string; name: string; identifier: string | null; location: string | null;
+  class_key: string; class_label: string; level: string; level_label: string;
+  week: number; status: string; log_id: string | null;
+}
+export interface PpmDueOut {
+  year: number; week: number; due: PpmDueItem[]; overdue: PpmDueItem[]; pending_verify: number;
+}
+export interface PpmLogRow {
+  id: string; asset_id: string; asset_name: string; class_key: string; class_label: string;
+  year: number; week: number; level: string; level_label: string; status: string;
+  notes: string | null; items: PpmItem[];
+  performed_by: string | null; performed_by_role: string | null; performed_at: string;
+  verified_by: string | null; verified_at: string | null; verify_note: string | null;
 }
 
 export interface FireTankLevel { block: string; kl: number | null; reserve_kl: number | null; low: boolean; }

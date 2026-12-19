@@ -27,3 +27,4 @@ frontend/**/dist/
 
 # evidence photo uploads (local dev)
 .uploads/
+frontend/apps/web/dist-prod/
