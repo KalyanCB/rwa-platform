@@ -18,7 +18,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.auth.deps import require_electricity_view
 from app.services.consumption_day import consumption_date, day_bounds, day_upto
@@ -50,6 +50,18 @@ def _consumption(db, item_id: UUID, upto: datetime, is_diff: bool) -> float | No
         return None
     delta = latest - float(rows[1][0])
     return delta if delta >= 0 else None     # meter rollover/reset → treat as unknown
+
+
+def _peak(db, item_id: UUID, frm: datetime, upto: datetime) -> float | None:
+    """Highest reading recorded in [frm, upto] — for max-demand (kVA), which is a peak, not a
+    running total, so the day shows the peak recorded that day rather than the latest reading."""
+    v = db.scalar(
+        select(func.max(Reading.value)).where(
+            Reading.template_item_id == item_id, Reading.superseded_by.is_(None),
+            Reading.value.isnot(None), Reading.taken_at >= frm, Reading.taken_at <= upto,
+        )
+    )
+    return float(v) if v is not None else None
 
 
 def _sum_day(db, item_ids: list[UUID], frm: datetime, upto: datetime) -> float | None:
@@ -132,10 +144,12 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             elif role == "ht_kvah":
                 ht_kvah = val
             elif role == "ht_md":
-                # HT metering multiplying factor (CT/PT ratio): the meter shows a scaled-down
-                # demand, so actual kVA = reading × mf. Stored on the item (attrs.mf), default 1.
+                # Max demand is a PEAK, not a running total — take the highest reading recorded
+                # in the day, then apply the HT metering multiplying factor (CT/PT ratio): the
+                # meter shows a scaled-down demand, so actual kVA = reading × mf (attrs.mf, dflt 1).
                 mf = float(a.get("mf") or 1)
-                md = (val * mf) if val is not None else None
+                pk = _peak(db, it.id, frm, upto)
+                md = (pk * mf) if pk is not None else None
             elif role in ("common", "tower_csp"):
                 if val is None:
                     missing.append(label)
