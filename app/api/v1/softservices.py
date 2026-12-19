@@ -1459,10 +1459,13 @@ def agreed_staffing_summary(db, day: date) -> list[dict]:
         shift_roster = c.shift_roster or {}
         shifts: list[dict] = []
         if shift_roster and c.template_id is not None:
-            # Shift-aware department: compare each shift's agreed capacity to that shift's crew,
-            # and make the day total the SUM of shift crews (each shift is a distinct crew).
+            # Shift-aware department (MEP, STP, …): each shift is a distinct crew, compared to its
+            # OWN agreed capacity. The day total is the SUM of shift crews, and the shortfall counts
+            # ONLY shifts that were actually filled — an unfilled shift reads as 'not logged yet',
+            # never as a shortage (so a pending C shift doesn't turn the whole dept red).
             by_shift = _present_by_shift(db, c.template_id, day)
             present_sum = 0
+            shift_short = 0
             any_data = False
             for sh, roles in shift_roster.items():
                 ag = sum(int(v) for v in roles.values())
@@ -1471,6 +1474,7 @@ def agreed_staffing_summary(db, day: date) -> list[dict]:
                 if has:
                     any_data = True
                     present_sum += pr
+                    shift_short += max(0, ag - pr)
                 shifts.append({
                     "shift": sh, "agreed": ag, "present": pr if has else None,
                     "short": max(0, ag - pr) if has else 0, "has_data": has,
@@ -1478,11 +1482,13 @@ def agreed_staffing_summary(db, day: date) -> list[dict]:
                 })
             male, female = (0, 0)
             present, has_data = (present_sum, any_data)
+            short = shift_short if has_data else 0
         elif c.template_id is not None:
             present, male, female, has_data = _present_headcount(db, c.template_id, day)
+            short = max(0, agreed_total - present) if has_data else 0
         else:
             present, male, female, has_data = (0, 0, 0, False)  # reference-only (e.g. Mgmt)
-        short = max(0, agreed_total - present) if has_data else 0
+            short = 0
         out.append({
             "department": c.department,
             "label": c.label or c.department,
