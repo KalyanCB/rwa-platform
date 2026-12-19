@@ -120,7 +120,7 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
         items = db.execute(select(ReadingTemplateItem).where(
             ReadingTemplateItem.template_id.in_(tpl_ids)).order_by(ReadingTemplateItem.display_order)).scalars().all()
 
-        total = ht_kvah = md = None
+        total = ht_kvah = md = real_kwh = None
         common_total = 0.0
         common_n = 0        # common/tower meters that actually had a computable value
         common_missing = 0  # common/tower meters configured but not yet computable today
@@ -145,9 +145,11 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
                 val = val * mf
             label = it.label or "meter"
             if role == "ht_kwh":
-                total = val
+                real_kwh = val          # HT real energy (kWh) — kept only for power factor
             elif role == "ht_kvah":
+                # HT is billed on apparent energy: Total EB consumption = kVAh differential × mf.
                 ht_kvah = val
+                total = val
             elif role == "ht_md":
                 # Max demand is a PEAK, not a running total — take the highest reading recorded
                 # in the day, then apply the metering multiplying factor (actual kVA = peak × mf).
@@ -182,7 +184,7 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
         common_known = common_missing == 0
         flats = (total - common_total) if (total is not None and common_known) else None
         pct = (common_total / total * 100.0) if (total and common_known) else None
-        pf = (total / ht_kvah) if (total is not None and ht_kvah) else None
+        pf = (real_kwh / ht_kvah) if (real_kwh is not None and ht_kvah) else None
 
         # Diesel is DERIVED from DG-wise availability: closing = Σ today, opening = Σ yesterday,
         # received = Σ Diesel Receipts for the day, consumed = opening + received − closing.
