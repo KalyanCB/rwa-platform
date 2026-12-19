@@ -470,12 +470,14 @@ function DeploymentFull({ d, id, router }: { d: ExecDashboard; id: string; route
                   const c = !sh.has_data ? colors.textMuted
                     : sh.short === 0 ? colors.positive
                     : (sh.agreed && sh.short / sh.agreed >= 0.1 ? colors.negative : colors.warning);
+                  const exp = Object.entries(sh.roster || {}).map(([k, v]) => `${v} ${k}`).join(' · ');
                   return (
                     <View key={sh.shift} style={[styles.shiftChip, { borderColor: c }]}>
                       <Text style={[styles.shiftChipTx, { color: c }]}>
                         {sh.shift} {sh.has_data ? `${sh.present}/${sh.agreed}` : `–/${sh.agreed}`}
                         {sh.has_data && sh.short > 0 ? ` −${sh.short}` : ''}
                       </Text>
+                      {exp ? <Text style={styles.shiftChipExp}>{exp}</Text> : null}
                     </View>
                   );
                 })}
@@ -568,6 +570,7 @@ const styles = StyleSheet.create({
   deptBar: { height: 7, borderRadius: 4 },
   deptRoles: { color: colors.textSecondary, fontSize: 11.5, marginTop: 3 },
   shiftChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 5 },
-  shiftChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  shiftChip: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, alignItems: 'flex-start' },
   shiftChipTx: { fontSize: 11, fontWeight: '700' },
+  shiftChipExp: { fontSize: 10, color: colors.textMuted, marginTop: 1 },
 });
