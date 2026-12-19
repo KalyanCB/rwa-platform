@@ -1858,3 +1858,37 @@ export interface ActionUpdatePayload {
   assignee_person_id?: string | null;
   status?: string | null;
 }
+
+// ── Lifts — live status board (28 lifts) + breakdown (down) log ────────────────
+export interface LiftCounts { total: number; working: number; down: number; }
+export interface LiftStatusRow {
+  asset_id: string;
+  name: string;
+  position: string | null;
+  kind: 'passenger' | 'service';
+  status: 'working' | 'down';
+  down_since: string | null;
+  down_until: string | null;
+  reason: string | null;
+}
+export interface LiftDownEvent {
+  id: string;
+  lift_id: string | null;
+  lift_name: string;
+  kind: 'passenger' | 'service';
+  down_from: string | null;
+  down_to: string | null;
+  minutes: number | null;
+  reason: string | null;
+  ongoing: boolean;
+  reader: string | null;
+}
+export interface LiftsStatusOut {
+  as_of: string;
+  template_id: string | null;
+  passenger: LiftCounts;
+  service: LiftCounts;
+  lifts: LiftStatusRow[];
+  active: LiftDownEvent[];
+  recent: LiftDownEvent[];
+}

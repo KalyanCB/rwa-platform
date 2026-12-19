@@ -25,6 +25,7 @@ from app.api.v1.electricity import _consumption, dashboard as ele_dash
 from app.api.v1.fire import dashboard as fire_dash
 from app.api.v1.gas import dashboard as gas_dash
 from app.api.v1.stp import dashboard as stp_dash
+from app.api.v1.lifts import working_counts as lifts_working_counts
 from app.services.consumption_day import day_bounds
 from app.api.v1.water import _inflows, _levels_at, _scope_rows, _window, MAIN_SERVICES
 from app.auth.deps import require_exec_view
@@ -111,43 +112,13 @@ def _diesel_availability(db, upto: datetime) -> tuple[list[GlanceDGDiesel], floa
 
 
 def _lifts(db, upto: datetime) -> GlanceLifts:
-    tpl = db.execute(select(ChecklistTemplate).where(
-        ChecklistTemplate.name == "Lift Operational Status")).scalar_one_or_none()
-    out = GlanceLifts(passenger_working=None, passenger_total=None, service_working=None, service_total=None)
-    if tpl is None:
-        return out
-    sub = db.execute(select(ChecklistSubmission).where(
-        ChecklistSubmission.template_id == tpl.id, ChecklistSubmission.created_at <= upto,
-    ).order_by(ChecklistSubmission.created_at.desc())).scalars().first()
-    sec_ids = db.execute(select(ChecklistSection.id).where(ChecklistSection.template_id == tpl.id)).scalars().all()
-    tasks = {t.id: t for t in db.execute(select(ChecklistTask).where(ChecklistTask.section_id.in_(sec_ids))).scalars()}
-
-    def _total(unit: str | None) -> int | None:
-        if not unit:
-            return None
-        digits = "".join(c for c in unit if c.isdigit())
-        return int(digits) if digits else None
-
-    for t in tasks.values():
-        unit = (t.attrs or {}).get("unit", "")
-        tot = _total(unit)
-        if "passenger" in t.text.lower():
-            out.passenger_total = tot
-        elif "service" in t.text.lower():
-            out.service_total = tot
-    if sub is not None:
-        for e in db.execute(select(ChecklistEntry).where(ChecklistEntry.submission_id == sub.id)).scalars():
-            t = tasks.get(e.task_id)
-            if t is None:
-                continue
-            val = (e.attrs or {}).get("value")
-            if val is None:
-                continue
-            if "passenger" in t.text.lower():
-                out.passenger_working = int(val)
-            elif "service" in t.text.lower():
-                out.service_working = int(val)
-    return out
+    """Working/total per lift kind, derived from the 28 lift assets minus any lift that has an
+    open breakdown event at `upto` (see app/api/v1/lifts.py). Totals are None when no lifts are
+    tagged group='lift' yet."""
+    pw, pt, sw, st = lifts_working_counts(db, upto)
+    if (pt or 0) == 0 and (st or 0) == 0:
+        return GlanceLifts(passenger_working=None, passenger_total=None, service_working=None, service_total=None)
+    return GlanceLifts(passenger_working=pw, passenger_total=pt, service_working=sw, service_total=st)
 
 
 @router.get("/societies/{society_id}/exec/electricity", response_model=ElectricityCardOut,

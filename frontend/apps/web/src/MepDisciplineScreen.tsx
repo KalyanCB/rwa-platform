@@ -6,6 +6,7 @@ import type { SocietyResponse } from '@rwa/api';
 
 import { api } from './api';
 import { Breadcrumb } from './Breadcrumb';
+import { LiftStatusPanel } from './LiftStatusPanel';
 import { MepRoutines } from './MepRoutines';
 import { MEP_DISCIPLINES, MepTabs, type MepTab } from './MepTabs';
 import { colors, spacing } from './theme';
@@ -33,8 +34,19 @@ export function MepDisciplineScreen({ active }: { active: MepTab }) {
       ]} />
       {id && <MepTabs id={id} active={active} />}
       <Text style={styles.title}>MEP · {disc.label}</Text>
-      <Text style={styles.subtitle}>{disc.label} checklists & daily routines — assign, run and verify. Also reachable from the {disc.label} area's Equipment tab.</Text>
-      {id && <MepRoutines id={id} groups={disc.groups} />}
+      {active === 'lift' ? (
+        <>
+          <Text style={styles.subtitle}>Live status of all 28 lifts + breakdown (down) log. Daily lift checklists are below.</Text>
+          {id && <LiftStatusPanel id={id} />}
+          <Text style={[styles.title, { fontSize: 18, marginTop: spacing(2) }]}>Lift checklists & routines</Text>
+          {id && <MepRoutines id={id} groups={disc.groups} />}
+        </>
+      ) : (
+        <>
+          <Text style={styles.subtitle}>{disc.label} checklists & daily routines — assign, run and verify. Also reachable from the {disc.label} area's Equipment tab.</Text>
+          {id && <MepRoutines id={id} groups={disc.groups} />}
+        </>
+      )}
       <View style={{ height: spacing(2) }} />
     </ScrollView>
   );

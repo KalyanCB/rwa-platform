@@ -75,6 +75,8 @@ import type {
   PpmAssetRow,
   AutoClassifyResult,
   PpmChecklistOut,
+  LiftDownEvent,
+  LiftsStatusOut,
   PpmCalendarOut,
   PpmDueOut,
   PpmLogRow,
@@ -280,6 +282,8 @@ export interface RwaApi {
     setPpmClass: (societyId: string, assetId: string, ppmClass: string | null) => Promise<PpmAssetRow>;
     ppmChecklist: (societyId: string, ppmClass: string) => Promise<PpmChecklistOut>;
     ppmDefaultChecklist: (societyId: string) => Promise<PpmChecklistOut>;
+    liftsStatus: (societyId: string) => Promise<LiftsStatusOut>;
+    restoreLift: (societyId: string, readingId: string) => Promise<LiftDownEvent>;
     ppmCalendar: (societyId: string, year?: number) => Promise<PpmCalendarOut>;
     ppmDue: (societyId: string, year?: number) => Promise<PpmDueOut>;
     ppmComplete: (societyId: string, body: { asset_id: string; year: number; week: number; level: string; items: PpmItem[]; notes?: string | null }) => Promise<PpmLogRow>;
@@ -574,6 +578,8 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.get<PpmChecklistOut>(`${s(societyId)}/ppm/checklist/${ppmClass}`),
       ppmDefaultChecklist: (societyId) =>
         client.post<PpmChecklistOut>(`${s(societyId)}/ppm/default-checklist`, {}),
+      liftsStatus: (societyId) => client.get<LiftsStatusOut>(`${s(societyId)}/lifts/status`),
+      restoreLift: (societyId, readingId) => client.post<LiftDownEvent>(`${s(societyId)}/lifts/restore/${readingId}`, {}),
       ppmCalendar: (societyId, year) =>
         client.get<PpmCalendarOut>(`${s(societyId)}/ppm/calendar${year ? `?year=${year}` : ''}`),
       ppmDue: (societyId, year) =>
