@@ -137,20 +137,20 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             a = it.attrs or {}
             role = a.get("ele_role")
             is_diff = bool(a.get("is_diff", True))
+            # Multiplying factor (attrs.mf, default 1): HT CT/PT ratio for the HT meters, and the
+            # unit scale for sub-meters whose register reads in thousand-units (×1000 → kWh).
+            mf = float(a.get("mf") or 1)
             val = _consumption(db, it.id, upto, is_diff)
+            if val is not None:
+                val = val * mf
             label = it.label or "meter"
             if role == "ht_kwh":
                 total = val
             elif role == "ht_kvah":
-                # Apparent energy rides the same HT metering CT/PT ratio as max demand: the
-                # kVAh register reads scaled-down, so billed apparent consumption = diff × mf.
-                mf = float(a.get("mf") or 1)
-                ht_kvah = (val * mf) if val is not None else None
+                ht_kvah = val
             elif role == "ht_md":
                 # Max demand is a PEAK, not a running total — take the highest reading recorded
-                # in the day, then apply the HT metering multiplying factor (CT/PT ratio): the
-                # meter shows a scaled-down demand, so actual kVA = reading × mf (attrs.mf, dflt 1).
-                mf = float(a.get("mf") or 1)
+                # in the day, then apply the metering multiplying factor (actual kVA = peak × mf).
                 pk = _peak(db, it.id, frm, upto)
                 md = (pk * mf) if pk is not None else None
             elif role in ("common", "tower_csp"):
