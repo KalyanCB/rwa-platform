@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 
-from app.auth.deps import require_console
+from app.auth.deps import Principal, require_console, require_softservice_fill
 from app.db.session import tenant_session
 from app.models import (
     Asset, Location, Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem,
@@ -17,7 +17,7 @@ from app.models import (
 from app.services import storage
 from app.schemas.readings import (
     InletTodayItem, InletTodayOut, InletTodayTemplate, ItemOut, ItemsCreate, ItemUpdate,
-    LogDetail, LogOut, LogSubmit, ReadingCreate, ReadingOut, SupplierIn,
+    LogDetail, LogOut, LogSubmit, ReadingCorrect, ReadingCreate, ReadingOut, SupplierIn,
     TemplateCreate, TemplateDetail, TemplateOut, TemplateUpdate,
 )
 
@@ -43,17 +43,34 @@ def _subject_maps(db, asset_ids, location_ids):
     return a, loc
 
 
-def _last_value(db, asset_id, location_id, metric):
+def _last_value(db, asset_id, location_id, metric, item_id=None, before=None):
+    """Most-recent non-superseded reading for a specific meter.
+
+    Keyed by `template_item_id` when known, so meters that share ONE asset/location
+    (every electricity sub-meter hangs off the same 'Electrical Metering' subject) do
+    NOT collapse to a single value. Only legacy rows with no item link fall back to the
+    subject+metric match (and only against other link-less rows, never a sibling meter).
+    `before` restricts to readings strictly before that instant (for consumption deltas)."""
+    base = select(Reading).where(Reading.superseded_by.is_(None))
+    if before is not None:
+        base = base.where(Reading.taken_at < before)
+    if item_id is not None:
+        r = db.scalar(base.where(Reading.template_item_id == item_id)
+                      .order_by(Reading.taken_at.desc()).limit(1))
+        if r is not None:
+            return (r.value, r.taken_at)
+        subj = Reading.asset_id == asset_id if asset_id else Reading.location_id == location_id
+        r = db.scalar(base.where(Reading.metric == metric, subj, Reading.template_item_id.is_(None))
+                      .order_by(Reading.taken_at.desc()).limit(1))
+        return (r.value, r.taken_at) if r else (None, None)
     subj = Reading.asset_id == asset_id if asset_id else Reading.location_id == location_id
-    r = db.scalar(
-        select(Reading).where(Reading.metric == metric, Reading.superseded_by.is_(None), subj)
-        .order_by(Reading.taken_at.desc()).limit(1)
-    )
+    r = db.scalar(base.where(Reading.metric == metric, subj)
+                  .order_by(Reading.taken_at.desc()).limit(1))
     return (r.value, r.taken_at) if r else (None, None)
 
 
 def _item_out(db, it: ReadingTemplateItem, amap, lmap) -> ItemOut:
-    last_v, last_t = _last_value(db, it.asset_id, it.location_id, it.metric)
+    last_v, last_t = _last_value(db, it.asset_id, it.location_id, it.metric, item_id=it.id)
     return ItemOut(
         id=it.id,
         subject_kind="asset" if it.asset_id else "location",
@@ -171,14 +188,37 @@ def delete_item(society_id: UUID, item_id: UUID) -> None:
 
 
 # ── Submit a log (creates the readings) ───────────────────────────────────────
-def _reading_out(r: Reading, label: str) -> ReadingOut:
+def _reading_out(r: Reading, label: str, consumption=None) -> ReadingOut:
     attrs = r.attrs or {}
     return ReadingOut(
         id=r.id, log_id=r.log_id, template_item_id=r.template_item_id, asset_id=r.asset_id, location_id=r.location_id,
-        subject_label=label, metric=r.metric, unit=r.unit, value=r.value, taken_at=r.taken_at,
-        source=r.source, reader=r.reader, superseded_by=r.superseded_by, notes=r.notes,
+        subject_label=label, metric=r.metric, unit=r.unit, value=r.value, consumption=consumption,
+        taken_at=r.taken_at, source=r.source, reader=r.reader, superseded_by=r.superseded_by, notes=r.notes,
         photos=attrs.get("photos", []), attrs=attrs,
     )
+
+
+def _consumption_map(db, rs: list[Reading]) -> dict:
+    """Usage per reading = value − the meter's previous non-superseded reading, for cumulative
+    ('is_diff') meters only. Non-cumulative metrics (max demand, pH, pressure snapshots) have no
+    meaningful delta, so they are left blank. A negative delta (meter reset/rollover) → None."""
+    if not rs:
+        return {}
+    item_ids = {r.template_item_id for r in rs if r.template_item_id}
+    diff: dict = {}
+    if item_ids:
+        for it in db.execute(select(ReadingTemplateItem).where(ReadingTemplateItem.id.in_(item_ids))).scalars():
+            diff[it.id] = bool((it.attrs or {}).get("is_diff"))
+    out: dict = {}
+    for r in rs:
+        if r.value is None or r.superseded_by is not None or not diff.get(r.template_item_id):
+            continue
+        prior, _ = _last_value(db, r.asset_id, r.location_id, r.metric, item_id=r.template_item_id, before=r.taken_at)
+        if prior is None:
+            continue
+        delta = r.value - prior
+        out[r.id] = delta if delta >= 0 else None
+    return out
 
 
 def _item_label_map(db, item_ids) -> dict:
@@ -211,7 +251,7 @@ def _inlet_entry_attrs(db, it: ReadingTemplateItem, e, photos: list[str], r_attr
             raise HTTPException(status_code=422, detail="tanker delivery requires a supplier")
         if r_attrs.get("tds") is None or r_attrs.get("ph") is None:
             raise HTTPException(status_code=422, detail="tanker delivery requires TDS and pH")
-    start, _ = _last_value(db, it.asset_id, it.location_id, it.metric)
+    start, _ = _last_value(db, it.asset_id, it.location_id, it.metric, item_id=it.id)
     r_attrs["source_type"] = source_type
     r_attrs["start"] = float(start) if start is not None else None
     r_attrs["volume"] = float(e.value - start) if (e.value is not None and start is not None) else None
@@ -257,7 +297,7 @@ def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDe
             # consumption (closing − opening) is available immediately. Only when the caller
             # sends a start value AND no prior reading exists for this subject+metric.
             if e.start is not None:
-                prior, _ = _last_value(db, it.asset_id, it.location_id, it.metric)
+                prior, _ = _last_value(db, it.asset_id, it.location_id, it.metric, item_id=it.id)
                 if prior is None:
                     opening_at = datetime.combine(
                         payload.taken_at.astimezone(_IST).date(), time.min, tzinfo=_IST
@@ -281,7 +321,8 @@ def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDe
         db.flush()
         amap, lmap = _subject_maps(db, [r.asset_id for r in made if r.asset_id], [r.location_id for r in made if r.location_id])
         imap = _item_label_map(db, [r.template_item_id for r in made])
-        readings = [_reading_out(r, _reading_label(r, amap, lmap, imap)) for r in made]
+        cmap = _consumption_map(db, made)
+        readings = [_reading_out(r, _reading_label(r, amap, lmap, imap), cmap.get(r.id)) for r in made]
         return LogDetail(
             id=log.id, template_id=template_id, template_name=t.name, taken_at=log.taken_at,
             reader=log.reader, status=log.status, reading_count=len(made), readings=readings,
@@ -327,9 +368,40 @@ def get_log(society_id: UUID, log_id: UUID) -> LogDetail:
         rs = db.execute(select(Reading).where(Reading.log_id == log_id).order_by(Reading.taken_at)).scalars().all()
         amap, lmap = _subject_maps(db, [r.asset_id for r in rs if r.asset_id], [r.location_id for r in rs if r.location_id])
         imap = _item_label_map(db, [r.template_item_id for r in rs])
-        readings = [_reading_out(r, _reading_label(r, amap, lmap, imap)) for r in rs]
+        cmap = _consumption_map(db, rs)
+        readings = [_reading_out(r, _reading_label(r, amap, lmap, imap), cmap.get(r.id)) for r in rs]
         return LogDetail(id=lg.id, template_id=lg.template_id, template_name=tname, taken_at=lg.taken_at,
                          reader=lg.reader, status=lg.status, reading_count=len(rs), readings=readings)
+
+
+@router.post("/societies/{society_id}/reading-logs/{log_id}/readings/{reading_id}/correct",
+             response_model=ReadingOut)
+def correct_reading(society_id: UUID, log_id: UUID, reading_id: UUID, payload: ReadingCorrect,
+                    principal: Principal = Depends(require_softservice_fill)) -> ReadingOut:
+    """Correct a submitted reading (Readers + FM/AFM). Non-destructive: the original is kept and
+    marked superseded; a new reading with the corrected value (and optional timestamp) takes over."""
+    with tenant_session(society_id) as db:
+        old = db.get(Reading, reading_id)
+        if old is None or old.log_id != log_id:
+            raise HTTPException(status_code=404, detail="reading not found in this log")
+        if old.superseded_by is not None:
+            raise HTTPException(status_code=409, detail="reading already superseded")
+        who = principal.role or ("committee" if principal.tier == "committee" else None)
+        new = Reading(
+            society_id=society_id, log_id=old.log_id, template_item_id=old.template_item_id,
+            asset_id=old.asset_id, location_id=old.location_id, metric=old.metric, unit=old.unit,
+            value=payload.value, taken_at=payload.taken_at or old.taken_at, source="manual",
+            reader=old.reader, notes=payload.notes if payload.notes is not None else old.notes,
+            attrs={**(old.attrs or {}), "corrected_from": str(old.id), "corrected_by": who},
+        )
+        db.add(new)
+        db.flush()
+        old.superseded_by = new.id
+        db.flush()
+        amap, lmap = _subject_maps(db, [new.asset_id] if new.asset_id else [], [new.location_id] if new.location_id else [])
+        imap = _item_label_map(db, [new.template_item_id])
+        cmap = _consumption_map(db, [new])
+        return _reading_out(new, _reading_label(new, amap, lmap, imap), cmap.get(new.id))
 
 
 # ── Inlets — today dashboard + supplier add-new ───────────────────────────────
@@ -357,7 +429,7 @@ def inlets_today(society_id: UUID, date: str | None = None) -> InletTodayOut:
                                        [i.location_id for i in items if i.location_id])
             out_items = []
             for it in items:
-                last_v, last_t = _last_value(db, it.asset_id, it.location_id, it.metric)
+                last_v, last_t = _last_value(db, it.asset_id, it.location_id, it.metric, item_id=it.id)
                 todays = db.execute(
                     select(Reading).where(
                         Reading.template_item_id == it.id, Reading.superseded_by.is_(None),

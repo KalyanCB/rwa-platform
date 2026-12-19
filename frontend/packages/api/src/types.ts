@@ -1032,6 +1032,7 @@ export interface ReadingOut {
   metric: string;
   unit: string;
   value: string | null;
+  consumption?: string | null;   // usage = value − prior reading (cumulative meters only)
   taken_at: string;
   source: string;
   reader: string | null;
@@ -1039,6 +1040,12 @@ export interface ReadingOut {
   notes: string | null;
   photos?: string[];
   attrs?: Record<string, any>;
+}
+
+export interface ReadingCorrect {
+  value?: string | number | null;
+  taken_at?: string | null;
+  notes?: string | null;
 }
 export interface ReadingLogOut {
   id: string;

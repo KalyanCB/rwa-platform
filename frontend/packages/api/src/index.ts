@@ -78,6 +78,7 @@ export type {
   ReadingEntry,
   ReadingOut,
   ReadingCreate,
+  ReadingCorrect,
   InletTodayOut,
   InletCorrect,
   TankerVerifyIn,

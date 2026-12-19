@@ -108,6 +108,7 @@ class ReadingOut(BaseModel):
     metric: str
     unit: str
     value: Decimal | None
+    consumption: Decimal | None = None  # usage = value − prior reading (cumulative meters only)
     taken_at: datetime
     source: str
     reader: str | None
@@ -175,6 +176,14 @@ class ReadingCreate(BaseModel):
     source: str = "manual"
     reader: str | None = None
     supersedes: UUID | None = None   # id of the reading this one corrects
+    notes: str | None = None
+
+
+class ReadingCorrect(BaseModel):
+    """Correct a submitted reading. The original is kept and marked superseded; this value
+    (and optionally a corrected timestamp) takes over."""
+    value: Decimal | None = None
+    taken_at: datetime | None = None
     notes: str | None = None
 
 

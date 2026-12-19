@@ -57,6 +57,7 @@ import type {
   ReadingLogSubmit,
   ReadingOut,
   ReadingCreate,
+  ReadingCorrect,
   InletTodayOut,
   InletCorrect,
   TankerVerifyIn,
@@ -250,6 +251,7 @@ export interface RwaApi {
     submitReadingLog: (societyId: string, templateId: string, body: ReadingLogSubmit) => Promise<ReadingLogDetail>;
     listReadingLogs: (societyId: string, params?: { since?: string; from?: string; to?: string; templateId?: string; limit?: number }) => Promise<ReadingLogOut[]>;
     getReadingLog: (societyId: string, logId: string) => Promise<ReadingLogDetail>;
+    correctReading: (societyId: string, logId: string, readingId: string, body: ReadingCorrect) => Promise<ReadingOut>;
     listReadings: (societyId: string, params?: { assetId?: string; locationId?: string; metric?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
     createReading: (societyId: string, body: ReadingCreate) => Promise<ReadingOut>;
     // water dashboard — live stock + persisted daily consumption
@@ -518,6 +520,8 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         return client.get<ReadingLogOut[]>(`${s(societyId)}/reading-logs${qs ? `?${qs}` : ''}`);
       },
       getReadingLog: (societyId, logId) => client.get<ReadingLogDetail>(`${s(societyId)}/reading-logs/${logId}`),
+      correctReading: (societyId, logId, readingId, body) =>
+        client.post<ReadingOut>(`${s(societyId)}/reading-logs/${logId}/readings/${readingId}/correct`, body),
       listReadings: (societyId, params) => {
         const p = new URLSearchParams();
         if (params?.assetId) p.set('asset_id', params.assetId);
