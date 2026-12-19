@@ -74,7 +74,7 @@ class EleDashboardOut(BaseModel):
 
     # consumption split (HT form)
     total_kwh: float | None          # HT main daily consumption
-    common_kwh: float                # WTP + STP + Clubhouse + Σ tower CSP
+    common_kwh: float | None         # WTP + STP + Clubhouse + Σ tower CSP; None when none computable
     flats_kwh: float | None          # total − common
     pct_common: float | None         # common / total × 100
     ht_kvah: float | None

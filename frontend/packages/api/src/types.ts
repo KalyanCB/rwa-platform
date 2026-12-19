@@ -953,7 +953,7 @@ export interface EleDashboardOut {
   date: string;
   configured: boolean;
   total_kwh: number | null;
-  common_kwh: number;
+  common_kwh: number | null;
   flats_kwh: number | null;
   pct_common: number | null;
   ht_kvah: number | null;
