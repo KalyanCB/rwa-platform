@@ -85,7 +85,7 @@ export function GlanceReport({ id, period }: { id: string; period: 'today' | 'ye
         <Row k="Closing (available)" v={n(g.diesel.closing, 'L')} strong />
         {g.diesel.per_dg.map((p) => <Row key={p.name} k={`• ${p.name}`} v={n(p.litres, 'L')} />)}
         <Row k="Available in DG sets" v={n(g.diesel.in_dg_sets, 'L')} />
-        <Row k="Available in barrels" v={n(g.diesel.in_barrels, 'L')} />
+        <Row k="Reserve Barrels" v={n(g.diesel.in_barrels, 'L')} />
       </Section>
 
       <Section title="Water (KL)">

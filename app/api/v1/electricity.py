@@ -110,6 +110,7 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
 
         total = ht_kvah = md = None
         common_total = 0.0
+        common_n = 0        # common/tower meters that actually had a computable value
         common_meters: list[EleMeterOut] = []
         towers: list[EleMeterOut] = []
         dg_meters: list[EleMeterOut] = []
@@ -136,6 +137,7 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
                     missing.append(label)
                 else:
                     common_total += val
+                    common_n += 1
                 m = EleMeterOut(label=label, role=role, key=a.get("sub") or a.get("tower"),
                                 name=a.get("tower_name"), consumption=val)
                 (towers if role == "tower_csp" else common_meters).append(m)
@@ -183,7 +185,8 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             )
 
         return EleDashboardOut(
-            date=d.isoformat(), configured=True, total_kwh=total, common_kwh=round(common_total, 2),
+            date=d.isoformat(), configured=True, total_kwh=total,
+            common_kwh=(round(common_total, 2) if common_n else None),
             flats_kwh=(round(flats, 2) if flats is not None else None),
             pct_common=(round(pct, 1) if pct is not None else None),
             ht_kvah=ht_kvah, power_factor=(round(pf, 3) if pf is not None else None),
