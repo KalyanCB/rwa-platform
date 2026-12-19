@@ -9,7 +9,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.auth.deps import (
     Principal,
@@ -1323,10 +1323,23 @@ def staff_deployment_insights(society_id: UUID, template_id: UUID, day: date | N
 # (require_softservice_manage). The exec dashboard compares today's deployed headcount
 # against each contract's agreed roster.
 
-def _present_headcount(db, template_id: UUID, day: date) -> tuple[int, int, int, bool]:
+def _role_clause(include: list[str] | None, exclude: list[str] | None):
+    """SQL filter on StaffDeploymentLine.area_label by role-name keyword (case-insensitive,
+    substring). `include` keeps only matching rows; `exclude` drops matching rows."""
+    clauses = []
+    if include:
+        clauses.append(or_(*[StaffDeploymentLine.area_label.ilike(f"%{k}%") for k in include]))
+    if exclude:
+        for k in exclude:
+            clauses.append(~StaffDeploymentLine.area_label.ilike(f"%{k}%"))
+    return clauses
+
+
+def _present_headcount(db, template_id: UUID, day: date,
+                       include: list[str] | None = None, exclude: list[str] | None = None) -> tuple[int, int, int, bool]:
     """Today's deployed headcount for a staff template = the largest single shift's M+F
     (so Security's two shifts aren't double-counted against a per-shift roster). Returns
-    (total, male, female, has_data)."""
+    (total, male, female, has_data). Optional include/exclude filter rows by role keyword."""
     rows = db.execute(
         select(
             StaffDeployment.shift,
@@ -1334,7 +1347,8 @@ def _present_headcount(db, template_id: UUID, day: date) -> tuple[int, int, int,
             func.coalesce(func.sum(StaffDeploymentLine.female_count), 0),
         )
         .join(StaffDeploymentLine, StaffDeploymentLine.deployment_id == StaffDeployment.id)
-        .where(StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day)
+        .where(StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day,
+               *_role_clause(include, exclude))
         .group_by(StaffDeployment.shift)
     ).all()
     if not rows:
@@ -1350,9 +1364,11 @@ def _shift_key(s: str | None) -> str:
     return (s or "").strip().lower()
 
 
-def _present_by_shift(db, template_id: UUID, day: date) -> dict[str, int]:
+def _present_by_shift(db, template_id: UUID, day: date,
+                      include: list[str] | None = None, exclude: list[str] | None = None) -> dict[str, int]:
     """Today's deployed headcount for a staff template, broken down by shift (normalised key →
-    M+F total). Used to compare per-shift agreed capacity against what's actually on the ground."""
+    M+F total). Used to compare per-shift agreed capacity against what's actually on the ground.
+    Optional include/exclude filter rows by role keyword (for cross-department attribution)."""
     rows = db.execute(
         select(
             StaffDeployment.shift,
@@ -1360,13 +1376,20 @@ def _present_by_shift(db, template_id: UUID, day: date) -> dict[str, int]:
             func.coalesce(func.sum(StaffDeploymentLine.female_count), 0),
         )
         .join(StaffDeploymentLine, StaffDeploymentLine.deployment_id == StaffDeployment.id)
-        .where(StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day)
+        .where(StaffDeployment.template_id == template_id, StaffDeployment.deploy_date == day,
+               *_role_clause(include, exclude))
         .group_by(StaffDeployment.shift)
     ).all()
     out: dict[str, int] = {}
     for sh, m, f in rows:
         out[_shift_key(sh)] = out.get(_shift_key(sh), 0) + int(m) + int(f)
     return out
+
+
+def _shifts_with_data(db, template_id: UUID, day: date) -> set[str]:
+    """Shift keys that have a filled sheet (≥1 line) for this template/day — regardless of role.
+    Lets a derived department tell 'shift logged, 0 of my role' from 'shift not logged yet'."""
+    return set(_present_by_shift(db, template_id, day).keys())
 
 
 def _deploy_status(db, template_id: UUID, day: date) -> str:
@@ -1453,53 +1476,98 @@ def agreed_staffing_summary(db, day: date) -> list[dict]:
         .order_by(ServiceContract.display_order.asc(), ServiceContract.department.asc())
     ).scalars().all()
     tpl_names = dict(db.execute(select(ChecklistTemplate.id, ChecklistTemplate.name)).all())
+    # Cross-department attribution. A derived dept (STP/Gas/Accounts) pulls its headcount from
+    # role-rows inside ANOTHER dept's sheet (config in contract.attrs['derive']); those same rows
+    # are then EXCLUDED from the source dept's own count, so each person is counted once.
+    #   derive = {"from": "<template name>", "roles": ["STP"], "shift": true, "only_shift": "General"}
+    name_to_tid = {n: i for i, n in tpl_names.items()}
+    exclude_by_tid: dict = {}
+    for c in caps:
+        dv = (c.attrs or {}).get("derive")
+        if dv and dv.get("from") in name_to_tid:
+            exclude_by_tid.setdefault(name_to_tid[dv["from"]], []).extend(dv.get("roles") or [])
+
     out: list[dict] = []
     for c in caps:
         agreed_total = sum(int(v) for v in (c.roster or {}).values())
         shift_roster = c.shift_roster or {}
         shifts: list[dict] = []
-        if shift_roster and c.template_id is not None:
-            # Shift-aware department (MEP, STP, …): each shift is a distinct crew, compared to its
-            # OWN agreed capacity. The day total is the SUM of shift crews, and the shortfall counts
-            # ONLY shifts that were actually filled — an unfilled shift reads as 'not logged yet',
-            # never as a shortage (so a pending C shift doesn't turn the whole dept red).
-            by_shift = _present_by_shift(db, c.template_id, day)
-            present_sum = 0
-            shift_short = 0
-            any_data = False
-            for sh, roles in shift_roster.items():
-                ag = sum(int(v) for v in roles.values())
+        derive = (c.attrs or {}).get("derive")
+        src_tid = name_to_tid.get(derive["from"]) if derive else None
+
+        if derive and src_tid is not None:
+            # Derived dept: count only this dept's role-rows inside the source sheet. A source shift
+            # that was logged but holds 0 of our role = short; a source shift not logged = pending.
+            roles = derive.get("roles") or []
+            data_shifts = _shifts_with_data(db, src_tid, day)
+            if derive.get("shift") and shift_roster:
+                by_shift = _present_by_shift(db, src_tid, day, include=roles)
+                present_sum = 0; shift_short = 0; any_data = False
+                for sh, rr in shift_roster.items():
+                    ag = sum(int(v) for v in rr.values())
+                    k = _shift_key(sh)
+                    has = k in data_shifts
+                    pr = by_shift.get(k, 0) if has else None
+                    if has:
+                        any_data = True; present_sum += pr; shift_short += max(0, ag - pr)
+                    shifts.append({"shift": sh, "agreed": ag, "present": pr if has else None,
+                                   "short": max(0, ag - pr) if has else 0, "has_data": has,
+                                   "roster": {str(r): int(n) for r, n in rr.items()}})
+                male, female = (0, 0)
+                present, has_data, short = present_sum, any_data, (shift_short if any_data else 0)
+            else:
+                only = derive.get("only_shift")
+                if only:
+                    k = _shift_key(only)
+                    has = k in data_shifts
+                    present = _present_by_shift(db, src_tid, day, include=roles).get(k, 0) if has else 0
+                    male, female, has_data = 0, 0, has
+                else:
+                    present, male, female, has_data = _present_headcount(db, src_tid, day, include=roles)
+                short = max(0, agreed_total - present) if has_data else 0
+            tracked = True
+        elif shift_roster and c.template_id is not None:
+            # Shift-aware department (MEP, …): each shift is a distinct crew vs its OWN agreed. The
+            # shortfall counts ONLY filled shifts (unfilled = 'not logged yet', never a shortage), and
+            # role-rows attributed to another dept (STP/Gas) are excluded here.
+            excl = exclude_by_tid.get(c.template_id)
+            by_shift = _present_by_shift(db, c.template_id, day, exclude=excl)
+            present_sum = 0; shift_short = 0; any_data = False
+            for sh, roles_ in shift_roster.items():
+                ag = sum(int(v) for v in roles_.values())
                 pr = by_shift.get(_shift_key(sh))
                 has = pr is not None
                 if has:
-                    any_data = True
-                    present_sum += pr
-                    shift_short += max(0, ag - pr)
+                    any_data = True; present_sum += pr; shift_short += max(0, ag - pr)
                 shifts.append({
                     "shift": sh, "agreed": ag, "present": pr if has else None,
                     "short": max(0, ag - pr) if has else 0, "has_data": has,
-                    "roster": {str(r): int(n) for r, n in roles.items()},
+                    "roster": {str(r): int(n) for r, n in roles_.items()},
                 })
             male, female = (0, 0)
             present, has_data = (present_sum, any_data)
             short = shift_short if has_data else 0
+            tracked = True
         elif c.template_id is not None:
-            present, male, female, has_data = _present_headcount(db, c.template_id, day)
+            excl = exclude_by_tid.get(c.template_id)
+            present, male, female, has_data = _present_headcount(db, c.template_id, day, exclude=excl)
             short = max(0, agreed_total - present) if has_data else 0
+            tracked = True
         else:
             present, male, female, has_data = (0, 0, 0, False)  # reference-only (e.g. Mgmt)
             short = 0
+            tracked = False
         out.append({
             "department": c.department,
             "label": c.label or c.department,
-            "template_id": str(c.template_id) if c.template_id else None,
-            "template_name": tpl_names.get(c.template_id),
+            "template_id": str(c.template_id or src_tid) if (c.template_id or src_tid) else None,
+            "template_name": tpl_names.get(c.template_id or src_tid),
             "roster": c.roster or {},
             "shift_roster": {str(sh): {str(r): int(n) for r, n in (roles or {}).items()}
                              for sh, roles in shift_roster.items()},
             "shifts": shifts,   # per-shift agreed-vs-present (empty for flat-roster depts)
             "agreed_total": agreed_total,
-            "tracked": c.template_id is not None,   # False = reference-only roster
+            "tracked": tracked,   # False = reference-only roster (no sheet, not derived)
             "present": present if has_data else None,
             "present_male": male if has_data else None,
             "present_female": female if has_data else None,
