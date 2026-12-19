@@ -70,6 +70,8 @@ class DieselReceiptOut(BaseModel):
 
 class EleDashboardOut(BaseModel):
     date: str
+    period: str = "day"              # day | week | month — span the consumption covers
+    date_from: str | None = None     # first consumption-day of the period (week/month)
     configured: bool                 # whether any Electricity form exists
 
     # consumption split (HT form)

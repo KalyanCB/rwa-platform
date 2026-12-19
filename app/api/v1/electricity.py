@@ -52,6 +52,45 @@ def _consumption(db, item_id: UUID, upto: datetime, is_diff: bool) -> float | No
     return delta if delta >= 0 else None     # meter rollover/reset → treat as unknown
 
 
+def _range_consumption(db, item_id: UUID, frm: datetime, open_upto: datetime, upto: datetime,
+                       is_diff: bool) -> float | None:
+    """Consumption over a multi-day span: closing (latest reading ≤ upto) minus the baseline
+    (latest reading ≤ open_upto, i.e. the close just before the period began). For cumulative
+    meters this is exact regardless of how many readings fall inside the window; a direct meter
+    (is_diff False) returns its closing value. Used for week/month totals.
+
+    Bootstrap: when there is no reading before the window yet, fall back to the earliest reading
+    *inside* [frm, upto] as the opening, so the period still shows the consumption observed in it
+    rather than a blank — until enough history accrues for a true pre-period baseline."""
+    closing = db.scalar(
+        select(Reading.value).where(
+            Reading.template_item_id == item_id, Reading.superseded_by.is_(None),
+            Reading.value.isnot(None), Reading.taken_at <= upto,
+        ).order_by(Reading.taken_at.desc()).limit(1)
+    )
+    if closing is None:
+        return None
+    if not is_diff:
+        return float(closing)
+    opening = db.scalar(
+        select(Reading.value).where(
+            Reading.template_item_id == item_id, Reading.superseded_by.is_(None),
+            Reading.value.isnot(None), Reading.taken_at <= open_upto,
+        ).order_by(Reading.taken_at.desc()).limit(1)
+    )
+    if opening is None:     # no pre-period baseline yet → earliest reading within the window
+        opening = db.scalar(
+            select(Reading.value).where(
+                Reading.template_item_id == item_id, Reading.superseded_by.is_(None),
+                Reading.value.isnot(None), Reading.taken_at >= frm, Reading.taken_at <= upto,
+            ).order_by(Reading.taken_at.asc()).limit(1)
+        )
+    if opening is None:
+        return None
+    delta = float(closing) - float(opening)
+    return delta if delta >= 0 else None     # meter rollover/reset → treat as unknown
+
+
 def _peak(db, item_id: UUID, frm: datetime, upto: datetime) -> float | None:
     """Highest reading recorded in [frm, upto] — for max-demand (kVA), which is a peak, not a
     running total, so the day shows the peak recorded that day rather than the latest reading."""
@@ -100,13 +139,23 @@ def _day_outages(db, item_ids: list[UUID], frm: datetime, upto: datetime) -> lis
 
 @router.get("/societies/{society_id}/electricity/dashboard", response_model=EleDashboardOut,
             dependencies=[Depends(require_electricity_view)])
-def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
+def dashboard(society_id: UUID, date: str | None = None,
+              period: str = "day") -> EleDashboardOut:
     # Consumption day runs 03:00 IST → 03:00 IST, so a closing reading logged just after
     # midnight counts toward the day that just ended (see app/services/consumption_day.py).
     d = date_cls.fromisoformat(date) if date else consumption_date(datetime.now(timezone.utc))
-    frm, _ = day_bounds(d)
+    period = period if period in ("day", "week", "month") else "day"
+    # Period span: week = 7 consumption-days ending on d; month = 1st of d's month → d.
+    if period == "week":
+        start_day = d - timedelta(days=6)
+    elif period == "month":
+        start_day = d.replace(day=1)
+    else:
+        start_day = d
+    frm, _ = day_bounds(start_day)           # start of the whole period (peaks, sums, outages)
     upto = day_upto(d)
-    prev_upto = day_upto(d - timedelta(days=1))
+    # Baseline = the closing just before the period began, i.e. the prior day's close.
+    prev_upto = day_upto(start_day - timedelta(days=1))
 
     with tenant_session(society_id) as db:
         tpl_ids = db.execute(select(ReadingTemplate.id).where(
@@ -114,7 +163,9 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             ReadingTemplate.attrs["group"].astext == GROUP)).scalars().all()
         if not tpl_ids:
             return EleDashboardOut(
-                date=d.isoformat(), configured=False, total_kwh=None, common_kwh=0.0, flats_kwh=None,
+                date=d.isoformat(), period=period,
+                date_from=(start_day.isoformat() if period != "day" else None),
+                configured=False, total_kwh=None, common_kwh=0.0, flats_kwh=None,
                 pct_common=None, ht_kvah=None, power_factor=None, max_demand_kva=None,
                 common_meters=[], towers=[], dg_units_total=None, dg_meters=[], diesel=None, missing=[])
         items = db.execute(select(ReadingTemplateItem).where(
@@ -133,6 +184,16 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
         outage_ids: list[UUID] = []    # Power Failure items (one row per outage window)
         missing: list[str] = []
 
+        # HT power factor (attrs.pf on the ht_kvah item, kWh/kVAh). The HT total is apparent
+        # energy (kVAh) but the sub-meters read real energy (kWh); PF bridges the two so the
+        # common/flats split is apples-to-apples with the total. Default 1 (no conversion).
+        site_pf = 1.0
+        for it in items:
+            aa = it.attrs or {}
+            if aa.get("ele_role") == "ht_kvah" and aa.get("pf"):
+                site_pf = float(aa["pf"]) or 1.0
+                break
+
         for it in items:
             a = it.attrs or {}
             role = a.get("ele_role")
@@ -140,7 +201,12 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             # Multiplying factor (attrs.mf, default 1): HT CT/PT ratio for the HT meters, and the
             # unit scale for sub-meters whose register reads in thousand-units (×1000 → kWh).
             mf = float(a.get("mf") or 1)
-            val = _consumption(db, it.id, upto, is_diff)
+            # Day keeps the proven "diff of the last two readings"; week/month take the
+            # differential across the whole span (close at period end − baseline before start).
+            if period == "day":
+                val = _consumption(db, it.id, upto, is_diff)
+            else:
+                val = _range_consumption(db, it.id, frm, prev_upto, upto, is_diff)
             if val is not None:
                 val = val * mf
             label = it.label or "meter"
@@ -156,14 +222,16 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
                 pk = _peak(db, it.id, frm, upto)
                 md = (pk * mf) if pk is not None else None
             elif role in ("common", "tower_csp"):
-                if val is None:
+                # Sub-meters read real energy (kWh); express as kVAh (÷PF) to match the total.
+                vk = (val / site_pf) if val is not None else None
+                if vk is None:
                     missing.append(label)
                     common_missing += 1
                 else:
-                    common_total += val
+                    common_total += vk
                     common_n += 1
                 m = EleMeterOut(label=label, role=role, key=a.get("sub") or a.get("tower"),
-                                name=a.get("tower_name"), consumption=val)
+                                name=a.get("tower_name"), consumption=vk)
                 (towers if role == "tower_csp" else common_meters).append(m)
             elif role == "dg_kwh":
                 if val is None:
@@ -184,7 +252,11 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
         common_known = common_missing == 0
         flats = (total - common_total) if (total is not None and common_known) else None
         pct = (common_total / total * 100.0) if (total and common_known) else None
-        pf = (real_kwh / ht_kvah) if (real_kwh is not None and ht_kvah) else None
+        # Report the configured HT power factor; fall back to the meter-derived kWh/kVAh only
+        # when none is configured (the raw kVAh reading can be unreliable).
+        pf = site_pf if any((it.attrs or {}).get("ele_role") == "ht_kvah"
+                            and (it.attrs or {}).get("pf") for it in items) \
+            else ((real_kwh / ht_kvah) if (real_kwh is not None and ht_kvah) else None)
 
         # Diesel is DERIVED from DG-wise availability: closing = Σ today, opening = Σ yesterday,
         # received = Σ Diesel Receipts for the day, consumed = opening + received − closing.
@@ -212,7 +284,9 @@ def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
             )
 
         return EleDashboardOut(
-            date=d.isoformat(), configured=True, total_kwh=total,
+            date=d.isoformat(), period=period,
+            date_from=(start_day.isoformat() if period != "day" else None),
+            configured=True, total_kwh=total,
             common_kwh=(round(common_total, 2) if (common_n and common_known) else None),
             flats_kwh=(round(flats, 2) if flats is not None else None),
             pct_common=(round(pct, 1) if pct is not None else None),
