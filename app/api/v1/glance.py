@@ -36,8 +36,8 @@ from app.models.softservices import ChecklistEntry, ChecklistSection, ChecklistS
 from app.models.spatial import Cluster
 from app.schemas.glance import (
     ElectricityCardOut, ElectricityOutage, FireCardOut, FireTankLevel, GasCardOut, GasPressurePoint,
-    GlanceDGDiesel, GlanceDiesel, GlanceEB, GlanceFireAlarm, GlanceFireTank, GlanceLifts, GlanceOut,
-    GlancePower, GlanceStp, GlanceWater, StpCardOut,
+    GlanceDGDiesel, GlanceDeployLine, GlanceDeployment, GlanceDiesel, GlanceEB, GlanceFireAlarm,
+    GlanceFireTank, GlanceLifts, GlanceOut, GlancePower, GlanceStp, GlanceWater, StpCardOut,
 )
 
 # Tunable executive-dashboard thresholds (start sensible; adjust per site).
@@ -119,6 +119,41 @@ def _lifts(db, upto: datetime) -> GlanceLifts:
     if (pt or 0) == 0 and (st or 0) == 0:
         return GlanceLifts(passenger_working=None, passenger_total=None, service_working=None, service_total=None)
     return GlanceLifts(passenger_working=pw, passenger_total=pt, service_working=sw, service_total=st)
+
+
+def _deployment(db, days: list[date_cls]) -> GlanceDeployment:
+    """Per-department staff deployment over the range, from the daily deployment sheets. For a
+    single day, `present`/`short` are that day's; for a week/month, `present` is the average over
+    the days a sheet was filled. Agreed headcount comes from the service contracts (constant)."""
+    from app.api.v1.softservices import agreed_staffing_summary
+    # department -> {label, agreed, tracked, present_days:[int], days_total}
+    acc: dict[str, dict] = {}
+    for d in days:
+        for r in agreed_staffing_summary(db, d):
+            dep = r["department"]
+            a = acc.setdefault(dep, {"label": r["label"], "agreed": r["agreed_total"],
+                                     "tracked": r["tracked"], "present_days": []})
+            a["agreed"] = r["agreed_total"]
+            a["label"] = r["label"]
+            a["tracked"] = r["tracked"]
+            if r["has_data"] and r["present"] is not None:
+                a["present_days"].append(int(r["present"]))
+    lines: list[GlanceDeployLine] = []
+    tot_agreed = 0
+    tot_present: int | None = None
+    for dep, a in acc.items():
+        agreed = int(a["agreed"])
+        pdays = a["present_days"]
+        present = round(sum(pdays) / len(pdays)) if pdays else None
+        short = max(0, agreed - present) if present is not None else None
+        tot_agreed += agreed
+        if present is not None:
+            tot_present = (tot_present or 0) + present
+        lines.append(GlanceDeployLine(
+            department=dep, label=a["label"], agreed=agreed, present=present, short=short,
+            days_filled=len(pdays), days_total=len(days), tracked=bool(a["tracked"]),
+        ))
+    return GlanceDeployment(lines=lines, total_agreed=tot_agreed, total_present=tot_present)
 
 
 @router.get("/societies/{society_id}/exec/electricity", response_model=ElectricityCardOut,
@@ -431,6 +466,7 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
         )
         per_dg, in_sets, in_barrels = _diesel_availability(db, t1)
         lifts = _lifts(db, t1)
+        deployment = _deployment(db, days)
 
     diesel = GlanceDiesel(
         opening=first_open, received=_sum(drecv), consumed=_sum(dcons), closing=last_close,
@@ -440,4 +476,5 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
     return GlanceOut(
         period=period, from_date=frm.isoformat(), to_date=to.isoformat(), label=label,
         eb=eb, power=power, diesel=diesel, water=water, fire_alarm=fire_alarm, lifts=lifts, stp=stp,
+        deployment=deployment,
     )

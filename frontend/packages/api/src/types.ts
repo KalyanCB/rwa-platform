@@ -827,6 +827,11 @@ export interface GlanceWater { previous_stock: number | null; manjeera_received:
 export interface GlanceFireAlarm { block: string; status: string; count: number; }
 export interface GlanceLifts { passenger_working: number | null; passenger_total: number | null; service_working: number | null; service_total: number | null; }
 export interface GlanceStp { inlet_received: number | null; outlet_used: number | null; bypass: number | null; }
+export interface GlanceDeployLine {
+  department: string; label: string; agreed: number; present: number | null; short: number | null;
+  days_filled: number; days_total: number; tracked: boolean;
+}
+export interface GlanceDeployment { lines: GlanceDeployLine[]; total_agreed: number; total_present: number | null; }
 export interface GlanceOut {
   period: string;
   from_date: string;
@@ -839,6 +844,7 @@ export interface GlanceOut {
   fire_alarm: GlanceFireAlarm[];
   lifts: GlanceLifts;
   stp: GlanceStp;
+  deployment: GlanceDeployment;
 }
 export interface ElectricityOutage {
   off_at: string | null;

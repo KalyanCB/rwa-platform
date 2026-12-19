@@ -112,6 +112,23 @@ export function GlanceReport({ id, period }: { id: string; period: 'today' | 'ye
         <Row k="Service lifts working" v={g.lifts.service_working == null ? '—' : `${g.lifts.service_working}/${g.lifts.service_total ?? '?'}`} />
       </Section>
 
+      <Section title={isPeriod ? 'Staff Deployment (avg/day)' : 'Staff Deployment'}>
+        {g.deployment.lines.length === 0 && <Text style={styles.empty}>No service contracts configured.</Text>}
+        {g.deployment.lines.map((l) => {
+          const v = !l.tracked
+            ? `${l.agreed} agreed (reference)`
+            : l.present == null
+              ? (isPeriod ? `0/${l.days_total} days filled · agreed ${l.agreed}` : `no sheet · agreed ${l.agreed}`)
+              : `${l.present}/${l.agreed}${l.short ? ` · ${l.short} short` : ' ✓'}`
+              + (isPeriod ? `  (${l.days_filled}/${l.days_total}d)` : '');
+          return <Row key={l.department} k={l.label} v={v} />;
+        })}
+        {g.deployment.lines.length > 0 && (
+          <Row k="Total on duty" v={g.deployment.total_present == null ? `agreed ${g.deployment.total_agreed}`
+            : `${g.deployment.total_present}/${g.deployment.total_agreed}`} strong />
+        )}
+      </Section>
+
       <Section title="STP Consumption (KL)">
         <Row k="Total water received" v={n(g.stp.inlet_received, 'KL')} />
         <Row k="Total water used" v={n(g.stp.outlet_used, 'KL')} strong />

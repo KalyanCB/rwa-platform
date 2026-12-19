@@ -94,6 +94,11 @@ export default function ExecDashboardScreen() {
                 <ActionsFull d={d} id={id!} router={router} />
               </Collapsible>
               {hasStaffing && (
+                <Collapsible title="Staff Deployment" icon="👷" summary={<DeploymentSummary d={d} />}>
+                  <DeploymentFull d={d} id={id!} router={router} />
+                </Collapsible>
+              )}
+              {hasStaffing && (
                 <Collapsible title="Housekeeping" icon="🧹" summary={<StaffingSummary d={d} />}>
                   <StaffingFull d={d} id={id!} router={router} canManage={canManage} />
                 </Collapsible>
@@ -127,6 +132,11 @@ export default function ExecDashboardScreen() {
               <Card style={styles.col}><SectionHead title="Action tracker" />
                 <ActionsSummary d={d} /><View style={styles.sep} /><ActionsFull d={d} id={id!} router={router} />
               </Card>
+              {hasStaffing && (
+                <Card style={styles.col}><SectionHead title="Staff Deployment" />
+                  <DeploymentSummary d={d} /><View style={styles.sep} /><DeploymentFull d={d} id={id!} router={router} />
+                </Card>
+              )}
               {hasStaffing && (
                 <Card style={styles.col}><SectionHead title="Housekeeping" />
                   <StaffingSummary d={d} /><View style={styles.sep} /><StaffingFull d={d} id={id!} router={router} canManage={canManage} />
@@ -412,6 +422,69 @@ function StaffingFull({ d, id, router, canManage }: {
       {canManage
         ? <Pressable onPress={() => router.push(`/society/${id}/config/service-contracts`)}><Text style={styles.openLink}>Manage service contracts →</Text></Pressable>
         : null}
+    </View>
+  );
+}
+
+function DeploymentSummary({ d }: { d: ExecDashboard }) {
+  const ss = d.soft_services; if (!ss) return null;
+  const tracked = ss.staffing.filter((s) => s.tracked);
+  const agreed = tracked.reduce((a, s) => a + s.agreed_total, 0);
+  const anyData = tracked.some((s) => s.has_data);
+  const present = anyData ? tracked.reduce((a, s) => a + (s.present ?? 0), 0) : null;
+  const short = tracked.reduce((a, s) => a + (s.has_data ? s.short : 0), 0);
+  return (
+    <View style={styles.statRow}>
+      <Stat label="Agreed" value={String(agreed)} />
+      <Stat label="On duty" value={present == null ? '—' : String(present)} />
+      <Stat label="Short" value={present == null ? 'no sheets' : String(short)} />
+    </View>
+  );
+}
+
+function DeploymentFull({ d, id, router }: { d: ExecDashboard; id: string; router: ReturnType<typeof useRouter> }) {
+  const ss = d.soft_services; if (!ss) return null;
+  return (
+    <View>
+      {ss.staffing.map((s) => {
+        const pct = s.has_data && s.agreed_total ? Math.min(100, Math.round(((s.present ?? 0) / s.agreed_total) * 100)) : 0;
+        const barC = s.short === 0 ? colors.positive : (s.agreed_total && s.short / s.agreed_total >= 0.1 ? colors.negative : colors.warning);
+        return (
+          <View key={s.department} style={styles.deptRow}>
+            <View style={styles.deptTop}>
+              <Text style={styles.deptName}>{s.label}</Text>
+              {s.tracked ? (
+                s.has_data ? (
+                  <Text style={[styles.deptCount, s.short > 0 && { color: barC }]}>
+                    {s.present}/{s.agreed_total}{s.short > 0 ? ` · ${s.short} short` : ' ✓'}
+                  </Text>
+                ) : <Text style={styles.deptPend}>No sheet yet · agreed {s.agreed_total}</Text>
+              ) : <Text style={styles.deptRef}>Reference · {s.agreed_total}</Text>}
+            </View>
+            {s.tracked && s.has_data && s.agreed_total > 0 && (
+              <View style={styles.deptBarWrap}><View style={[styles.deptBar, { width: `${pct}%`, backgroundColor: barC }]} /></View>
+            )}
+            {s.shifts.length > 0 && (
+              <View style={styles.shiftChips}>
+                {s.shifts.map((sh) => {
+                  const c = !sh.has_data ? colors.textMuted
+                    : sh.short === 0 ? colors.positive
+                    : (sh.agreed && sh.short / sh.agreed >= 0.1 ? colors.negative : colors.warning);
+                  return (
+                    <View key={sh.shift} style={[styles.shiftChip, { borderColor: c }]}>
+                      <Text style={[styles.shiftChipTx, { color: c }]}>
+                        {sh.shift} {sh.has_data ? `${sh.present}/${sh.agreed}` : `–/${sh.agreed}`}
+                        {sh.has_data && sh.short > 0 ? ` −${sh.short}` : ''}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        );
+      })}
+      <Pressable onPress={() => router.push(`/society/${id}/softservices`)}><Text style={styles.openLink}>Open deployment sheets →</Text></Pressable>
     </View>
   );
 }

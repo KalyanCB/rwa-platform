@@ -66,6 +66,25 @@ class GlanceStp(BaseModel):
     bypass: float | None
 
 
+class GlanceDeployLine(BaseModel):
+    """One department's staff deployment for the glance period. For a single day `present`/`short`
+    are that day's; for a week/month `present` is the average over the days a sheet was filled."""
+    department: str
+    label: str
+    agreed: int
+    present: int | None         # day's crew (single day) or avg over filled days (period)
+    short: int | None
+    days_filled: int            # days in the range that had a deployment sheet
+    days_total: int
+    tracked: bool               # False = reference-only (no fill template, e.g. Mgmt)
+
+
+class GlanceDeployment(BaseModel):
+    lines: list[GlanceDeployLine]
+    total_agreed: int
+    total_present: int | None
+
+
 class ElectricityOutage(BaseModel):
     off_at: str | None = None            # power off (start)
     on_at: str | None = None             # power back (end); None = still off
@@ -163,3 +182,4 @@ class GlanceOut(BaseModel):
     fire_alarm: list[GlanceFireAlarm]
     lifts: GlanceLifts
     stp: GlanceStp
+    deployment: GlanceDeployment
