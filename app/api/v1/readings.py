@@ -50,8 +50,10 @@ def _last_value(db, asset_id, location_id, metric, item_id=None, before=None):
     (every electricity sub-meter hangs off the same 'Electrical Metering' subject) do
     NOT collapse to a single value. Only legacy rows with no item link fall back to the
     subject+metric match (and only against other link-less rows, never a sibling meter).
-    `before` restricts to readings strictly before that instant (for consumption deltas)."""
-    base = select(Reading).where(Reading.superseded_by.is_(None))
+    `before` restricts to readings strictly before that instant (for consumption deltas).
+    Blank rows (value IS NULL — e.g. a partially-filled or skipped round) are ignored, so an
+    empty round never masquerades as the 'last reading' and block a diff."""
+    base = select(Reading).where(Reading.superseded_by.is_(None), Reading.value.isnot(None))
     if before is not None:
         base = base.where(Reading.taken_at < before)
     if item_id is not None:
