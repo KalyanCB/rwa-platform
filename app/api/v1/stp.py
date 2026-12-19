@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import date as date_cls
 from datetime import datetime, time, timezone
+
+from app.services.consumption_day import consumption_date, day_bounds, day_upto
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -39,9 +41,9 @@ def _latest(db, item_id: UUID, frm: datetime, upto: datetime):
 @router.get("/societies/{society_id}/stp/dashboard", response_model=StpDashboardOut,
             dependencies=[Depends(require_electricity_view)])
 def dashboard(society_id: UUID, date: str | None = None) -> StpDashboardOut:
-    d = date_cls.fromisoformat(date) if date else datetime.now(IST).date()
-    frm = datetime.combine(d, time.min, tzinfo=IST).astimezone(timezone.utc)
-    upto = datetime.combine(d, time.max, tzinfo=IST).astimezone(timezone.utc)
+    d = date_cls.fromisoformat(date) if date else consumption_date(datetime.now(timezone.utc))
+    frm, _ = day_bounds(d)        # consumption day: 03:00 IST → 03:00 IST (post-midnight close → prev day)
+    upto = day_upto(d)
 
     with tenant_session(society_id) as db:
         tpl_ids = db.execute(select(ReadingTemplate.id).where(

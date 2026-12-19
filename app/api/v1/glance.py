@@ -25,6 +25,7 @@ from app.api.v1.electricity import _consumption, dashboard as ele_dash
 from app.api.v1.fire import dashboard as fire_dash
 from app.api.v1.gas import dashboard as gas_dash
 from app.api.v1.stp import dashboard as stp_dash
+from app.services.consumption_day import day_bounds
 from app.api.v1.water import _inflows, _levels_at, _scope_rows, _window, MAIN_SERVICES
 from app.auth.deps import require_exec_view
 from app.db.session import tenant_session
@@ -45,9 +46,9 @@ GAS_PRESSURE_MIN = 0.5         # kg/cm² — manifold low-pressure flag
 
 
 def _ist_day_bounds(d: date_cls) -> tuple[datetime, datetime]:
-    """UTC [start, end) for IST calendar day `d`."""
-    t0 = datetime.combine(d, time(0, 0), tzinfo=IST)
-    return t0.astimezone(timezone.utc), (t0 + timedelta(days=1)).astimezone(timezone.utc)
+    """UTC [start, end) for consumption day `d` (03:00 IST → 03:00 IST): a closing reading
+    logged just after midnight counts toward the day that just ended."""
+    return day_bounds(d)
 
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")

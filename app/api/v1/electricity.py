@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 from app.auth.deps import require_electricity_view
+from app.services.consumption_day import consumption_date, day_bounds, day_upto
 from app.db.session import tenant_session
 from app.models import Reading, ReadingTemplate, ReadingTemplateItem
 from app.schemas.electricity import (
@@ -88,10 +89,12 @@ def _day_outages(db, item_ids: list[UUID], frm: datetime, upto: datetime) -> lis
 @router.get("/societies/{society_id}/electricity/dashboard", response_model=EleDashboardOut,
             dependencies=[Depends(require_electricity_view)])
 def dashboard(society_id: UUID, date: str | None = None) -> EleDashboardOut:
-    d = date_cls.fromisoformat(date) if date else datetime.now(IST).date()
-    upto = datetime.combine(d, time.max, tzinfo=IST).astimezone(timezone.utc)
-    frm = datetime.combine(d, time.min, tzinfo=IST).astimezone(timezone.utc)
-    prev_upto = datetime.combine(d - timedelta(days=1), time.max, tzinfo=IST).astimezone(timezone.utc)
+    # Consumption day runs 03:00 IST → 03:00 IST, so a closing reading logged just after
+    # midnight counts toward the day that just ended (see app/services/consumption_day.py).
+    d = date_cls.fromisoformat(date) if date else consumption_date(datetime.now(timezone.utc))
+    frm, _ = day_bounds(d)
+    upto = day_upto(d)
+    prev_upto = day_upto(d - timedelta(days=1))
 
     with tenant_session(society_id) as db:
         tpl_ids = db.execute(select(ReadingTemplate.id).where(
