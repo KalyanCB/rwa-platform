@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { ChecklistSubmissionOut, ChecklistTemplateOut, ConsolidatedOut, DayPlanItemOut, DayPlanOut, MemberOut, SocietyResponse, StaffDeployHistoryOut, StaffDeploySummaryOut } from '@rwa/api';
+import type { ChecklistSubmissionOut, ChecklistTemplateOut, ConsolidatedOut, DayPlanItemOut, DayPlanOut, MemberOut, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
@@ -14,7 +14,7 @@ import { IssueBoard } from '../../../../src/softservices/IssueBoard';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 
-type Tab = 'staff' | 'routines' | 'issues' | 'forms';
+type Tab = 'routines' | 'issues' | 'forms';
 
 // Which member roles can be the assignee(s) for a department's checklists.
 const ASSIGN_ROLES_BY_DEPT: Record<string, string[]> = {
@@ -81,8 +81,6 @@ export default function SoftServicesHome() {
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   // The checklist + issues are open to the whole ops chain (HK/AFM/FM/CRM/MC).
   const canFill = privileged || ['HK Supervisor', 'AFM', 'Security Officer', 'FM', 'CRM', 'MC'].includes(me?.role ?? '');
-  // Staff Deployments is restricted to the ops leads only (FM/AFM/SO/CRM/MC) — not HK/ASO.
-  const canStaff = privileged || ['FM', 'AFM', 'Security Officer', 'CRM', 'MC'].includes(me?.role ?? '');
   // FM/AFM own the day plan (what's done today + who owns each checklist).
   const canPlan = privileged || ['FM', 'AFM', 'MC'].includes(me?.role ?? '');
   // Only MC (committee) + app management build/edit the FORMS (checklist AND staff layouts).
@@ -92,8 +90,7 @@ export default function SoftServicesHome() {
   const [dept, setDept] = useState<string>(DEPT_FOR_ROLE[me?.role ?? ''] ?? 'HK');
 
   const initialTab: Tab =
-    tabParam === 'staff' && canStaff ? 'staff'
-    : tabParam === 'issues' ? 'issues'
+    tabParam === 'issues' ? 'issues'
     : tabParam === 'forms' && canManageForms ? 'forms'
     : 'routines';
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -101,8 +98,6 @@ export default function SoftServicesHome() {
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [templates, setTemplates] = useState<ChecklistTemplateOut[]>([]);
   const [staffLayouts, setStaffLayouts] = useState<ChecklistTemplateOut[]>([]);
-  const [staffSummary, setStaffSummary] = useState<StaffDeploySummaryOut[]>([]);
-  const [staffHistory, setStaffHistory] = useState<StaffDeployHistoryOut[]>([]);
   const [subs, setSubs] = useState<ChecklistSubmissionOut[]>([]);
   const [consolidated, setConsolidated] = useState<ConsolidatedOut | null>(null);
   const [dayPlan, setDayPlan] = useState<DayPlanOut | null>(null);
@@ -127,13 +122,10 @@ export default function SoftServicesHome() {
       api.admin.getConsolidated(id).catch(() => null),
       api.admin.getDayPlan(id, undefined, dept).catch(() => null),
       api.admin.getMembers(id).catch(() => []),
-      api.admin.getStaffDeploymentsSummary(id).catch(() => []),
-      api.admin.getStaffDeploymentsHistory(id, 60).catch(() => []),
     ])
-      .then(([soc, ts, ss, staff, cons, plan, mem, sum, hist]) => {
+      .then(([soc, ts, ss, staff, cons, plan, mem]) => {
         setSociety(soc); setTemplates(ts); setSubs(ss); setStaffLayouts(staff);
         setConsolidated(cons); setDayPlan(plan); setMembers(mem);
-        setStaffSummary(sum); setStaffHistory(hist);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
@@ -246,7 +238,6 @@ export default function SoftServicesHome() {
   };
 
   const TABS: { key: Tab; label: string; icon: IconName; show: boolean }[] = [
-    { key: 'staff', label: 'Staff Deployments', icon: 'users', show: canStaff },
     { key: 'routines', label: 'Daily Routines', icon: 'checklist', show: true },
     { key: 'issues', label: 'Issue Trackers', icon: 'tool', show: true },
     { key: 'forms', label: 'Build Forms', icon: 'edit', show: canManageForms },
@@ -269,79 +260,6 @@ export default function SoftServicesHome() {
 
       {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} /> : (
         <>
-          {/* ── Staff Deployments ── */}
-          {tab === 'staff' && (canStaff ? (
-            <>
-              <Text style={styles.subtitle}>Daily staff deployment sheets. Pick a layout to fill today's numbers.</Text>
-              {staffLayouts.length === 0 && (
-                <Card><Text style={styles.muted}>No staff layouts yet.{canManageForms ? ' Build one in the “Build Forms” tab (departments → rows).' : ' Ask MC/management to set one up in Build Forms.'}</Text></Card>
-              )}
-              {staffLayouts.map((t) => {
-                const sm = staffSummary.find((x) => x.template_id === t.id);
-                const shiftBits = sm ? Object.entries(sm.shifts).filter(([, n]) => n > 0) : [];
-                return (
-                  <Pressable key={t.id} onPress={() => router.push(`/society/${id}/softservices/staff/${t.id}`)}>
-                    <Card style={styles.layoutCard}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.tplName}>{t.name}</Text>
-                        {/* today's summary */}
-                        {sm && sm.filled ? (
-                          <View style={styles.sumRow}>
-                            <Text style={styles.sumNum}>{sm.total}</Text>
-                            <Text style={styles.sumLabel}>on duty today</Text>
-                            <Text style={styles.sumMf}>· M{sm.male} / F{sm.female}</Text>
-                            <View style={[styles.statusPill, pillStyle(sm.status)]}>
-                              <Text style={styles.statusPillTx}>{statusLabel(sm.status)}</Text>
-                            </View>
-                          </View>
-                        ) : (
-                          <Text style={styles.notFilled}>Not filled today</Text>
-                        )}
-                        {shiftBits.length > 1 && (
-                          <Text style={styles.muted}>{shiftBits.map(([k, n]) => `${shiftTitle(k)} ${n}`).join(' · ')}</Text>
-                        )}
-                        <Text style={styles.layoutMeta}>{t.section_count} departments · {t.task_count} rows</Text>
-                      </View>
-                      <Text style={styles.openTx}>Fill today →</Text>
-                    </Card>
-                  </Pressable>
-                );
-              })}
-
-              {/* ── Past submitted deployments ── */}
-              {staffHistory.length > 0 && (
-                <View style={styles.histWrap}>
-                  <Text style={styles.histHead}>Past deployments</Text>
-                  <View style={styles.histTable}>
-                    <View style={[styles.histRow, styles.histHeadRow]}>
-                      <Text style={[styles.hCell, styles.hDate]}>Date</Text>
-                      <Text style={[styles.hCell, styles.hDept]}>Layout</Text>
-                      <Text style={[styles.hCell, styles.hShift]}>Shift</Text>
-                      <Text style={[styles.hCell, styles.hNum]}>Total</Text>
-                      <Text style={[styles.hCell, styles.hNum]}>M</Text>
-                      <Text style={[styles.hCell, styles.hNum]}>F</Text>
-                      <Text style={[styles.hCell, styles.hStatus]}>Status</Text>
-                    </View>
-                    {staffHistory.map((h, i) => (
-                      <View key={`${h.template_id}-${h.deploy_date}-${h.shift}-${i}`} style={styles.histRow}>
-                        <Text style={[styles.hCell, styles.hDate]}>{h.deploy_date}</Text>
-                        <Text style={[styles.hCell, styles.hDept]} numberOfLines={1}>{h.template_name ?? '—'}</Text>
-                        <Text style={[styles.hCell, styles.hShift]}>{h.shift ? shiftTitle(h.shift) : '—'}</Text>
-                        <Text style={[styles.hCell, styles.hNum, styles.hNumStrong]}>{h.total}</Text>
-                        <Text style={[styles.hCell, styles.hNum]}>{h.male}</Text>
-                        <Text style={[styles.hCell, styles.hNum]}>{h.female}</Text>
-                        <Text style={[styles.hCell, styles.hStatus, h.status === 'verified' ? styles.histVerified : styles.histSubmitted]}>
-                          {h.status === 'verified' ? `✓ ${h.verified_by ?? 'Verified'}` : 'Submitted'}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              )}
-            </>
-          ) : (
-            <Card><Text style={styles.muted}>Staff Deployments is restricted to FM / AFM / Security Officer / CRM / MC.</Text></Card>
-          ))}
 
           {/* ── Daily Routines (checklists) ── */}
           {tab === 'routines' && (

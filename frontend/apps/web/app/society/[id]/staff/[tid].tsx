@@ -6,11 +6,11 @@ import {
 
 import type { ChecklistTemplateDetail, SocietyResponse, StaffInsightsOut, StaffLineIn } from '@rwa/api';
 
-import { api } from '../../../../../src/api';
-import { Breadcrumb } from '../../../../../src/Breadcrumb';
-import { Button, Card, ErrorText } from '../../../../../src/components';
-import { useAuthStore } from '../../../../../src/store';
-import { colors, radius, spacing } from '../../../../../src/theme';
+import { api } from '../../../../src/api';
+import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { Button, Card, ErrorText } from '../../../../src/components';
+import { useAuthStore } from '../../../../src/store';
+import { colors, radius, spacing } from '../../../../src/theme';
 
 const DEFAULT_SHIFTS = ['morning', 'evening'];
 const isSecurity = (name: string, attrs: Record<string, unknown> | undefined) =>
@@ -175,7 +175,7 @@ export default function StaffFill() {
     <ScrollView contentContainerStyle={styles.container}>
       <Breadcrumb items={[
         { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
-        { label: 'Soft Services', href: `/society/${id}/softservices` }, { label: tpl?.name ?? 'Staff Deployment' },
+        { label: 'Staff', href: `/society/${id}/staff` }, { label: tpl?.name ?? 'Staff Deployment' },
       ]} />
       <View style={styles.titleRow}>
         <View style={{ flex: 1 }}>
