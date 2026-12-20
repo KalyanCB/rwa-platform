@@ -110,6 +110,20 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
 
   const generated = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
+  // Concise WhatsApp-friendly text, used when image share isn't available (and as the share caption).
+  const shareTitle = `${societyName ?? 'Society'} — At a Glance — ${g.label}`;
+  const shareText = [
+    `*${societyName ?? 'Society'} — At a Glance*`,
+    g.label,
+    '',
+    `⚡ EB total: ${n(g.eb.total_units, 'units')}${pct ? ` (${pct})` : ''}`,
+    `🔌 DG: ${n(g.power.dg_units, 'units')}${g.power.had_failure ? ` · outage ${hrs(g.power.outage_minutes)}` : ' · no power cut'}`,
+    `🛢 Diesel: ${n(g.diesel.consumed, 'L')} used · ${n(g.diesel.closing, 'L')} left`,
+    `💧 Water: ${n(g.water.total_consumption, 'KL')} used`,
+    `♻ STP: ${n(g.stp.outlet_used, 'KL')} used`,
+    `👷 Staff: ${g.deployment.total_present == null ? `agreed ${g.deployment.total_agreed}` : `${g.deployment.total_present}/${g.deployment.total_agreed} on duty`}`,
+  ].join('\n');
+
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -120,6 +134,7 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
   body{ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:var(--ink); background:var(--bg); -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .toolbar{ position:sticky; top:0; display:flex; gap:10px; justify-content:center; padding:12px; background:rgba(255,255,255,.9); backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
   .toolbar button{ font:inherit; font-weight:700; cursor:pointer; border:0; border-radius:9px; padding:10px 18px; }
+  .btnShare{ background:#1aa64b; color:#fff; }
   .btnPrint{ background:var(--accent); color:#fff; }
   .btnClose{ background:#fff; color:var(--ink); border:1px solid var(--line); }
   .hint{ text-align:center; color:var(--muted); font-size:12px; padding:0 16px 6px; }
@@ -157,10 +172,11 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
 </style></head>
 <body>
   <div class="toolbar">
+    <button class="btnShare" onclick="shareReport()">📤 Share</button>
     <button class="btnPrint" onclick="window.print()">🖨 Print / Save PDF</button>
     <button class="btnClose" onclick="window.close()">Close</button>
   </div>
-  <div class="hint">Tip: use “Print / Save PDF” to share on email, or screenshot this page to share on WhatsApp.</div>
+  <div class="hint">“Share” sends the report as an image to WhatsApp or another app · “Print / Save PDF” makes an A4 PDF for email.</div>
   <div class="sheet">
     <header class="rep">
       <div class="logo">${esc(initials)}</div>
@@ -179,6 +195,44 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
     <div class="cards">${body}</div>
     <footer class="rep">Auto-compiled from the daily forms · generated ${esc(generated)}<br>Blank rows (—) mean that form hasn’t been filled for this period yet.</footer>
   </div>
+  <script>
+    var REPORT_TITLE=${JSON.stringify(shareTitle)};
+    var REPORT_TEXT=${JSON.stringify(shareText)};
+    // Render the report card to a PNG (no libraries: HTML → SVG foreignObject → canvas) and hand it
+    // to the OS share sheet, so the FM can pick a WhatsApp group with the image already attached.
+    async function shareImage(){
+      if(!navigator.canShare) throw new Error('nocanshare');
+      var sheet=document.querySelector('.sheet');
+      var styleEl=document.querySelector('style');
+      var css=styleEl?styleEl.textContent:'';
+      var w=sheet.offsetWidth, h=sheet.scrollHeight;
+      // XMLSerializer (not .outerHTML) so the markup is well-formed XML for the SVG foreignObject
+      // (void tags self-closed, entities escaped) — .outerHTML gives HTML5 serialization that fails to decode.
+      var sheetXml=new XMLSerializer().serializeToString(sheet);
+      var inner='<div xmlns="http://www.w3.org/1999/xhtml"><style>'+css+'</style>'+sheetXml+'</div>';
+      var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><foreignObject width="100%" height="100%">'+inner+'</foreignObject></svg>';
+      var img=new Image();
+      img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      await img.decode();
+      var scale=2, c=document.createElement('canvas');
+      c.width=w*scale; c.height=h*scale;
+      var ctx=c.getContext('2d'); ctx.scale(scale,scale);
+      ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img,0,0);
+      var blob=await new Promise(function(res){ c.toBlob(res,'image/png'); });
+      if(!blob) throw new Error('noblob');
+      var file=new File([blob],'at-a-glance.png',{type:'image/png'});
+      if(!navigator.canShare({files:[file]})) throw new Error('nofiles');
+      await navigator.share({files:[file],title:REPORT_TITLE,text:REPORT_TEXT});
+    }
+    async function shareReport(){
+      try{ await shareImage(); return; }
+      catch(e){ if(e&&e.name==='AbortError') return; }
+      try{ if(navigator.share){ await navigator.share({title:REPORT_TITLE,text:REPORT_TEXT}); return; } }
+      catch(e2){ if(e2&&e2.name==='AbortError') return; }
+      try{ await navigator.clipboard.writeText(REPORT_TEXT); alert('Summary copied — paste it into WhatsApp. For the full sheet, use Print / Save PDF and attach it.'); }
+      catch(e3){ alert('Sharing is not supported here — use Print / Save PDF and attach it in WhatsApp.'); }
+    }
+  </script>
 </body></html>`;
 }
 
