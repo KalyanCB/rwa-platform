@@ -201,12 +201,12 @@ def dashboard(society_id: UUID, date: str | None = None,
             # Multiplying factor (attrs.mf, default 1): HT CT/PT ratio for the HT meters, and the
             # unit scale for sub-meters whose register reads in thousand-units (×1000 → kWh).
             mf = float(a.get("mf") or 1)
-            # Day keeps the proven "diff of the last two readings"; week/month take the
-            # differential across the whole span (close at period end − baseline before start).
-            if period == "day":
-                val = _consumption(db, it.id, upto, is_diff)
-            else:
-                val = _range_consumption(db, it.id, frm, prev_upto, upto, is_diff)
+            # All periods use the day-boundary differential: closing (last reading within the
+            # span) − baseline (last reading before the span began = the prior day's close). For a
+            # single day that is (last reading in the 03:00→03:00 window − previous day's close),
+            # which stays correct when a meter is read several times a day (e.g. DG sets at shift
+            # changes) — a naive "diff of the last two readings" collapses to 0 on repeat reads.
+            val = _range_consumption(db, it.id, frm, prev_upto, upto, is_diff)
             if val is not None:
                 val = val * mf
             label = it.label or "meter"

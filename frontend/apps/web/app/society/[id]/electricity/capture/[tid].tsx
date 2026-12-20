@@ -5,6 +5,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import type { ReadingItemOut, ReadingTemplateDetail, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../../src/api';
+import { captureWarnings } from '../../../../../src/captureGuards';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { DieselReceiptForm } from '../../../../../src/DieselReceiptForm';
 import { ElectricityTabs } from '../../../../../src/ElectricityTabs';
@@ -19,6 +20,40 @@ const isDiff = (it: ReadingItemOut) => it.attrs?.is_diff !== false;
 // First-ever capture of a cumulative meter → also let the reader enter the opening reading.
 const needsStart = (it: ReadingItemOut) => it.attrs?.is_diff === true && (it.last_value == null || it.last_value === '');
 const sectionOf = (it: ReadingItemOut) => String(it.attrs?.section ?? 'Readings');
+
+// Defined at module scope (NOT inside the screen) so it is a STABLE component type: an inline
+// component is a fresh type on every render, which remounts each <Field> on every keystroke and
+// drops typed characters — the bug that let a reading fall back to its prefilled previous value.
+function CaptureRow({ it, curStr, startStr, onChangeVal, onChangeStart }: {
+  it: ReadingItemOut; curStr: string; startStr: string;
+  onChangeVal: (t: string) => void; onChangeStart: (t: string) => void;
+}) {
+  const last = it.last_value != null && it.last_value !== '' ? Number(it.last_value) : null;
+  const cur = curStr.trim() !== '' ? Number(curStr) : null;
+  const delta = isDiff(it) && last != null && cur != null ? cur - last : null;
+  const label = (it.label ?? '').replace(/\s*\(k?W?V?A?h?L?\)\s*$/i, '');
+  const startNew = needsStart(it);
+  return (
+    <View style={styles.row}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.rowName}>{label}</Text>
+        <Text style={styles.rowSub}>
+          {startNew ? `first reading — enter opening + current ${it.unit}` : isDiff(it) ? `last ${last == null ? '—' : fmt(last)} ${it.unit}` : `${it.unit}`}
+          {delta != null && (<Text style={[styles.delta, delta < 0 && styles.deltaBad]}>{'   '}{delta < 0 ? '▼ below last reading' : `▲ +${fmt(delta)} ${it.unit}`}</Text>)}
+        </Text>
+      </View>
+      {startNew && (
+        <View style={styles.inputWrap}>
+          <Field label="" value={startStr} keyboardType="numeric" placeholder="opening" onChangeText={onChangeStart} />
+        </View>
+      )}
+      <View style={styles.inputWrap}>
+        <Field label="" value={curStr} keyboardType="numeric" placeholder={startNew ? 'current' : isDiff(it) ? 'reading' : 'value'}
+          onChangeText={onChangeVal} />
+      </View>
+    </View>
+  );
+}
 
 export default function ElectricityCapture() {
   const { id, tid } = useLocalSearchParams<{ id: string; tid: string }>();
@@ -75,42 +110,14 @@ export default function ElectricityCapture() {
           ...(needsStart(i) && (starts[i.id] ?? '').trim() ? { start: Number(starts[i.id]) } : {}),
         }));
       if (entries.length === 0) { setErr('Enter at least one reading.'); setBusy(false); return; }
+      const warn = captureWarnings(tpl.items, vals);
+      if (warn && typeof window !== 'undefined' && !window.confirm(warn)) { setBusy(false); return; }
       await api.admin.submitReadingLog(id, tid, { taken_at: istLocalToIso(takenAt), reader: reader.trim() || null, entries });
       router.replace(`/society/${id}/electricity` as never);
     } catch (e: any) {
       setErr(e?.message ?? 'Failed to submit');
       setBusy(false);
     }
-  };
-
-  const Row = ({ it }: { it: ReadingItemOut }) => {
-    const last = it.last_value != null && it.last_value !== '' ? Number(it.last_value) : null;
-    const curStr = vals[it.id] ?? '';
-    const cur = curStr.trim() !== '' ? Number(curStr) : null;
-    const delta = isDiff(it) && last != null && cur != null ? cur - last : null;
-    const label = (it.label ?? '').replace(/\s*\(k?W?V?A?h?L?\)\s*$/i, '');
-    const startNew = needsStart(it);
-    return (
-      <View style={styles.row}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.rowName}>{label}</Text>
-          <Text style={styles.rowSub}>
-            {startNew ? `first reading — enter opening + current ${it.unit}` : isDiff(it) ? `last ${last == null ? '—' : fmt(last)} ${it.unit}` : `${it.unit}`}
-            {delta != null && (<Text style={[styles.delta, delta < 0 && styles.deltaBad]}>{'   '}{delta < 0 ? '▼ below last reading' : `▲ +${fmt(delta)} ${it.unit}`}</Text>)}
-          </Text>
-        </View>
-        {startNew && (
-          <View style={styles.inputWrap}>
-            <Field label="" value={starts[it.id] ?? ''} keyboardType="numeric" placeholder="opening"
-              onChangeText={(t) => setStarts((v) => ({ ...v, [it.id]: t }))} />
-          </View>
-        )}
-        <View style={styles.inputWrap}>
-          <Field label="" value={curStr} keyboardType="numeric" placeholder={startNew ? 'current' : isDiff(it) ? 'reading' : 'value'}
-            onChangeText={(t) => setVals((v) => ({ ...v, [it.id]: t }))} />
-        </View>
-      </View>
-    );
   };
 
   if (!loading && tpl?.attrs?.form === 'power_failure')
@@ -140,7 +147,11 @@ export default function ElectricityCapture() {
           {sections.map((sec) => (
             <Card key={sec.label}>
               <Text style={styles.cardH}>{sec.label}</Text>
-              {sec.items.map((it) => <Row key={it.id} it={it} />)}
+              {sec.items.map((it) => (
+                <CaptureRow key={it.id} it={it} curStr={vals[it.id] ?? ''} startStr={starts[it.id] ?? ''}
+                  onChangeVal={(t) => setVals((v) => ({ ...v, [it.id]: t }))}
+                  onChangeStart={(t) => setStarts((v) => ({ ...v, [it.id]: t }))} />
+              ))}
             </Card>
           ))}
 

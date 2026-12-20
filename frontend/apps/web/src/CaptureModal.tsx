@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 're
 import type { ReadingTemplateDetail } from '@rwa/api';
 
 import { api } from './api';
+import { captureWarnings } from './captureGuards';
 import { Button, Card, DateTimeField, ErrorText, Field } from './components';
 import { nowIST, istLocalToIso } from './datetime';
 import { colors, spacing } from './theme';
@@ -56,6 +57,8 @@ export function CaptureModal({ id, tid, title, onClose, onSaved }: {
 
   const submit = async () => {
     if (!id || !tid || !tpl) return;
+    const warn = captureWarnings(tpl.items, vals);
+    if (warn && typeof window !== 'undefined' && !window.confirm(warn)) return;
     setBusy(true); setError(null);
     try {
       const entries = tpl.items.map((i) => ({
