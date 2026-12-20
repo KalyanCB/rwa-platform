@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 
-from app.auth.deps import require_console, require_electricity_view
+from app.auth.deps import require_diesel_receipt, require_electricity_view
 from app.db.session import tenant_session
 from app.models import Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem, Society
 from app.schemas.electricity import DieselReceiptCreated, DieselReceiptIn, DieselReceiptOut
@@ -52,7 +52,7 @@ def _next_receipt_no(db) -> str:
 
 
 @router.post("/societies/{society_id}/electricity/diesel-receipts", response_model=DieselReceiptCreated,
-             status_code=201, dependencies=[Depends(require_console)])
+             status_code=201, dependencies=[Depends(require_diesel_receipt)])
 def create_diesel_receipt(society_id: UUID, payload: DieselReceiptIn) -> DieselReceiptCreated:
     if payload.quantity_l is None or payload.quantity_l <= 0:
         raise HTTPException(status_code=422, detail="quantity (L) must be greater than 0")

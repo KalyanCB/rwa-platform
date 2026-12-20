@@ -137,6 +137,23 @@ def require_electricity_view(request: Request, principal: Principal = Depends(ge
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="electricity dashboard access required")
 
 
+# Issuing a diesel fuel-intake receipt is a leads/finance action (verifies a fuel delivery and
+# stamps a receipt number), per owner policy restricted to FM / CRM / MC (+ committee/app admin) —
+# NOT the broad reading-capture chain. (It was wrongly gated by require_console, which can't
+# classify the /electricity path and so denied every non-committee user.)
+DIESEL_RECEIPT_ROLES = {"FM", "CRM", "MC"}
+
+
+def require_diesel_receipt(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Issue a diesel fuel-intake receipt — App Admin, Committee (MC), or FM / CRM."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in DIESEL_RECEIPT_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM / CRM / MC required")
+
+
 # Verify + authenticate a tanker delivery (issuing the vendor receipt): Security Officer / ASO.
 TANKER_VERIFY_ROLES = {"Security Officer", "ASO"}
 
