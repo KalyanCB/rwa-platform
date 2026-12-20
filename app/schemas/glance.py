@@ -67,6 +67,21 @@ class GlanceStp(BaseModel):
     bypass: float | None
 
 
+class GlanceGas(BaseModel):
+    """Gas bank + manifold for the glance period. Cylinder counts are the latest snapshot in the
+    range; `purchased` is summed over the range; `min_pressure` is the lowest point seen."""
+    active: int | None = None        # cylinders in use
+    reserve: int | None = None       # standby + full (ready)
+    empty: int | None = None
+    total: int | None = None
+    purchased: float | None = None   # cylinders purchased over the period
+    min_pressure: float | None = None
+    pressure_unit: str = "kg/cm²"
+    pressure_low: bool = False
+    basement_status: str | None = None   # OK | Issue | None
+    taken_at: str | None = None
+
+
 class GlanceDeployLine(BaseModel):
     """One department's staff deployment for the glance period. For a single day `present`/`short`
     are that day's; for a week/month `present` is the average over the days a sheet was filled."""
@@ -183,4 +198,5 @@ class GlanceOut(BaseModel):
     fire_alarm: list[GlanceFireAlarm]
     lifts: GlanceLifts
     stp: GlanceStp
+    gas: GlanceGas
     deployment: GlanceDeployment

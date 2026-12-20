@@ -108,6 +108,18 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
       ['Total water used', n(g.stp.outlet_used, 'KL'), true],
       ['Bypass', g.stp.bypass == null ? '—' : n(g.stp.bypass, 'KL')],
     ])),
+    section('Gas Bank (cylinders)', (g.gas.total != null || g.gas.min_pressure != null)
+      ? rows([
+          ['Active (in use)', n(g.gas.active, 'cyl')],
+          ['Reserve (standby + full)', n(g.gas.reserve, 'cyl')],
+          ['Empty', n(g.gas.empty, 'cyl')],
+          ['Total', n(g.gas.total, 'cyl'), true],
+          [isPeriod ? 'Purchased (period)' : 'Purchased today', n(g.gas.purchased, 'cyl')],
+          ['Min manifold pressure', g.gas.min_pressure == null ? '—'
+            : `${g.gas.min_pressure} ${g.gas.pressure_unit}${g.gas.pressure_low ? ' ⚠ low' : ''}`],
+          ['Basement status', g.gas.basement_status ?? '—'],
+        ])
+      : '<div class="empty">No gas readings.</div>'),
     section(isPeriod ? 'Staff Deployment (avg/day)' : 'Staff Deployment', deployBody),
   ].join('');
 
@@ -124,6 +136,7 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
     `🛢 Diesel: ${n(g.diesel.consumed, 'L')} used · ${n(g.diesel.closing, 'L')} left`,
     `💧 Water: ${n(g.water.total_consumption, 'KL')} used`,
     `♻ STP: ${n(g.stp.outlet_used, 'KL')} used`,
+    `🔥 Gas: ${n(g.gas.reserve, 'cyl')} reserve${g.gas.min_pressure != null ? ` · ${g.gas.min_pressure} ${g.gas.pressure_unit}${g.gas.pressure_low ? ' ⚠' : ''}` : ''}`,
     `👷 Staff: ${g.deployment.total_present == null ? `agreed ${g.deployment.total_agreed}` : `${g.deployment.total_present}/${g.deployment.total_agreed} on duty`}`,
   ].join('\n');
 

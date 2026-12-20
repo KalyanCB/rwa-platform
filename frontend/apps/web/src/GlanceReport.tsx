@@ -139,6 +139,20 @@ export function GlanceReport({ id, period, societyName }: { id: string; period: 
         <Row k="Bypass" v={g.stp.bypass == null ? '—' : n(g.stp.bypass, 'KL')} />
       </Section>
 
+      <Section title="Gas Bank (cylinders)">
+        {g.gas.total == null && g.gas.min_pressure == null && <Text style={styles.empty}>No gas readings.</Text>}
+        {(g.gas.total != null || g.gas.min_pressure != null) && <>
+          <Row k="Active (in use)" v={n(g.gas.active, 'cyl')} />
+          <Row k="Reserve (standby + full)" v={n(g.gas.reserve, 'cyl')} />
+          <Row k="Empty" v={n(g.gas.empty, 'cyl')} />
+          <Row k="Total" v={n(g.gas.total, 'cyl')} strong />
+          <Row k={isPeriod ? 'Purchased (period)' : 'Purchased today'} v={n(g.gas.purchased, 'cyl')} />
+          <Row k="Min manifold pressure" v={g.gas.min_pressure == null ? '—'
+            : `${g.gas.min_pressure} ${g.gas.pressure_unit}${g.gas.pressure_low ? ' ⚠ low' : ''}`} />
+          <Row k="Basement status" v={g.gas.basement_status ?? '—'} />
+        </>}
+      </Section>
+
       <Text style={styles.note}>Auto-compiled from the daily forms. Blank rows (—) mean that form hasn’t been filled for this period yet.</Text>
     </View>
   );

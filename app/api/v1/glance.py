@@ -35,7 +35,7 @@ from app.models.locations import Location
 from app.models.softservices import ChecklistEntry, ChecklistSection, ChecklistSubmission, ChecklistTask, ChecklistTemplate
 from app.models.spatial import Cluster
 from app.schemas.glance import (
-    ElectricityCardOut, ElectricityOutage, FireCardOut, FireTankLevel, GasCardOut, GasPressurePoint,
+    ElectricityCardOut, ElectricityOutage, FireCardOut, FireTankLevel, GasCardOut, GasPressurePoint, GlanceGas,
     GlanceDGDiesel, GlanceDeployLine, GlanceDeployment, GlanceDiesel, GlanceEB, GlanceFireAlarm,
     GlanceFireTank, GlanceLifts, GlanceOut, GlancePower, GlanceStp, GlanceWater, StpCardOut,
 )
@@ -397,6 +397,10 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
     alarm_days: dict[str, int] = {}
     alarm_name: dict[str, str] = {}
     alarm_notes: dict[str, list[str]] = {}
+    gas_active = gas_reserve = gas_empty = gas_total = None
+    gas_taken = gas_basement = None
+    gas_purch: list[float | None] = []
+    gas_pvals: list[float] = []
     first_open = last_close = None
     for i, d in enumerate(days):
         ds = d.isoformat()
@@ -421,6 +425,17 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
                     alarm_notes[b.block].append(b.note)
             else:
                 alarm_days.setdefault(b.block, 0)
+        ga = gas_dash(society_id, ds)
+        if ga.grand_total is not None:   # latest day with a bank snapshot wins (days run oldest→newest)
+            gas_active = ga.grand_active
+            gas_reserve = (ga.grand_standby or 0) + (ga.grand_full or 0)
+            gas_empty = ga.grand_empty
+            gas_total = ga.grand_total
+            gas_taken = ga.bank_taken_at
+        gas_purch.append(ga.purchased_today)
+        gas_pvals.extend([p.value for p in ga.pressures if p.value is not None])
+        if ga.basement_status:
+            gas_basement = ga.basement_status
 
     outage_min = _sum(dru)
     eb = GlanceEB(
@@ -434,6 +449,13 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
         dg_units=_sum(dgu),
     )
     stp = GlanceStp(inlet_received=_sum(stp_recv), outlet_used=_sum(stp_used), bypass=_sum(stp_bypass))
+    gas_min_p = min(gas_pvals) if gas_pvals else None
+    gas = GlanceGas(
+        active=gas_active, reserve=gas_reserve, empty=gas_empty, total=gas_total,
+        purchased=_sum(gas_purch), min_pressure=gas_min_p, pressure_unit="kg/cm²",
+        pressure_low=(gas_min_p is not None and gas_min_p < GAS_PRESSURE_MIN),
+        basement_status=gas_basement, taken_at=gas_taken,
+    )
     fire_alarm = [GlanceFireAlarm(block=alarm_name.get(k, k), status=("activated" if v else "normal"), count=v,
                                   note=("; ".join(alarm_notes[k]) if alarm_notes.get(k) else None))
                   for k, v in alarm_days.items()]
@@ -480,5 +502,5 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
     return GlanceOut(
         period=period, from_date=frm.isoformat(), to_date=to.isoformat(), label=label,
         eb=eb, power=power, diesel=diesel, water=water, fire_alarm=fire_alarm, lifts=lifts, stp=stp,
-        deployment=deployment,
+        gas=gas, deployment=deployment,
     )
