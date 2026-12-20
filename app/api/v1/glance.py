@@ -25,6 +25,7 @@ from app.api.v1.electricity import _consumption, dashboard as ele_dash
 from app.api.v1.fire import dashboard as fire_dash
 from app.api.v1.gas import dashboard as gas_dash
 from app.api.v1.stp import dashboard as stp_dash
+from app.api.v1.softservices import get_consolidated, _build_day_plan
 from app.api.v1.lifts import working_counts as lifts_working_counts
 from app.services.consumption_day import day_bounds
 from app.api.v1.water import _inflows, _levels_at, _scope_rows, _window, MAIN_SERVICES
@@ -32,12 +33,13 @@ from app.auth.deps import require_exec_view
 from app.db.session import tenant_session
 from app.models import Reading, ReadingTemplate, ReadingTemplateItem
 from app.models.locations import Location
-from app.models.softservices import ChecklistEntry, ChecklistSection, ChecklistSubmission, ChecklistTask, ChecklistTemplate
+from app.models.softservices import ChecklistEntry, ChecklistObservation, ChecklistSection, ChecklistSubmission, ChecklistTask, ChecklistTemplate
 from app.models.spatial import Cluster
 from app.schemas.glance import (
     ElectricityCardOut, ElectricityOutage, FireCardOut, FireTankLevel, GasCardOut, GasPressurePoint, GlanceGas,
     GlanceDGDiesel, GlanceDeployLine, GlanceDeployment, GlanceDiesel, GlanceEB, GlanceFireAlarm,
-    GlanceFireTank, GlanceLifts, GlanceOut, GlancePower, GlanceStp, GlanceWater, StpCardOut,
+    GlanceFireTank, GlanceHkTower, GlanceHousekeeping, GlanceLifts, GlanceOut, GlancePower, GlanceStp,
+    GlanceWater, StpCardOut,
 )
 
 # Tunable executive-dashboard thresholds (start sensible; adjust per site).
@@ -381,6 +383,35 @@ def exec_gas(society_id: UUID, date: str | None = None) -> GasCardOut:
     )
 
 
+def _hk_glance(society_id: UUID, day) -> GlanceHousekeeping:
+    """Housekeeping coverage for the glance — the day's checklist consolidation + plan. Uses the
+    latest day's snapshot (fast on week/month); coverage is a same-day concept anyway."""
+    from collections import Counter
+    cons = get_consolidated(society_id, day)
+    tower_groups = [g for g in cons.groups if g.cluster_id]
+    towers = [GlanceHkTower(tower=g.name, covered=g.covered, total=g.total,
+                            signed_off=(g.verify_status == "verified")) for g in cons.groups]
+    with tenant_session(society_id) as db:
+        plan = _build_day_plan(db, society_id, day)
+        all_items = [*plan.daily, *plan.weekly, *plan.monthly]
+
+        def names(items) -> list[str]:
+            cnt = Counter(i.name for i in items if i.included)
+            return [f"{nm} ×{c}" if c > 1 else nm for nm, c in cnt.items()]
+
+        open_fixes = db.execute(select(func.count()).select_from(ChecklistObservation)
+                                .where(ChecklistObservation.status == "open")).scalar() or 0
+    return GlanceHousekeeping(
+        planned=sum(1 for i in all_items if i.included), plan_total=len(all_items), frozen=plan.frozen,
+        daily=sum(1 for i in plan.daily if i.included), weekly=sum(1 for i in plan.weekly if i.included),
+        monthly=sum(1 for i in plan.monthly if i.included),
+        spots_covered=sum(g.covered for g in cons.groups), spots_total=sum(g.total for g in cons.groups),
+        towers_signed=sum(1 for g in tower_groups if g.verify_status == "verified"),
+        towers_total=len(tower_groups), open_fixes=int(open_fixes), towers=towers,
+        daily_names=names(plan.daily), weekly_names=names(plan.weekly), monthly_names=names(plan.monthly),
+    )
+
+
 @router.get("/societies/{society_id}/glance", response_model=GlanceOut,
             dependencies=[Depends(require_exec_view)])
 def glance(society_id: UUID, period: str = "today", date: str | None = None) -> GlanceOut:
@@ -456,6 +487,7 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
         pressure_low=(gas_min_p is not None and gas_min_p < GAS_PRESSURE_MIN),
         basement_status=gas_basement, taken_at=gas_taken,
     )
+    housekeeping = _hk_glance(society_id, to)
     fire_alarm = [GlanceFireAlarm(block=alarm_name.get(k, k), status=("activated" if v else "normal"), count=v,
                                   note=("; ".join(alarm_notes[k]) if alarm_notes.get(k) else None))
                   for k, v in alarm_days.items()]
@@ -502,5 +534,5 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
     return GlanceOut(
         period=period, from_date=frm.isoformat(), to_date=to.isoformat(), label=label,
         eb=eb, power=power, diesel=diesel, water=water, fire_alarm=fire_alarm, lifts=lifts, stp=stp,
-        gas=gas, deployment=deployment,
+        gas=gas, housekeeping=housekeeping, deployment=deployment,
     )

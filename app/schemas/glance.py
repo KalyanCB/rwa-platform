@@ -67,6 +67,33 @@ class GlanceStp(BaseModel):
     bypass: float | None
 
 
+class GlanceHkTower(BaseModel):
+    tower: str
+    covered: int = 0
+    total: int = 0
+    signed_off: bool = False
+
+
+class GlanceHousekeeping(BaseModel):
+    """Housekeeping checklist coverage for the glance period. Per-day for a single day; for a
+    period, spots/tower coverage are summed and the plan + sign-off are the latest day's snapshot."""
+    planned: int | None = None       # activities included in the plan
+    plan_total: int | None = None    # activities available
+    frozen: bool = False
+    daily: int | None = None
+    weekly: int | None = None
+    monthly: int | None = None
+    spots_covered: int | None = None
+    spots_total: int | None = None
+    towers_signed: int | None = None   # towers a supervisor signed off (supervision)
+    towers_total: int | None = None
+    open_fixes: int | None = None
+    towers: list[GlanceHkTower] = []
+    daily_names: list[str] = []
+    weekly_names: list[str] = []
+    monthly_names: list[str] = []
+
+
 class GlanceGas(BaseModel):
     """Gas bank + manifold for the glance period. Cylinder counts are the latest snapshot in the
     range; `purchased` is summed over the range; `min_pressure` is the lowest point seen."""
@@ -199,4 +226,5 @@ class GlanceOut(BaseModel):
     lifts: GlanceLifts
     stp: GlanceStp
     gas: GlanceGas
+    housekeeping: GlanceHousekeeping
     deployment: GlanceDeployment
