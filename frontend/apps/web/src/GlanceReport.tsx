@@ -5,6 +5,7 @@ import type { GlanceOut } from '@rwa/api';
 
 import { api } from './api';
 import { Button, Card, ErrorText } from './components';
+import { glanceReportHtml, openGlanceReport } from './glanceReportHtml';
 import { colors, radius, spacing } from './theme';
 
 const n = (v: number | null | undefined, unit = '', d = 0) =>
@@ -32,7 +33,7 @@ function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   );
 }
 
-export function GlanceReport({ id, period }: { id: string; period: 'today' | 'yesterday' | 'week' | 'month' }) {
+export function GlanceReport({ id, period, societyName }: { id: string; period: 'today' | 'yesterday' | 'week' | 'month'; societyName?: string }) {
   const [g, setG] = useState<GlanceOut | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,7 +63,7 @@ export function GlanceReport({ id, period }: { id: string; period: 'today' | 'ye
           <Text style={styles.title}>At a Glance</Text>
           <Text style={styles.range}>{g.label}</Text>
         </View>
-        <Button title="🖨 Print" onPress={() => { if (typeof window !== 'undefined') window.print(); }} />
+        <Button title="🖨 Print / Share" onPress={() => openGlanceReport(glanceReportHtml(g, societyName))} />
       </View>
 
       <Section title="EB Consumption">

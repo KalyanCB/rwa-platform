@@ -79,7 +79,7 @@ export default function ExecDashboardScreen() {
       <ErrorText>{error}</ErrorText>
 
       {tab !== 'overview' ? (
-        <GlanceReport id={id!} period={tab} />
+        <GlanceReport id={id!} period={tab} societyName={society?.name} />
       ) : loading || !d ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(5) }} />
       ) : (
