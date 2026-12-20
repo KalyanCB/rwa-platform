@@ -247,10 +247,10 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
   .btnClose{ background:#fff; color:var(--ink); border:1px solid var(--line); }
   .hint{ text-align:center; color:var(--muted); font-size:12px; padding:0 16px 6px; }
   .sheet{ max-width:460px; margin:16px auto 40px; background:#fff; border-radius:14px; box-shadow:0 2px 16px rgba(60,45,30,.12); overflow:hidden; }
-  header.rep{ padding:18px 22px 14px; border-bottom:3px solid var(--accent); }
-  .brand{ height:42px; width:auto; display:block; }
-  .hRow{ display:flex; justify-content:space-between; align-items:center; margin-top:10px; }
-  .hSub{ color:var(--muted); font-size:12.5px; font-weight:600; }
+  header.rep{ padding:14px 22px 12px; border-bottom:3px solid var(--accent); display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .brand{ height:40px; width:auto; display:block; flex:0 0 auto; }
+  .hMeta{ display:flex; flex-direction:column; align-items:flex-end; gap:5px; text-align:right; }
+  .hSub{ color:var(--muted); font-size:12px; font-weight:600; }
   .hKind{ display:inline-block; font-size:11px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:var(--accent); background:var(--accentSoft); padding:4px 11px; border-radius:999px; }
   .attn{ padding:11px 18px; border-bottom:1px solid var(--line); }
   .attn.warn{ background:var(--warnBg); } .attn.alert{ background:var(--alertBg); } .attn.ok{ background:#eef7f0; }
@@ -314,9 +314,9 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
   <div class="sheet">
     <header class="rep">
       <img class="brand" src="${LE_LOGO_DATA_URI}" alt="${esc(societyName ?? 'Society')}">
-      <div class="hRow">
-        <span class="hSub">${esc(kind)} Operations Report · At a Glance</span>
+      <div class="hMeta">
         <span class="hKind">${esc(g.label)}</span>
+        <span class="hSub">${esc(kind)} Operations Report · At a Glance</span>
       </div>
     </header>
     <div class="attn ${attnClass}">
