@@ -24,11 +24,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     </Card>
   );
 }
-function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
+function Row({ k, v, strong, tone }: { k: string; v: string; strong?: boolean; tone?: 'warn' | 'alert' | 'ok' }) {
+  const toneColor = tone === 'warn' ? colors.warning : tone === 'alert' ? colors.negative : tone === 'ok' ? colors.positive : undefined;
   return (
     <View style={styles.row}>
       <Text style={[styles.k, strong && styles.kStrong]}>{k}</Text>
-      <Text style={[styles.v, strong && styles.vStrong]}>{v}</Text>
+      <Text style={[styles.v, strong && styles.vStrong, toneColor ? { color: toneColor } : null]}>{v}</Text>
     </View>
   );
 }
@@ -58,6 +59,8 @@ export function GlanceReport({ id, period, societyName }: { id: string; period: 
     const active = isPeriod ? a.count > 0 : a.status === 'activated';
     return active && a.note ? `${base} · ${a.note}` : base;
   };
+  const hkPct = g.housekeeping.spots_total
+    ? Math.round(((g.housekeeping.spots_covered ?? 0) / g.housekeeping.spots_total) * 100) : null;
 
   return (
     <View style={{ gap: spacing(1.5) }}>
@@ -108,12 +111,17 @@ export function GlanceReport({ id, period, societyName }: { id: string; period: 
 
       <Section title={isPeriod ? 'Fire Alarm Occurrences (period)' : 'Fire Alarm Occurrences'}>
         {g.fire_alarm.length === 0 && <Text style={styles.empty}>No fire-alarm readings.</Text>}
-        {g.fire_alarm.map((a) => <Row key={a.block} k={a.block} v={alarmVal(a)} />)}
+        {g.fire_alarm.map((a) => {
+          const active = isPeriod ? a.count > 0 : a.status === 'activated';
+          return <Row key={a.block} k={a.block} v={alarmVal(a)} tone={active ? 'alert' : undefined} />;
+        })}
       </Section>
 
       <Section title="Lifts">
-        <Row k="Passenger lifts working" v={g.lifts.passenger_working == null ? '—' : `${g.lifts.passenger_working}/${g.lifts.passenger_total ?? '?'}`} />
-        <Row k="Service lifts working" v={g.lifts.service_working == null ? '—' : `${g.lifts.service_working}/${g.lifts.service_total ?? '?'}`} />
+        <Row k="Passenger lifts working" v={g.lifts.passenger_working == null ? '—' : `${g.lifts.passenger_working}/${g.lifts.passenger_total ?? '?'}`}
+          tone={g.lifts.passenger_working != null && g.lifts.passenger_total != null ? (g.lifts.passenger_working < g.lifts.passenger_total ? 'warn' : 'ok') : undefined} />
+        <Row k="Service lifts working" v={g.lifts.service_working == null ? '—' : `${g.lifts.service_working}/${g.lifts.service_total ?? '?'}`}
+          tone={g.lifts.service_working != null && g.lifts.service_total != null ? (g.lifts.service_working < g.lifts.service_total ? 'warn' : 'ok') : undefined} />
       </Section>
 
       <Section title={isPeriod ? 'Staff Deployment (avg/day)' : 'Staff Deployment'}>
@@ -125,7 +133,10 @@ export function GlanceReport({ id, period, societyName }: { id: string; period: 
               ? (isPeriod ? `0/${l.days_total} days filled · agreed ${l.agreed}` : `no sheet · agreed ${l.agreed}`)
               : `${l.present}/${l.agreed}${l.short ? ` · ${l.short} short` : ' ✓'}`
               + (isPeriod ? `  (${l.days_filled}/${l.days_total}d)` : '');
-          return <Row key={l.department} k={l.label} v={v} />;
+          const tone = l.tracked && l.present != null && (l.short ?? 0) > 0 ? 'warn'
+            : l.tracked && l.present == null ? 'warn'
+            : l.tracked && l.present != null ? 'ok' : undefined;
+          return <Row key={l.department} k={l.label} v={v} tone={tone} />;
         })}
         {g.deployment.lines.length > 0 && (
           <Row k="Total on duty" v={g.deployment.total_present == null ? `agreed ${g.deployment.total_agreed}`
@@ -136,20 +147,38 @@ export function GlanceReport({ id, period, societyName }: { id: string; period: 
       <Section title="STP Consumption (KL)">
         <Row k="Total water received" v={n(g.stp.inlet_received, 'KL')} />
         <Row k="Total water used" v={n(g.stp.outlet_used, 'KL')} strong />
-        <Row k="Bypass" v={g.stp.bypass == null ? '—' : n(g.stp.bypass, 'KL')} />
+        <Row k="Bypass" v={g.stp.bypass == null ? '—' : n(g.stp.bypass, 'KL')} tone={(g.stp.bypass ?? 0) > 0 ? 'warn' : undefined} />
       </Section>
 
       <Section title="Gas Bank (cylinders)">
         {g.gas.total == null && g.gas.min_pressure == null && <Text style={styles.empty}>No gas readings.</Text>}
         {(g.gas.total != null || g.gas.min_pressure != null) && <>
           <Row k="Active (in use)" v={n(g.gas.active, 'cyl')} />
-          <Row k="Reserve (standby + full)" v={n(g.gas.reserve, 'cyl')} />
+          <Row k="Reserve (standby + full)" v={n(g.gas.reserve, 'cyl')} tone={g.gas.total && g.gas.reserve === 0 ? 'alert' : undefined} />
           <Row k="Empty" v={n(g.gas.empty, 'cyl')} />
           <Row k="Total" v={n(g.gas.total, 'cyl')} strong />
           <Row k={isPeriod ? 'Purchased (period)' : 'Purchased today'} v={n(g.gas.purchased, 'cyl')} />
           <Row k="Min manifold pressure" v={g.gas.min_pressure == null ? '—'
-            : `${g.gas.min_pressure} ${g.gas.pressure_unit}${g.gas.pressure_low ? ' ⚠ low' : ''}`} />
+            : `${g.gas.min_pressure} ${g.gas.pressure_unit}${g.gas.pressure_low ? ' ⚠ low' : ''}`} tone={g.gas.pressure_low ? 'alert' : undefined} />
           <Row k="Basement status" v={g.gas.basement_status ?? '—'} />
+        </>}
+      </Section>
+
+      <Section title={isPeriod ? 'Housekeeping (latest day)' : 'Housekeeping'}>
+        {(g.housekeeping.spots_total ?? 0) === 0 && g.housekeeping.planned == null && <Text style={styles.empty}>No housekeeping rounds.</Text>}
+        {((g.housekeeping.spots_total ?? 0) > 0 || g.housekeeping.planned != null) && <>
+          <Row k="Activities planned" v={`${g.housekeeping.planned ?? '—'}/${g.housekeeping.plan_total ?? '—'}${g.housekeeping.frozen ? ' 🔒' : ''}`} />
+          <Row k="Spots taken up" v={hkPct == null ? '—' : `${g.housekeeping.spots_covered}/${g.housekeeping.spots_total} · ${hkPct}%`}
+            tone={hkPct == null ? undefined : hkPct < 70 ? 'warn' : 'ok'} />
+          <Row k="Supervision (towers signed)" v={`${g.housekeeping.towers_signed ?? '—'}/${g.housekeeping.towers_total ?? '—'}`}
+            tone={g.housekeeping.towers_total == null ? undefined
+              : (g.housekeeping.towers_signed ?? 0) < (g.housekeeping.towers_total ?? 0) ? 'warn' : 'ok'} />
+          <Row k="Open fixes" v={n(g.housekeeping.open_fixes)} tone={(g.housekeeping.open_fixes ?? 0) > 0 ? 'warn' : undefined} />
+          {g.housekeeping.towers.map((t) => {
+            const p = t.total ? Math.round((t.covered / t.total) * 100) : 0;
+            return <Row key={t.tower} k={`  ${t.tower}`} v={`${t.covered}/${t.total} · ${p}%${t.signed_off ? ' ✓' : ''}`}
+              tone={p >= 100 ? 'ok' : p < 50 ? 'warn' : undefined} />;
+          })}
         </>}
       </Section>
 

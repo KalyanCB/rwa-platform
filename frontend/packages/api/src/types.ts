@@ -833,6 +833,8 @@ export interface GlanceFireAlarm { block: string; status: string; count: number;
 export interface GlanceLifts { passenger_working: number | null; passenger_total: number | null; service_working: number | null; service_total: number | null; }
 export interface GlanceStp { inlet_received: number | null; outlet_used: number | null; bypass: number | null; }
 export interface GlanceGas { active: number | null; reserve: number | null; empty: number | null; total: number | null; purchased: number | null; min_pressure: number | null; pressure_unit: string; pressure_low: boolean; basement_status: string | null; taken_at: string | null; }
+export interface GlanceHkTower { tower: string; covered: number; total: number; signed_off: boolean; }
+export interface GlanceHousekeeping { planned: number | null; plan_total: number | null; frozen: boolean; daily: number | null; weekly: number | null; monthly: number | null; spots_covered: number | null; spots_total: number | null; towers_signed: number | null; towers_total: number | null; open_fixes: number | null; towers: GlanceHkTower[]; daily_names: string[]; weekly_names: string[]; monthly_names: string[]; }
 export interface GlanceDeployLine {
   department: string; label: string; agreed: number; present: number | null; short: number | null;
   days_filled: number; days_total: number; tracked: boolean;
@@ -851,6 +853,7 @@ export interface GlanceOut {
   lifts: GlanceLifts;
   stp: GlanceStp;
   gas: GlanceGas;
+  housekeeping: GlanceHousekeeping;
   deployment: GlanceDeployment;
 }
 export interface ElectricityOutage {
