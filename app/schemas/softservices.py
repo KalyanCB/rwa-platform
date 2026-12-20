@@ -547,3 +547,59 @@ class DayPlanUpsertIn(BaseModel):
     assignee_membership_id: UUID | None = None
     assignee_membership_ids: list[UUID] | None = None
     actor: str | None = None
+
+
+# ── QR/NFC floor-tag scan → resolve + ground-staff clean capture ─────────────────
+class ScanLocRef(BaseModel):
+    id: UUID
+    code: str
+    name: str
+
+
+class FloorCleanSessionOut(BaseModel):
+    id: UUID
+    cluster_id: UUID | None = None
+    sub_cluster_id: UUID | None = None
+    location_label: str | None = None
+    clean_date: date
+    staff_name: str | None = None
+    staff_role: str | None = None
+    started_at: datetime
+    completed_at: datetime | None = None
+    status: str                                  # in_progress|completed|discarded
+    duration_seconds: int | None = None
+
+
+class ScanResolveOut(BaseModel):
+    """Everything the /s/<code> scan landing needs to render + route by role."""
+    code: str
+    block: str
+    floor_code: str
+    cluster: ScanLocRef
+    sub_cluster: ScanLocRef
+    location_label: str
+    # Where this caller should land: staff_clean | supervisor_checklist | manager_status | floor_info
+    landing: str
+    # The tower HK checklist template to open for a supervisor (if one exists).
+    tower_template_id: UUID | None = None
+    tower_template_name: str | None = None
+    # The caller's own open (in-progress) clean on this floor today, if any.
+    my_open_session: FloorCleanSessionOut | None = None
+    # Today's clean sessions on this floor (for staff context + manager status).
+    today_sessions: list[FloorCleanSessionOut] = []
+    # The supervisor's round status for this floor today: none | open | live | verified.
+    supervisor_round_status: str | None = None
+
+
+class FloorCleanStartIn(BaseModel):
+    cluster_id: UUID
+    sub_cluster_id: UUID
+    location_label: str | None = None
+    clean_date: date | None = None
+
+
+class FloorCleanCompleteOut(BaseModel):
+    session: FloorCleanSessionOut
+    discarded: bool = False                       # true when completed under the min-duration guard
+    min_seconds: int = 120
+    message: str | None = None

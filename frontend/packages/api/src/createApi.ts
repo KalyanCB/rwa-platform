@@ -156,6 +156,10 @@ import type {
   ActionMovePayload,
   ActionAssignPayload,
   ActionUpdatePayload,
+  ScanResolveOut,
+  FloorCleanSessionOut,
+  FloorCleanStartIn,
+  FloorCleanCompleteOut,
 } from './types';
 
 export interface RwaApi {
@@ -270,7 +274,7 @@ export interface RwaApi {
     execDashboard: (societyId: string) => Promise<ExecDashboard>;
     inletHistory: (societyId: string, params?: { from?: string; to?: string; source?: string; includeSuperseded?: boolean }) => Promise<ReadingOut[]>;
     correctInlet: (societyId: string, readingId: string, body: InletCorrect) => Promise<ReadingOut>;
-    electricityDashboard: (societyId: string, date?: string) => Promise<EleDashboardOut>;
+    electricityDashboard: (societyId: string, date?: string, period?: 'day' | 'week' | 'month') => Promise<EleDashboardOut>;
     glance: (societyId: string, period: string, date?: string) => Promise<GlanceOut>;
     execElectricity: (societyId: string, date?: string) => Promise<ElectricityCardOut>;
     execFire: (societyId: string, date?: string) => Promise<FireCardOut>;
@@ -367,6 +371,10 @@ export interface RwaApi {
     assignActionItem: (societyId: string, itemId: string, body: ActionAssignPayload) => Promise<ActionItemDetail>;
     postActionUpdate: (societyId: string, itemId: string, body: ActionUpdatePayload) => Promise<ActionItemDetail>;
     deleteActionItem: (societyId: string, itemId: string) => Promise<void>;
+    // QR/NFC floor-tag scan → role-aware landing + ground-staff clean capture
+    scanResolve: (societyId: string, code: string) => Promise<ScanResolveOut>;
+    floorCleanStart: (societyId: string, body: FloorCleanStartIn) => Promise<FloorCleanSessionOut>;
+    floorCleanComplete: (societyId: string, sessionId: string) => Promise<FloorCleanCompleteOut>;
   };
 }
 
@@ -550,8 +558,13 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       },
       correctInlet: (societyId, readingId, body) =>
         client.post<ReadingOut>(`${s(societyId)}/reading-inlets/${readingId}/correct`, body),
-      electricityDashboard: (societyId, date) =>
-        client.get<EleDashboardOut>(`${s(societyId)}/electricity/dashboard${date ? `?date=${date}` : ''}`),
+      electricityDashboard: (societyId, date, period) => {
+        const q = new URLSearchParams();
+        if (date) q.set('date', date);
+        if (period && period !== 'day') q.set('period', period);
+        const qs = q.toString();
+        return client.get<EleDashboardOut>(`${s(societyId)}/electricity/dashboard${qs ? `?${qs}` : ''}`);
+      },
       glance: (societyId, period, date) =>
         client.get<GlanceOut>(`${s(societyId)}/glance?period=${period}${date ? `&date=${date}` : ''}`),
       execElectricity: (societyId, date) =>
@@ -830,6 +843,12 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ActionItemDetail>(`${s(societyId)}/action-items/${itemId}/update`, body),
       deleteActionItem: (societyId, itemId) =>
         client.del<void>(`${s(societyId)}/action-items/${itemId}`),
+      scanResolve: (societyId, code) =>
+        client.get<ScanResolveOut>(`${s(societyId)}/scan/resolve?code=${encodeURIComponent(code)}`),
+      floorCleanStart: (societyId, body) =>
+        client.post<FloorCleanSessionOut>(`${s(societyId)}/floor-clean/start`, body),
+      floorCleanComplete: (societyId, sessionId) =>
+        client.post<FloorCleanCompleteOut>(`${s(societyId)}/floor-clean/${sessionId}/complete`, {}),
     },
   };
 }

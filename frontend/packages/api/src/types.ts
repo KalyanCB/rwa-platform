@@ -1910,3 +1910,53 @@ export interface LiftsStatusOut {
   active: LiftDownEvent[];
   recent: LiftDownEvent[];
 }
+
+// ── QR/NFC floor-tag scan → resolve + ground-staff clean capture ─────────────────
+export interface ScanLocRef {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface FloorCleanSessionOut {
+  id: string;
+  cluster_id: string | null;
+  sub_cluster_id: string | null;
+  location_label: string | null;
+  clean_date: string;
+  staff_name: string | null;
+  staff_role: string | null;
+  started_at: string;
+  completed_at: string | null;
+  status: string;               // in_progress | completed | discarded
+  duration_seconds: number | null;
+}
+
+export interface ScanResolveOut {
+  code: string;
+  block: string;
+  floor_code: string;
+  cluster: ScanLocRef;
+  sub_cluster: ScanLocRef;
+  location_label: string;
+  landing: string;              // staff_clean | supervisor_checklist | manager_status | floor_info
+  tower_template_id: string | null;
+  tower_template_name: string | null;
+  my_open_session: FloorCleanSessionOut | null;
+  today_sessions: FloorCleanSessionOut[];
+  supervisor_round_status: string | null;  // none(null) | open | live | verified
+}
+
+export interface FloorCleanStartIn {
+  cluster_id: string;
+  sub_cluster_id: string;
+  location_label?: string | null;
+  clean_date?: string | null;
+}
+
+export interface FloorCleanCompleteOut {
+  session: FloorCleanSessionOut;
+  discarded: boolean;
+  min_seconds: number;
+  message: string | null;
+}

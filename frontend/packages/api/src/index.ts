@@ -219,4 +219,9 @@ export type {
   ActionMovePayload,
   ActionAssignPayload,
   ActionUpdatePayload,
+  ScanLocRef,
+  FloorCleanSessionOut,
+  ScanResolveOut,
+  FloorCleanStartIn,
+  FloorCleanCompleteOut,
 } from './types';

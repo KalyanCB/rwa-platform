@@ -333,6 +333,38 @@ class ChecklistDayPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedM
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
 
+class FloorCleanSession(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
+    """A ground HK-staff physical clean of ONE tower floor, captured by scanning the floor's
+    QR/NFC tag: tap Start → go clean → tap Complete. A 'clean' completed under 2 minutes after
+    Start is marked `discarded` (a mis-tap/double-scan, not a real clean), not counted.
+
+    Deliberately SEPARATE from the HK-Supervisor's ChecklistSubmission round — that is the
+    supervised checklist; this is the field worker's own on-the-floor start/finish evidence.
+    One live (`in_progress`) session per (staff, floor, day); a floor can be cleaned more than
+    once a day, so completed/discarded sessions accumulate."""
+
+    __tablename__ = "floor_clean_sessions"
+
+    cluster_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("clusters.id", ondelete="SET NULL"), nullable=True
+    )
+    sub_cluster_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sub_clusters.id", ondelete="SET NULL"), nullable=True
+    )
+    location_label: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    # The IST day this clean belongs to.
+    clean_date: Mapped[date] = mapped_column(Date, nullable=False)
+    membership_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("memberships.id", ondelete="SET NULL"), nullable=True
+    )
+    staff_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    staff_role: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="in_progress")  # in_progress|completed|discarded
+    attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
 class ChecklistDayPlanLock(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
     """A frozen day plan. FM/AFM freeze the day so HK supervisors execute a fixed list and the
     assignments stop changing under them. Row present = frozen; unfreeze deletes it."""

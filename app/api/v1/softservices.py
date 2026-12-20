@@ -13,6 +13,7 @@ from sqlalchemy import func, or_, select
 
 from app.auth.deps import (
     Principal,
+    get_principal,
     require_consolidation_verify,
     require_softservice_fill,
     require_softservice_manage,
@@ -34,6 +35,7 @@ from app.models import (
     ChecklistSubmission,
     ChecklistTask,
     ChecklistTemplate,
+    FloorCleanSession,
     ServiceContract,
     StaffDeployment,
     StaffDeploymentLine,
@@ -49,6 +51,11 @@ from app.schemas.softservices import (
     DayPlanItemOut,
     DayPlanOut,
     DayPlanUpsertIn,
+    FloorCleanCompleteOut,
+    FloorCleanSessionOut,
+    FloorCleanStartIn,
+    ScanLocRef,
+    ScanResolveOut,
     CoverageCell,
     CoverageOut,
     CoverageTower,
@@ -1662,3 +1669,203 @@ def delete_service_contract(society_id: UUID, department: str) -> None:
         ).scalar_one_or_none()
         if c is not None:
             db.delete(c)
+
+
+# ── QR/NFC floor-tag scan: resolve + ground-staff clean capture ──────────────────
+FLOOR_CLEAN_MIN_SECONDS = 120  # a "clean" under this after Start is a mis-tap, not recorded.
+
+
+def _principal_mid(p: Principal) -> UUID | None:
+    try:
+        return UUID(str(p.membership_id)) if p.membership_id else None
+    except (ValueError, TypeError):
+        return None
+
+
+def _caller_name(db, p: Principal) -> str | None:
+    mid = _principal_mid(p)
+    if mid:
+        m = db.get(Membership, mid)
+        if m:
+            per = db.get(Person, m.person_id)
+            if per:
+                return per.display_name
+    return _principal_role(p)
+
+
+def _floor_session_out(s: FloorCleanSession) -> FloorCleanSessionOut:
+    dur = int((s.completed_at - s.started_at).total_seconds()) if (s.completed_at and s.started_at) else None
+    return FloorCleanSessionOut(
+        id=s.id, cluster_id=s.cluster_id, sub_cluster_id=s.sub_cluster_id,
+        location_label=s.location_label, clean_date=s.clean_date,
+        staff_name=s.staff_name, staff_role=s.staff_role,
+        started_at=s.started_at, completed_at=s.completed_at, status=s.status, duration_seconds=dur,
+    )
+
+
+def _scan_landing(p: Principal) -> str:
+    """Where a scanning caller should land, by role."""
+    if p.kind == "platform_admin":
+        return "manager_status"
+    role = p.role or ""
+    if role == "HK Supervisor":
+        return "supervisor_checklist"
+    if role == "Housekeeping":
+        return "staff_clean"
+    if p.tier in ("committee", "management"):
+        return "manager_status"
+    if role in {"FM", "AFM", "CRM", "Security Officer", "ASO", "MC"}:
+        return "manager_status"
+    return "floor_info"
+
+
+def _tower_hk_template(db) -> ChecklistTemplate | None:
+    """The active tower HK checklist template (what a supervisor fills per floor)."""
+    rows = db.execute(
+        select(ChecklistTemplate).where(
+            ChecklistTemplate.kind == "checklist",
+            ChecklistTemplate.area == "tower",
+            ChecklistTemplate.active.is_(True),
+        ).order_by(ChecklistTemplate.display_order, ChecklistTemplate.name)
+    ).scalars()
+    for t in rows:
+        if _tpl_dept(t) == "HK":
+            return t
+    return None
+
+
+def _resolve_scan(db, code: str) -> tuple[str, str, Cluster, SubCluster]:
+    """Parse '<block>-<floor>' → (block, floor_code, cluster, sub_cluster). 404 if unknown."""
+    raw = (code or "").strip()
+    if "-" not in raw:
+        raise HTTPException(status_code=400, detail="tag code must look like E-15")
+    block, floor_code = raw.split("-", 1)
+    block = block.strip().upper()
+    floor_code = floor_code.strip()
+    if not block or not floor_code:
+        raise HTTPException(status_code=400, detail="tag code must look like E-15")
+    towers = db.execute(select(Cluster).where(Cluster.kind == "high_rise")).scalars().all()
+
+    def first_letter(c: Cluster) -> str:
+        name = (c.name or "").replace("Tower ", "").strip()
+        return ((c.code or name or "")[:1]).upper()
+
+    cluster = next((t for t in towers if (t.code or "").upper() == block or first_letter(t) == block), None)
+    if cluster is None:
+        raise HTTPException(status_code=404, detail=f"no tower for block '{block}'")
+    sub = db.execute(
+        select(SubCluster).where(
+            SubCluster.cluster_id == cluster.id,
+            func.lower(SubCluster.code) == floor_code.lower(),
+        )
+    ).scalar_one_or_none()
+    if sub is None:
+        raise HTTPException(status_code=404, detail=f"no floor '{floor_code}' in {cluster.name}")
+    return block, floor_code, cluster, sub
+
+
+@router.get("/societies/{society_id}/scan/resolve", response_model=ScanResolveOut)
+def scan_resolve(society_id: UUID, code: str, principal: Principal = Depends(get_principal)) -> ScanResolveOut:
+    """Resolve a scanned floor tag (?code=E-15) → location + role-based landing + today's state.
+
+    Open to any authenticated member of this society (residents land on floor info); the
+    `landing` field tells the SPA where to route."""
+    if principal.kind != "platform_admin" and principal.society_id and str(principal.society_id) != str(society_id):
+        raise HTTPException(status_code=403, detail="outside your society")
+    with tenant_session(society_id) as db:
+        block, floor_code, cluster, sub = _resolve_scan(db, code)
+        label = f"{cluster.name} · {sub.name}"
+        tpl = _tower_hk_template(db)
+        day = _ist_today()
+
+        round_status = None
+        if tpl is not None:
+            round_status = db.execute(
+                select(ChecklistSubmission.status).where(
+                    ChecklistSubmission.template_id == tpl.id,
+                    ChecklistSubmission.cluster_id == cluster.id,
+                    ChecklistSubmission.sub_cluster_id == sub.id,
+                    ChecklistSubmission.round_day == day,
+                ).order_by(ChecklistSubmission.created_at.desc()).limit(1)
+            ).scalar_one_or_none()
+
+        today = db.execute(
+            select(FloorCleanSession).where(
+                FloorCleanSession.sub_cluster_id == sub.id,
+                FloorCleanSession.clean_date == day,
+            ).order_by(FloorCleanSession.started_at)
+        ).scalars().all()
+
+        mid = _principal_mid(principal)
+        mine_open = next((s for s in today if s.status == "in_progress" and mid and s.membership_id == mid), None)
+
+        return ScanResolveOut(
+            code=f"{block}-{floor_code}", block=block, floor_code=floor_code,
+            cluster=ScanLocRef(id=cluster.id, code=cluster.code, name=cluster.name),
+            sub_cluster=ScanLocRef(id=sub.id, code=sub.code, name=sub.name),
+            location_label=label, landing=_scan_landing(principal),
+            tower_template_id=tpl.id if tpl else None,
+            tower_template_name=tpl.name if tpl else None,
+            my_open_session=_floor_session_out(mine_open) if mine_open else None,
+            today_sessions=[_floor_session_out(s) for s in today],
+            supervisor_round_status=round_status,
+        )
+
+
+@router.post("/societies/{society_id}/floor-clean/start", response_model=FloorCleanSessionOut)
+def floor_clean_start(society_id: UUID, payload: FloorCleanStartIn,
+                      principal: Principal = Depends(require_softservice_fill)) -> FloorCleanSessionOut:
+    """Ground HK staff taps Start on a floor tag. Resumes their open clean on that floor today."""
+    with tenant_session(society_id) as db:
+        day = payload.clean_date or _ist_today()
+        mid = _principal_mid(principal)
+        q = select(FloorCleanSession).where(
+            FloorCleanSession.sub_cluster_id == payload.sub_cluster_id,
+            FloorCleanSession.clean_date == day,
+            FloorCleanSession.status == "in_progress",
+        )
+        if mid:
+            q = q.where(FloorCleanSession.membership_id == mid)
+        existing = db.execute(q.order_by(FloorCleanSession.started_at.desc()).limit(1)).scalar_one_or_none()
+        if existing is not None:
+            return _floor_session_out(existing)
+        sess = FloorCleanSession(
+            society_id=society_id, cluster_id=payload.cluster_id, sub_cluster_id=payload.sub_cluster_id,
+            location_label=payload.location_label, clean_date=day, membership_id=mid,
+            staff_name=_caller_name(db, principal), staff_role=_principal_role(principal),
+            started_at=datetime.now(timezone.utc), status="in_progress",
+        )
+        db.add(sess)
+        db.flush()
+        return _floor_session_out(sess)
+
+
+@router.post("/societies/{society_id}/floor-clean/{session_id}/complete", response_model=FloorCleanCompleteOut)
+def floor_clean_complete(society_id: UUID, session_id: UUID,
+                         principal: Principal = Depends(require_softservice_fill)) -> FloorCleanCompleteOut:
+    """Ground HK staff taps Complete. A clean finished under the min-duration guard is discarded."""
+    with tenant_session(society_id) as db:
+        sess = _get(db, FloorCleanSession, session_id, "clean session")
+        if sess.status != "in_progress":
+            return FloorCleanCompleteOut(
+                session=_floor_session_out(sess), discarded=(sess.status == "discarded"),
+                min_seconds=FLOOR_CLEAN_MIN_SECONDS,
+                message="This clean was already closed.",
+            )
+        now = datetime.now(timezone.utc)
+        dur = (now - sess.started_at).total_seconds()
+        sess.completed_at = now
+        if dur < FLOOR_CLEAN_MIN_SECONDS:
+            sess.status = "discarded"
+            db.flush()
+            return FloorCleanCompleteOut(
+                session=_floor_session_out(sess), discarded=True, min_seconds=FLOOR_CLEAN_MIN_SECONDS,
+                message=(f"Only {int(dur)}s since Start — too quick to be a real clean, so it wasn't "
+                         "recorded. Tap Start when you begin and Complete once the floor is done."),
+            )
+        sess.status = "completed"
+        db.flush()
+        return FloorCleanCompleteOut(
+            session=_floor_session_out(sess), discarded=False, min_seconds=FLOOR_CLEAN_MIN_SECONDS,
+            message="Clean recorded — thank you.",
+        )

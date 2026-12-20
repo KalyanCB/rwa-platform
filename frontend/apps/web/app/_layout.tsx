@@ -51,11 +51,15 @@ export default function RootLayout() {
   useEffect(() => {
     if (status === 'bootstrapping') return;
     if (status === 'unauthenticated' && !isLogin) {
-      router.replace('/login');
+      // Preserve where they were headed (e.g. a scanned /s/E-15 floor tag) across sign-in.
+      const target = pathname && pathname !== '/' ? `/login?next=${encodeURIComponent(pathname)}` : '/login';
+      router.replace(target as never);
     } else if (status === 'authenticated' && isLogin) {
-      router.replace('/');
+      const search = typeof window !== 'undefined' ? window.location.search : '';
+      const n = new URLSearchParams(search).get('next');
+      router.replace(((n && n.startsWith('/')) ? n : '/') as never);
     }
-  }, [status, isLogin, router]);
+  }, [status, isLogin, pathname, router]);
 
   return (
     <View style={styles.root}>
