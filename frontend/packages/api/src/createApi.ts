@@ -162,6 +162,51 @@ import type {
   FloorCleanCompleteOut,
 } from './types';
 
+// ---- Monthly Utilities Book ----
+export interface UtilitiesPeriodSummary {
+  id: string;
+  period_month: string;
+  status: string;
+  files?: string[];
+  finalized_at?: string | null;
+}
+export interface UtilitiesMeterOut {
+  code: string; group: string; section: string | null; label: string;
+  x1000: boolean; order: number;
+}
+export interface UtilitiesSourceFileOut {
+  kind: string; original_name: string | null; parsed_ok: boolean;
+  meter_count: number | null; attrs: Record<string, unknown>;
+}
+export interface UtilitiesReadingRow { meter_code: string; this: number | null; next: number | null; group?: string }
+export interface UtilitiesPeriodState {
+  id: string; period_month: string; status: string;
+  inputs: Record<string, unknown>; progress: Record<string, unknown>;
+  files: UtilitiesSourceFileOut[]; readings: UtilitiesReadingRow[]; has_data: boolean;
+}
+export interface UtilitiesUploadResult {
+  kind: string; stored: boolean; all_present: boolean; ingest: Record<string, unknown> | null;
+}
+export interface UtilitiesFlatRow {
+  flat: string; classification: string; eb_units: number; dg_units: number;
+  opening_balance: number | null; closing_balance: number | null; recharge_total: number;
+  recharge_remark: string; monthly_consumption: number | null; charge: number | null;
+  gap: number | null; eb_remark: string; low_eb: boolean;
+}
+export interface UtilitiesPreview {
+  period_month: string;
+  flats: UtilitiesFlatRow[];
+  subtotals: Record<string, number>;
+  solar: Record<string, number>;
+  common: Record<string, number>; common_total: number;
+  vendor: Record<string, number>; vendor_total: number;
+  overall: Record<string, number | null>;
+  water: Record<string, number | null>;
+  charges: Record<string, number | boolean | null>;
+  crosschecks: Record<string, { value?: number | null; pct?: number | null; ok: boolean }>;
+  warnings: string[];
+}
+
 export interface RwaApi {
   client: ApiClient;
   auth: {
@@ -304,6 +349,22 @@ export interface RwaApi {
     addReadingSupplier: (societyId: string, templateId: string, name: string) => Promise<ReadingTemplateOut>;
     uploadReadingPhoto: (societyId: string, file: Blob) => Promise<UploadResult>;
     fetchReadingPhoto: (societyId: string, key: string) => Promise<Blob>;
+    // Monthly Utilities Book
+    utilities: {
+      listPeriods: (societyId: string) => Promise<UtilitiesPeriodSummary[]>;
+      createPeriod: (societyId: string, periodMonth: string) => Promise<UtilitiesPeriodSummary>;
+      getPeriod: (societyId: string, pid: string) => Promise<UtilitiesPeriodState>;
+      listMeters: (societyId: string) => Promise<UtilitiesMeterOut[]>;
+      uploadFile: (societyId: string, pid: string, kind: string, file: Blob, filename: string) => Promise<UtilitiesUploadResult>;
+      reingest: (societyId: string, pid: string) => Promise<Record<string, unknown>>;
+      putInputs: (societyId: string, pid: string, values: Record<string, unknown>) => Promise<{ ok: boolean; inputs: Record<string, unknown> }>;
+      putCharges: (societyId: string, pid: string, values: Record<string, unknown>) => Promise<{ ok: boolean }>;
+      putReadings: (societyId: string, pid: string, group: string, rows: UtilitiesReadingRow[]) => Promise<{ ok: boolean; count: number }>;
+      preview: (societyId: string, pid: string) => Promise<UtilitiesPreview>;
+      exportUrl: (societyId: string, pid: string) => string;
+      exportBook: (societyId: string, pid: string) => Promise<Blob>;
+      finalize: (societyId: string, pid: string, note?: string, override?: boolean) => Promise<{ ok: boolean; status: string; failing: string[] }>;
+    };
     // Soft Services (housekeeping) checklists
     listChecklistTemplates: (societyId: string, area?: string, kind?: string, department?: string) => Promise<ChecklistTemplateOut[]>;
     getChecklistTemplate: (societyId: string, templateId: string) => Promise<ChecklistTemplateDetail>;
@@ -634,6 +695,39 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       },
       fetchReadingPhoto: (societyId, key) =>
         client.getBlob(`${s(societyId)}/reading-uploads/${key}`),
+      // Monthly Utilities Book
+      utilities: {
+        listPeriods: (societyId) =>
+          client.get<UtilitiesPeriodSummary[]>(`${s(societyId)}/utilities/periods`),
+        createPeriod: (societyId, periodMonth) =>
+          client.post<UtilitiesPeriodSummary>(`${s(societyId)}/utilities/periods`, { period_month: periodMonth }),
+        getPeriod: (societyId, pid) =>
+          client.get<UtilitiesPeriodState>(`${s(societyId)}/utilities/periods/${pid}`),
+        listMeters: (societyId) =>
+          client.get<UtilitiesMeterOut[]>(`${s(societyId)}/utilities/meters`),
+        uploadFile: (societyId, pid, kind, file, filename) => {
+          const fd = new FormData();
+          fd.append('kind', kind);
+          fd.append('file', file, filename);
+          return client.upload<UtilitiesUploadResult>(`${s(societyId)}/utilities/periods/${pid}/files`, fd);
+        },
+        reingest: (societyId, pid) =>
+          client.post<Record<string, unknown>>(`${s(societyId)}/utilities/periods/${pid}/ingest`),
+        putInputs: (societyId, pid, values) =>
+          client.put<{ ok: boolean; inputs: Record<string, unknown> }>(`${s(societyId)}/utilities/periods/${pid}/inputs`, { values }),
+        putCharges: (societyId, pid, values) =>
+          client.put<{ ok: boolean }>(`${s(societyId)}/utilities/periods/${pid}/charges`, { values }),
+        putReadings: (societyId, pid, group, rows) =>
+          client.put<{ ok: boolean; count: number }>(`${s(societyId)}/utilities/periods/${pid}/readings`, { group, rows }),
+        preview: (societyId, pid) =>
+          client.get<UtilitiesPreview>(`${s(societyId)}/utilities/periods/${pid}/preview`),
+        exportUrl: (societyId, pid) =>
+          `${config.baseUrl}${s(societyId)}/utilities/periods/${pid}/export.xlsx`,
+        exportBook: (societyId, pid) =>
+          client.getBlob(`${s(societyId)}/utilities/periods/${pid}/export.xlsx`),
+        finalize: (societyId, pid, note, override) =>
+          client.post<{ ok: boolean; status: string; failing: string[] }>(`${s(societyId)}/utilities/periods/${pid}/finalize`, { note, override }),
+      },
       // Soft Services (housekeeping) checklists
       listChecklistTemplates: (societyId, area, kind, department) => {
         const q = new URLSearchParams();

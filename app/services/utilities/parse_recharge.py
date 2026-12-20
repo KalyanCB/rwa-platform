@@ -64,14 +64,21 @@ def _clean(s: str | None) -> str:
     return re.sub(r"\s+", " ", (s or "").replace("\n", " ")).strip()
 
 
-def load_recharges(path: str) -> RechargeResult:
-    """Parse the recharge PDF into per-flat totals + transactions."""
+def load_recharges(path) -> RechargeResult:
+    """Parse the recharge PDF into per-flat totals + transactions.
+
+    ``path`` may be a filesystem path, a file-like object, or raw ``bytes``.
+    """
+    import io
+
     import pdfplumber
+
+    src = io.BytesIO(path) if isinstance(path, (bytes, bytearray)) else path
 
     txns: dict[int, RechargeTxn] = {}
     warnings: list[str] = []
 
-    with pdfplumber.open(path) as pdf:
+    with pdfplumber.open(src) as pdf:
         page_texts: list[str] = []
         for pg in pdf.pages:
             page_texts.append(pg.extract_text() or "")

@@ -37,6 +37,14 @@ from app.models.spatial import (
     UnitOverride,
 )
 from app.models.tenancy import Membership, Person, Society
+from app.models.utilities import (
+    UtilitiesComputed,
+    UtilitiesFlatResult,
+    UtilitiesManualReading,
+    UtilitiesMeter,
+    UtilitiesPeriod,
+    UtilitiesSourceFile,
+)
 
 __all__ = [
     "Society",
@@ -92,4 +100,10 @@ __all__ = [
     "ActionItemEvent",
     "LorawanPacket",
     "PpmServiceLog",
+    "UtilitiesPeriod",
+    "UtilitiesMeter",
+    "UtilitiesSourceFile",
+    "UtilitiesFlatResult",
+    "UtilitiesManualReading",
+    "UtilitiesComputed",
 ]

@@ -154,6 +154,60 @@ def require_diesel_receipt(request: Request, principal: Principal = Depends(get_
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM / CRM / MC required")
 
 
+# Monthly Utilities Book (the FM/Accountant reconciliation that splits the DISCOM /
+# diesel / water bills across flats, Ratnadeep, vendors and the society). Resident
+# money — MC/FM are answerable, so the gates are explicit and role-scoped:
+#   view  — the ops/finance chain + committee
+#   fill  — the FM steps (upload, readings, remarks, water): FM/AFM/CRM + management + committee
+#   charges   — the Accountant cost-allocation step: Accountant/MC (+ committee)
+#   signoff   — finalize + lock the book: MC (+ committee)
+UTILITIES_FILL_ROLES = {"FM", "AFM", "CRM", "MC", "Accountant"}
+UTILITIES_CHARGES_ROLES = {"Accountant", "MC", "FM"}
+UTILITIES_SIGNOFF_ROLES = {"MC"}
+
+
+def require_utilities_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """View the Monthly Utilities Book — App Admin, Committee, management, or the ops/finance chain."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier in ("committee", "management") or principal.role in (
+        UTILITIES_FILL_ROLES | UTILITIES_CHARGES_ROLES
+    ):
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="utilities book access required")
+
+
+def require_utilities_fill(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Run the FM steps of the utilities book — App Admin, Committee, management, or FM/AFM/CRM."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier in ("committee", "management") or principal.role in UTILITIES_FILL_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="FM / AFM / CRM / MC required")
+
+
+def require_utilities_charges(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Enter the Accountant cost-allocation (invoices) — App Admin, Committee, Accountant / MC / FM."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in UTILITIES_CHARGES_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accountant / MC required")
+
+
+def require_utilities_signoff(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Finalize + lock the utilities book — App Admin, Committee (MC)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in UTILITIES_SIGNOFF_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="MC sign-off required")
+
+
 # Verify + authenticate a tanker delivery (issuing the vendor receipt): Security Officer / ASO.
 TANKER_VERIFY_ROLES = {"Security Officer", "ASO"}
 

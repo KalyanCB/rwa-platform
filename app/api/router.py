@@ -2,7 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     access, action_tracker, admin, approvals, assets, auth, dashboard, diesel, finance, glance, health, inlets, jobcards, lifts, maintenance, members,
-    electricity, fire, gas, ppm, public, readings, softservices, stp, uploads, water,
+    electricity, fire, gas, ppm, public, readings, softservices, stp, uploads, utilities, water,
 )
 
 api_router = APIRouter()
@@ -33,3 +33,4 @@ api_router.include_router(glance.router, prefix="/admin", tags=["glance"])
 api_router.include_router(jobcards.router, prefix="/admin", tags=["job-cards"])
 api_router.include_router(ppm.router, prefix="/admin", tags=["ppm"])
 api_router.include_router(lifts.router, prefix="/admin", tags=["lifts"])
+api_router.include_router(utilities.router, prefix="/admin", tags=["utilities"])

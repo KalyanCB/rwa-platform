@@ -2,6 +2,16 @@ export { ApiClient, createApiClient, type ApiClientConfig, type RequestOptions }
 export { ApiError, normalizeError } from './errors';
 export { createRwaApi, type RwaApi } from './createApi';
 export type {
+  UtilitiesPeriodSummary,
+  UtilitiesMeterOut,
+  UtilitiesSourceFileOut,
+  UtilitiesReadingRow,
+  UtilitiesPeriodState,
+  UtilitiesUploadResult,
+  UtilitiesFlatRow,
+  UtilitiesPreview,
+} from './createApi';
+export type {
   AdminContact,
   AdminLoginRequest,
   AdminMe,
