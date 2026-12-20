@@ -829,7 +829,7 @@ export interface GlanceDGDiesel { name: string; litres: number | null; }
 export interface GlanceDiesel { opening: number | null; received: number | null; consumed: number | null; closing: number | null; per_dg: GlanceDGDiesel[]; in_dg_sets: number | null; in_barrels: number | null; }
 export interface GlanceFireTank { block: string; kl: number | null; }
 export interface GlanceWater { previous_stock: number | null; manjeera_received: number | null; borewell_received: number | null; tanker_received: number | null; present_stock: number | null; total_consumption: number | null; fire_tanks: GlanceFireTank[]; }
-export interface GlanceFireAlarm { block: string; status: string; count: number; }
+export interface GlanceFireAlarm { block: string; status: string; count: number; note?: string | null; }
 export interface GlanceLifts { passenger_working: number | null; passenger_total: number | null; service_working: number | null; service_total: number | null; }
 export interface GlanceStp { inlet_received: number | null; outlet_used: number | null; bypass: number | null; }
 export interface GlanceDeployLine {

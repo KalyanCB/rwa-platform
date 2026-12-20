@@ -396,6 +396,7 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
     stp_recv, stp_used, stp_bypass = [], [], []
     alarm_days: dict[str, int] = {}
     alarm_name: dict[str, str] = {}
+    alarm_notes: dict[str, list[str]] = {}
     first_open = last_close = None
     for i, d in enumerate(days):
         ds = d.isoformat()
@@ -416,6 +417,8 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
             alarm_name[b.block] = _BLOCK_LABEL.get(b.block, b.name or b.block)
             if b.status == "activated":
                 alarm_days[b.block] = alarm_days.get(b.block, 0) + 1
+                if b.note and b.note not in alarm_notes.setdefault(b.block, []):
+                    alarm_notes[b.block].append(b.note)
             else:
                 alarm_days.setdefault(b.block, 0)
 
@@ -431,7 +434,8 @@ def glance(society_id: UUID, period: str = "today", date: str | None = None) -> 
         dg_units=_sum(dgu),
     )
     stp = GlanceStp(inlet_received=_sum(stp_recv), outlet_used=_sum(stp_used), bypass=_sum(stp_bypass))
-    fire_alarm = [GlanceFireAlarm(block=alarm_name.get(k, k), status=("activated" if v else "normal"), count=v)
+    fire_alarm = [GlanceFireAlarm(block=alarm_name.get(k, k), status=("activated" if v else "normal"), count=v,
+                                  note=("; ".join(alarm_notes[k]) if alarm_notes.get(k) else None))
                   for k, v in alarm_days.items()]
 
     # ---- Water + diesel availability + lifts: computed once over the full range ----

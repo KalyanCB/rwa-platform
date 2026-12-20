@@ -51,6 +51,7 @@ class GlanceFireAlarm(BaseModel):
     block: str
     status: str                 # normal | activated | unknown (day); for a period, see count
     count: int = 0              # number of days with an activation over the period
+    note: str | None = None     # activation detail (floor/flat); joined over the period
 
 
 class GlanceLifts(BaseModel):

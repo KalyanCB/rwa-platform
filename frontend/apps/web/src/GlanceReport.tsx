@@ -52,9 +52,12 @@ export function GlanceReport({ id, period, societyName }: { id: string; period: 
   if (!g) return null;
 
   const isPeriod = period === 'week' || period === 'month';
-  const alarmVal = (a: GlanceOut['fire_alarm'][number]) =>
-    isPeriod ? (a.count > 0 ? `${a.count} day${a.count === 1 ? '' : 's'} activated` : 'NIL')
+  const alarmVal = (a: GlanceOut['fire_alarm'][number]) => {
+    const base = isPeriod ? (a.count > 0 ? `${a.count} day${a.count === 1 ? '' : 's'} activated` : 'NIL')
       : (a.status === 'activated' ? 'ACTIVATED' : a.status === 'unknown' ? '—' : 'NIL');
+    const active = isPeriod ? a.count > 0 : a.status === 'activated';
+    return active && a.note ? `${base} · ${a.note}` : base;
+  };
 
   return (
     <View style={{ gap: spacing(1.5) }}>

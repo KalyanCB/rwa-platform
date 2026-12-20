@@ -34,10 +34,13 @@ export function glanceReportHtml(g: GlanceOut, societyName?: string): string {
   const initials = (societyName ?? 'Society')
     .split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
-  const alarmVal = (a: GlanceOut['fire_alarm'][number]) =>
-    isPeriod
+  const alarmVal = (a: GlanceOut['fire_alarm'][number]) => {
+    const base = isPeriod
       ? a.count > 0 ? `${a.count} day${a.count === 1 ? '' : 's'} activated` : 'NIL'
       : a.status === 'activated' ? 'ACTIVATED' : a.status === 'unknown' ? '—' : 'NIL';
+    const active = isPeriod ? a.count > 0 : a.status === 'activated';
+    return active && a.note ? `${base} · ${a.note}` : base;
+  };
 
   const pct = g.eb.total_units && g.eb.common_units != null
     ? `${Math.round((g.eb.common_units / g.eb.total_units) * 100)}% common`
