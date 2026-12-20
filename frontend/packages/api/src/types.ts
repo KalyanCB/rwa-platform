@@ -777,6 +777,11 @@ export interface EleDieselOut {
   received: number | null;
   consumed: number | null;
   closing: number | null;
+  rate?: number | null;        // ₹ per litre
+  cost?: number | null;        // ₹ = consumed × rate
+  per_unit?: number | null;    // ₹ per kWh generated
+  l_per_kwh?: number | null;   // litres per kWh (efficiency; ~0.3 healthy)
+  suspect?: boolean;           // efficiency out of band → reading suspect
 }
 export interface EleOutageOut {
   off_at: string | null;
@@ -957,6 +962,8 @@ export interface GasCardOut {
 }
 export interface EleDashboardOut {
   date: string;
+  period?: 'day' | 'week' | 'month';
+  date_from?: string | null;
   configured: boolean;
   total_kwh: number | null;
   common_kwh: number | null;

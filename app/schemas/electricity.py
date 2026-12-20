@@ -19,6 +19,12 @@ class EleDieselOut(BaseModel):
     received: float | None
     consumed: float | None
     closing: float | None     # opening + received − consumed
+    # DG running cost — derived from consumed diesel, the ₹/litre rate and DG units generated.
+    rate: float | None = None          # ₹ per litre (configured)
+    cost: float | None = None          # ₹ = consumed × rate
+    per_unit: float | None = None      # ₹ per kWh = cost ÷ DG units generated
+    l_per_kwh: float | None = None     # litres burnt per kWh (efficiency; ~0.3 is healthy)
+    suspect: bool = False              # efficiency outside the sane band → diesel reading suspect
 
 
 class EleOutageOut(BaseModel):

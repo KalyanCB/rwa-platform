@@ -17,7 +17,7 @@ const shiftDay = (iso: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 const kwh = (n: number | null | undefined) =>
-  n == null ? '—' : `${n.toLocaleString(undefined, { maximumFractionDigits: 0 })} kWh`;
+  n == null ? '—' : `${n.toLocaleString(undefined, { maximumFractionDigits: 0 })} kVAh`;
 const units = (n: number | null | undefined) =>
   n == null ? '—' : n.toLocaleString(undefined, { maximumFractionDigits: 0 });
 const litres = (n: number | null | undefined) =>
@@ -34,6 +34,7 @@ export default function ElectricityDashboard() {
   const router = useRouter();
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [date, setDate] = useState<string>(istToday());
+  const [period, setPeriod] = useState<'day' | 'week' | 'month'>('day');
   const [data, setData] = useState<EleDashboardOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -42,15 +43,18 @@ export default function ElectricityDashboard() {
     if (!id) return;
     setLoading(true);
     setErr(null);
-    Promise.all([api.admin.getSociety(id), api.admin.electricityDashboard(id, date)])
+    Promise.all([api.admin.getSociety(id), api.admin.electricityDashboard(id, date, period)])
       .then(([s, d]) => { setSociety(s); setData(d); })
       .catch((e) => setErr(e?.message ?? 'Failed to load'))
       .finally(() => setLoading(false));
-  }, [id, date]);
+  }, [id, date, period]);
 
   useFocusEffect(load);
 
   const isToday = date === istToday();
+  const spanLabel = period === 'day' ? dayLabel(date)
+    : `${data?.date_from ? dayLabel(data.date_from) : '…'} – ${dayLabel(date)}`;
+  const periodWord = period === 'day' ? 'day' : period;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -58,11 +62,19 @@ export default function ElectricityDashboard() {
       <ElectricityTabs id={id ?? ''} active="dashboard" />
 
       <Text style={styles.h1}>Electricity</Text>
-      <Text style={styles.sub}>Daily consumption split, DG generation & diesel. Pick a form from the tabs above to enter readings.</Text>
+      <Text style={styles.sub}>Consumption split, DG generation & diesel — by day, week or month. Pick a form from the tabs above to enter readings.</Text>
+
+      <View style={styles.periodBar}>
+        {(['day', 'week', 'month'] as const).map((p) => (
+          <Pressable key={p} style={[styles.segBtn, period === p && styles.segBtnOn]} onPress={() => setPeriod(p)}>
+            <Text style={[styles.segTxt, period === p && styles.segTxtOn]}>{p === 'day' ? 'Day' : p === 'week' ? 'Week (7d)' : 'Month'}</Text>
+          </Pressable>
+        ))}
+      </View>
 
       <View style={styles.dateBar}>
         <Pressable style={styles.navBtn} onPress={() => setDate((d) => shiftDay(d, -1))}><Text style={styles.navBtnTxt}>‹ Prev</Text></Pressable>
-        <Text style={styles.dateTxt}>{dayLabel(date)}{isToday ? '  · today' : ''}</Text>
+        <Text style={styles.dateTxt}>{spanLabel}{isToday && period === 'day' ? '  · today' : ''}</Text>
         <Pressable style={[styles.navBtn, isToday && styles.navBtnOff]} disabled={isToday} onPress={() => setDate((d) => shiftDay(d, 1))}><Text style={styles.navBtnTxt}>Next ›</Text></Pressable>
         {!isToday && <Pressable style={styles.navBtn} onPress={() => setDate(istToday())}><Text style={styles.navBtnTxt}>Today</Text></Pressable>}
       </View>
@@ -102,7 +114,7 @@ export default function ElectricityDashboard() {
 
           <Card>
             <Text style={styles.cardH}>Common sub-meters</Text>
-            {data.common_meters.length === 0 && <Text style={styles.empty}>No sub-meter readings for this day.</Text>}
+            {data.common_meters.length === 0 && <Text style={styles.empty}>No sub-meter readings for this {periodWord}.</Text>}
             {data.common_meters.map((m) => (
               <View key={m.label} style={styles.meterRow}><Text style={styles.meterName}>{m.key ?? m.label}</Text><Text style={styles.meterVal}>{kwh(m.consumption)}</Text></View>
             ))}
@@ -110,7 +122,7 @@ export default function ElectricityDashboard() {
 
           <Card>
             <Text style={styles.cardH}>Tower CSP panels</Text>
-            {data.towers.length === 0 && <Text style={styles.empty}>No tower CSP readings for this day.</Text>}
+            {data.towers.length === 0 && <Text style={styles.empty}>No tower CSP readings for this {periodWord}.</Text>}
             {data.towers.map((m) => (
               <View key={m.label} style={styles.meterRow}><Text style={styles.meterName}>{m.name ?? m.key ?? m.label}</Text><Text style={styles.meterVal}>{kwh(m.consumption)}</Text></View>
             ))}
@@ -133,6 +145,23 @@ export default function ElectricityDashboard() {
               <View style={styles.meterRow}><Text style={styles.meterName}>Received</Text><Text style={styles.meterVal}>{litres(data.diesel.received)}</Text></View>
               <View style={styles.meterRow}><Text style={styles.meterName}>Consumed</Text><Text style={styles.meterVal}>{litres(data.diesel.consumed)}</Text></View>
               <View style={styles.meterRow}><Text style={[styles.meterName, { fontWeight: '700' }]}>Closing (available)</Text><Text style={[styles.meterVal, { color: colors.positive }]}>{litres(data.diesel.closing)}</Text></View>
+              {data.diesel.per_unit != null && (
+                <>
+                  <View style={[styles.meterRow, { marginTop: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }]}>
+                    <Text style={styles.meterName}>DG running cost{data.diesel.rate != null ? ` · ₹${data.diesel.rate}/L` : ''}</Text>
+                    <Text style={styles.meterVal}>₹{(data.diesel.cost ?? 0).toLocaleString('en-IN')}</Text>
+                  </View>
+                  <View style={styles.meterRow}>
+                    <Text style={[styles.meterName, { fontWeight: '700' }]}>Cost per unit</Text>
+                    <Text style={[styles.meterVal, { fontWeight: '700' }, data.diesel.suspect && { color: colors.negative }]}>₹{data.diesel.per_unit}/kWh</Text>
+                  </View>
+                  <View style={styles.meterRow}>
+                    <Text style={styles.meterName}>Efficiency</Text>
+                    <Text style={[styles.meterVal, data.diesel.suspect && { color: colors.negative }]}>{data.diesel.l_per_kwh} L/kWh{data.diesel.suspect ? '  ⚠' : ''}</Text>
+                  </View>
+                  {data.diesel.suspect && <Text style={styles.note}>Efficiency is off a healthy genset's ~0.3 L/kWh — the diesel dip or an unlogged refill is distorting this cost.</Text>}
+                </>
+              )}
             </Card>
           )}
 
@@ -164,6 +193,11 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1.5), flexWrap: 'wrap' },
   h1: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
   sub: { color: colors.textSecondary, fontSize: 13, marginTop: -spacing(0.5) },
+  periodBar: { flexDirection: 'row', gap: 0, alignSelf: 'flex-start', borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, overflow: 'hidden' },
+  segBtn: { paddingVertical: 6, paddingHorizontal: 16, backgroundColor: colors.panel },
+  segBtnOn: { backgroundColor: colors.accent },
+  segTxt: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  segTxtOn: { color: colors.background },
   dateBar: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginVertical: spacing(0.5) },
   navBtn: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
   navBtnOff: { opacity: 0.4 },

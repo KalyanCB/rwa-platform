@@ -31,6 +31,10 @@ from app.schemas.electricity import (
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")
 GROUP = "Electricity Readings"
+# A healthy diesel genset burns ~0.25–0.40 L/kWh (≈2.5–4 kWh/litre). Outside this band the
+# diesel/generation reading is almost certainly off (coarse tank dip, unlogged refill) — flag it.
+DG_LKWH_MIN = 0.2
+DG_LKWH_MAX = 0.5
 
 
 def _consumption(db, item_id: UUID, upto: datetime, is_diff: bool) -> float | None:
@@ -158,9 +162,13 @@ def dashboard(society_id: UUID, date: str | None = None,
     prev_upto = day_upto(start_day - timedelta(days=1))
 
     with tenant_session(society_id) as db:
-        tpl_ids = db.execute(select(ReadingTemplate.id).where(
+        templates = db.execute(select(ReadingTemplate).where(
             ReadingTemplate.society_id == society_id,
             ReadingTemplate.attrs["group"].astext == GROUP)).scalars().all()
+        tpl_ids = [t.id for t in templates]
+        # ₹/litre diesel rate for DG running-cost (configured on any electricity template's attrs).
+        diesel_rate = next((float(r) for t in templates
+                            if (r := (t.attrs or {}).get("diesel_rate")) is not None), None)
         if not tpl_ids:
             return EleDashboardOut(
                 date=d.isoformat(), period=period,
@@ -269,8 +277,20 @@ def dashboard(society_id: UUID, date: str | None = None,
             opening = round(sum(prev_vals), 2) if prev_vals else None
             consumed = (round((opening or 0) + (received or 0) - (closing or 0), 2)
                         if (opening is not None and closing is not None) else None)
+            # DG running cost: ₹ = consumed × rate; ₹/unit = cost ÷ DG kWh generated; and the
+            # litres-per-kWh efficiency, flagged when it strays outside a real genset's band.
+            cost = per_unit = lpk = None
+            suspect = False
+            if consumed is not None and consumed > 0 and diesel_rate:
+                cost = round(consumed * diesel_rate, 0)
+                if dg_total and dg_total > 0:
+                    per_unit = round(cost / dg_total, 1)
+                    lpk = round(consumed / dg_total, 3)
+                    suspect = lpk < DG_LKWH_MIN or lpk > DG_LKWH_MAX
             if opening is not None or closing is not None or received is not None:
-                diesel_out = EleDieselOut(opening=opening, received=received, consumed=consumed, closing=closing)
+                diesel_out = EleDieselOut(
+                    opening=opening, received=received, consumed=consumed, closing=closing,
+                    rate=diesel_rate, cost=cost, per_unit=per_unit, l_per_kwh=lpk, suspect=suspect)
 
         # Power failures (outage windows) — each row is one cut; the DG ran that whole window.
         outages = _day_outages(db, outage_ids, frm, upto)
