@@ -12,35 +12,45 @@ const lbl = (it: ReadingItemOut) => (it.label && it.label.trim()) || it.subject_
  *
  *  • Cumulative meter (is_diff) whose new value is ≤ its last reading → stuck or mis-keyed: a
  *    cumulative register only goes up. This is what let the HT round save a stale/previous value.
- *  • Diesel tank/barrel stock that went UP → a refill. If it is not logged in Diesel Receipts the
- *    derived consumption (opening + received − closing) is understated.
+ *  • TOTAL diesel stock (all tanks + reserve barrels) that went UP → a real refill/purchase. A
+ *    single tank rising is just an internal barrel→tank transfer (nets to zero in the total), so we
+ *    only flag when the SUM rises — then a Diesel Receipt should be logged, else consumption
+ *    (opening + received − closing) is understated. Refills are occasional, so this rarely fires.
  */
 export function captureWarnings(items: ReadingItemOut[], vals: Record<string, string>): string | null {
   const notAdvanced: string[] = [];
-  const refilled: string[] = [];
+  let dieselNew = 0;
+  let dieselLast = 0;
+  let dieselEntered = false;
+  let dieselComplete = true;
   for (const it of items) {
     const raw = (vals[it.id] ?? '').trim();
-    if (raw === '') continue;
-    const n = Number(raw);
-    if (!Number.isFinite(n)) continue;
     const last = it.last_value != null && it.last_value !== '' ? Number(it.last_value) : null;
-    if (last == null) continue;
     const role = (it.attrs as { ele_role?: string } | null)?.ele_role;
     if (role === 'diesel_tank' || role === 'diesel_barrels') {
-      if (n > last) refilled.push(lbl(it));
-    } else if (isDiff(it) && !needsStart(it) && n <= last) {
-      notAdvanced.push(lbl(it));
+      const n = Number(raw);
+      if (raw === '' || !Number.isFinite(n) || last == null) { dieselComplete = false; continue; }
+      dieselEntered = true;
+      dieselNew += n;
+      dieselLast += last;
+      continue;
     }
+    if (raw === '') continue;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || last == null) continue;
+    if (isDiff(it) && !needsStart(it) && n <= last) notAdvanced.push(lbl(it));
   }
-  if (!notAdvanced.length && !refilled.length) return null;
+  // >1 L tolerance so dip rounding doesn't trip the refill warning.
+  const refilled = dieselEntered && dieselComplete && dieselNew > dieselLast + 1;
+  if (!notAdvanced.length && !refilled) return null;
   const parts: string[] = [];
   if (notAdvanced.length)
     parts.push(
       `These meters did NOT increase vs the last reading (a cumulative meter should only go up — looks stuck or mis-keyed):\n  • ${notAdvanced.join('\n  • ')}`,
     );
-  if (refilled.length)
+  if (refilled)
     parts.push(
-      `Diesel stock went UP (a refill?). Log it in Diesel Receipts or the day's consumption will be understated:\n  • ${refilled.join('\n  • ')}`,
+      `Total diesel stock went UP by ~${Math.round(dieselNew - dieselLast)} L vs the last reading. If diesel was purchased, log it in Diesel Receipts — otherwise the day's consumption will be understated.`,
     );
   return `${parts.join('\n\n')}\n\nSubmit anyway?`;
 }
