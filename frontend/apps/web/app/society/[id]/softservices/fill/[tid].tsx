@@ -137,6 +137,12 @@ export default function FillChecklist() {
     catch (e) { setError(e instanceof Error ? e.message : 'Upload failed'); }
   };
 
+  const removeTaskPhoto = (taskId: string, key: string) =>
+    upd(taskId, { photos: (st[taskId]?.photos ?? []).filter((p) => p.key !== key) });
+  const removeRoundPhoto = (key: string) => {
+    setRoundPhotos((ps) => ps.filter((p) => p.key !== key)); setSavedAt(null);
+  };
+
   const buildBody = () => {
     const entries = Object.entries(st).map(([task_id, s]) => ({
       task_id,
@@ -291,7 +297,12 @@ export default function FillChecklist() {
                     <Field label="Remarks" value={s.remarks} onChangeText={(t) => upd(tk.id, { remarks: t })} placeholder="Optional note" />
                     <View style={styles.photoRow}>
                       {s.photos.map((p) => (
-                        <PhotoThumb key={p.key} uri={p.preview || undefined} societyId={id} photoKey={p.key} />
+                        <View key={p.key} style={styles.thumbWrap}>
+                          <PhotoThumb uri={p.preview || undefined} societyId={id} photoKey={p.key} />
+                          <Pressable onPress={() => removeTaskPhoto(tk.id, p.key)} style={styles.removeBtn} hitSlop={6}>
+                            <Text style={styles.removeTx}>✕</Text>
+                          </Pressable>
+                        </View>
                       ))}
                       {s.photos.length < 4 && (
                         <>
@@ -322,7 +333,12 @@ export default function FillChecklist() {
         <Text style={styles.photoLabel}>Attachments</Text>
         <View style={styles.photoRow}>
           {roundPhotos.map((p) => (
-            <PhotoThumb key={p.key} uri={p.preview || undefined} societyId={id} photoKey={p.key} />
+            <View key={p.key} style={styles.thumbWrap}>
+              <PhotoThumb uri={p.preview || undefined} societyId={id} photoKey={p.key} />
+              <Pressable onPress={() => removeRoundPhoto(p.key)} style={styles.removeBtn} hitSlop={6}>
+                <Text style={styles.removeTx}>✕</Text>
+              </Pressable>
+            </View>
           ))}
           {roundPhotos.length < 4 && (
             <>
@@ -388,6 +404,9 @@ const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', marginTop: spacing(0.5) },
   thumb: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   thumbTx: { fontSize: 18 },
+  thumbWrap: { position: 'relative' },
+  removeBtn: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.negative, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.panel },
+  removeTx: { color: '#fff', fontSize: 11, fontWeight: '800', lineHeight: 13 },
   addPhoto: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1.5), height: 44, justifyContent: 'center' },
   addPhotoTx: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: spacing(1.5) },

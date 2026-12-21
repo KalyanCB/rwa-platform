@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ChecklistEntryOut, ChecklistSubmissionDetail, ConsolidatedGroup, SocietyResponse } from '@rwa/api';
 
@@ -8,6 +8,7 @@ import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { Button, Card, ErrorText } from '../../../../../src/components';
 import { dtIST } from '../../../../../src/datetime';
+import { openChecklistReport, towerChecklistHtml, type TowerChecklistFloor } from '../../../../../src/towerChecklistHtml';
 import { useAuthStore } from '../../../../../src/store';
 import { colors, radius, spacing } from '../../../../../src/theme';
 
@@ -15,7 +16,7 @@ const STATUS_LABEL: Record<string, string> = {
   not_started: 'Not started', in_progress: 'In progress', completed: 'Completed',
 };
 
-function PhotoThumb({ societyId, photoKey }: { societyId: string; photoKey: string }) {
+function PhotoThumb({ societyId, photoKey, onOpen }: { societyId: string; photoKey: string; onOpen?: (uri: string) => void }) {
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -25,7 +26,11 @@ function PhotoThumb({ societyId, photoKey }: { societyId: string; photoKey: stri
     return () => { alive = false; };
   }, [societyId, photoKey]);
   if (!uri) return <View style={styles.thumb}><Text style={styles.thumbTx}>📷</Text></View>;
-  return <Image source={{ uri }} style={styles.thumb} resizeMode="cover" />;
+  return (
+    <Pressable onPress={() => onOpen?.(uri)}>
+      <Image source={{ uri }} style={styles.thumb} resizeMode="cover" />
+    </Pressable>
+  );
 }
 
 // An entry is worth surfacing if it was NOT completed, or it carries a remark or a photo.
@@ -49,6 +54,8 @@ export default function TowerReview() {
   const [busy, setBusy] = useState(false);
   const [floorBusy, setFloorBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<string | null>(null);   // enlarged photo uri
+  const [day, setDay] = useState<string>('');
 
   const isCommon = key === 'common';
 
@@ -58,6 +65,7 @@ export default function TowerReview() {
     Promise.all([api.admin.getSociety(id), api.admin.getConsolidated(id)])
       .then(async ([soc, data]) => {
         setSociety(soc);
+        setDay(data.day);
         const g = data.groups.find((x) => (isCommon ? x.cluster_id === null : x.cluster_id === key)) ?? null;
         setGroup(g);
         if (g) {
@@ -93,6 +101,35 @@ export default function TowerReview() {
       load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Verify failed'); }
     finally { setFloorBusy(null); }
+  };
+
+  // End-of-day printable / shareable checklist for the whole tower (or common area).
+  const printReport = () => {
+    if (!group) return;
+    const floors: TowerChecklistFloor[] = group.floors
+      .filter((f) => f.has_round && f.submission_id && details[f.submission_id as string])
+      .map((f) => {
+        const sub = details[f.submission_id as string] as ChecklistSubmissionDetail;
+        return {
+          name: f.name, status: sub.status, performer: sub.performer,
+          done: sub.completed_count, total: sub.entry_count, note: sub.notes,
+          obs: f.observations_open, photos: sub.photos?.length ?? 0,
+          remarks: sub.entries.map((e) => ({
+            task: e.task_text ?? 'Task', status: e.status, remark: e.remarks, photos: e.photos?.length ?? 0,
+          })),
+        };
+      });
+    const nv = group.floors.filter((f) => !f.has_round);
+    openChecklistReport(towerChecklistHtml({
+      societyName: society?.name ?? 'Society', groupName: group.name, day,
+      covered: group.covered, total: group.total, roundsDone: group.rounds_done,
+      verified: group.verify_status === 'verified', verifiedBy: group.verified_by,
+      verifiedAt: group.verified_at ? dtIST(group.verified_at) : null,
+      floors,
+      confirmed: nv.filter((f) => f.confirmed).map((f) => f.name),
+      missing: nv.filter((f) => !f.confirmed).map((f) => f.name),
+      takenBy: me?.name ?? null,
+    }));
   };
 
   if (loading) {
@@ -144,7 +181,12 @@ export default function TowerReview() {
         { label: 'Soft Services', href: `/society/${id}/softservices` },
         { label: 'Checklist', href: `/society/${id}/softservices/board` }, { label: 'Review' },
       ]} />
-      <Text style={styles.title}>{group.name}</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>{group.name}</Text>
+        <Pressable onPress={printReport} style={styles.printBtn}>
+          <Text style={styles.printTx}>🖨 Print / Share</Text>
+        </Pressable>
+      </View>
       <Text style={styles.subtitle}>
         {group.covered}/{group.total} covered · {group.rounds_done} rounds
         {verified ? ' · ✓ signed off' : ` · ${exceptionFloors.length} to review`}
@@ -184,7 +226,7 @@ export default function TowerReview() {
               ) : null}
               {(sub.photos?.length ?? 0) > 0 ? (
                 <View style={styles.photoRow}>
-                  {sub.photos.map((k) => <PhotoThumb key={k} societyId={id as string} photoKey={k} />)}
+                  {sub.photos.map((k) => <PhotoThumb key={k} societyId={id as string} photoKey={k} onOpen={setLightbox} />)}
                 </View>
               ) : null}
 
@@ -198,7 +240,7 @@ export default function TowerReview() {
                   {e.remarks && e.remarks.trim() ? <Text style={styles.entryRemark}>“{e.remarks}”</Text> : null}
                   {(e.photos?.length ?? 0) > 0 ? (
                     <View style={styles.photoRow}>
-                      {e.photos.map((k) => <PhotoThumb key={k} societyId={id as string} photoKey={k} />)}
+                      {e.photos.map((k) => <PhotoThumb key={k} societyId={id as string} photoKey={k} onOpen={setLightbox} />)}
                     </View>
                   ) : null}
                 </View>
@@ -239,6 +281,15 @@ export default function TowerReview() {
         </>
       )}
       {!verified && !canVerifyTower && <Text style={styles.muted}>Review only — sign-off is done by FM / AFM / CRM.</Text>}
+
+      {/* Tap a photo → full-screen; tap anywhere / ✕ to close */}
+      <Modal visible={!!lightbox} transparent animationType="fade" onRequestClose={() => setLightbox(null)}>
+        <Pressable style={styles.lightboxBackdrop} onPress={() => setLightbox(null)}>
+          {lightbox ? <Image source={{ uri: lightbox }} style={styles.lightboxImg} resizeMode="contain" /> : null}
+          <View style={styles.lightboxClose}><Text style={styles.lightboxCloseTx}>✕</Text></View>
+        </Pressable>
+      </Modal>
+
       <View style={{ height: spacing(6) }} />
     </ScrollView>
   );
@@ -246,7 +297,10 @@ export default function TowerReview() {
 
 const styles = StyleSheet.create({
   container: { padding: spacing(3), maxWidth: 820, width: '100%', alignSelf: 'center' },
-  title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1) },
+  title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800', flex: 1 },
+  printBtn: { borderWidth: 1, borderColor: colors.accent, borderRadius: radius.sm, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.6) },
+  printTx: { color: colors.accent, fontSize: 12.5, fontWeight: '800' },
   subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5), marginBottom: spacing(1.5) },
   muted: { color: colors.textMuted, fontSize: 13, textAlign: 'center', marginTop: spacing(1) },
   verifiedBanner: { borderWidth: 1, borderColor: colors.positive, backgroundColor: colors.positive + '18', borderRadius: radius.sm, padding: spacing(1.5), marginBottom: spacing(1.5) },
@@ -277,6 +331,10 @@ const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', marginTop: spacing(0.5), marginLeft: spacing(2) },
   thumb: { width: 52, height: 52, borderRadius: radius.sm, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   thumbTx: { fontSize: 18 },
+  lightboxBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center', padding: spacing(2) },
+  lightboxImg: { width: '100%', height: '100%' },
+  lightboxClose: { position: 'absolute', top: spacing(4), right: spacing(3), width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
+  lightboxCloseTx: { color: '#fff', fontSize: 20, fontWeight: '800' },
   cleanCard: { marginBottom: spacing(1.5), backgroundColor: colors.positive + '10', borderWidth: 1, borderColor: colors.positive + '55', gap: spacing(0.75) },
   cleanHead: { color: colors.positive, fontSize: 13, fontWeight: '800' },
   cleanRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.positive + '33', paddingTop: spacing(0.75) },

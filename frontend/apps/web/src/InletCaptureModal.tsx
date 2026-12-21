@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { InletSupplier, ReadingTemplateDetail } from '@rwa/api';
 
 import { api } from './api';
 import { Button, Card, DateTimeField, ErrorText, Field } from './components';
 import { nowIST, istLocalToIso } from './datetime';
+import { pickImages } from './pickImages';
 import { colors, radius, spacing } from './theme';
 
 const toIso = istLocalToIso;
@@ -16,16 +17,6 @@ type ItemState = { end: string; tds: string; ph: string; tanker_no: string; supp
 const EMPTY: ItemState = { end: '', tds: '', ph: '', tanker_no: '', supplier: '', recvStart: '', recvEnd: '', photos: [] };
 
 function winOk(s: string): boolean { return s.trim() === '' || /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s.trim()); }
-
-function pickFiles(): Promise<File[]> {
-  return new Promise((resolve) => {
-    if (Platform.OS !== 'web') return resolve([]);
-    const input = document.createElement('input');
-    input.type = 'file'; input.accept = 'image/*'; input.multiple = true;
-    input.onchange = () => resolve(Array.from(input.files ?? []));
-    input.click();
-  });
-}
 
 /**
  * Popup capture of an inlet round (meter reading / tanker delivery) with evidence photos,
@@ -57,9 +48,9 @@ export function InletCaptureModal({ id, tid, title, source, onClose, onSaved }: 
   const upd = (iid: string, patch: Partial<ItemState>) =>
     setSt((s) => ({ ...s, [iid]: { ...(s[iid] ?? EMPTY), ...patch } }));
 
-  const addPhotos = async (iid: string) => {
+  const addPhotos = async (iid: string, camera: boolean) => {
     if (!id) return;
-    const files = await pickFiles();
+    const files = await pickImages({ camera });
     if (!files.length) return;
     setError(null);
     try {
@@ -192,10 +183,16 @@ export function InletCaptureModal({ id, tid, title, source, onClose, onSaved }: 
                           </View>
                         ))}
                         {s.photos.length < 3 && (
-                          <Pressable onPress={() => addPhotos(i.id)} style={styles.addPhoto} nativeID={`add-photo-${i.id}`}>
-                            <Text style={styles.addPhotoGlyph}>＋</Text>
-                            <Text style={styles.addPhotoText}>Add</Text>
-                          </Pressable>
+                          <>
+                            <Pressable onPress={() => addPhotos(i.id, true)} style={styles.addPhoto} nativeID={`add-photo-cam-${i.id}`}>
+                              <Text style={styles.addPhotoGlyph}>📷</Text>
+                              <Text style={styles.addPhotoText}>Camera</Text>
+                            </Pressable>
+                            <Pressable onPress={() => addPhotos(i.id, false)} style={styles.addPhoto} nativeID={`add-photo-gal-${i.id}`}>
+                              <Text style={styles.addPhotoGlyph}>🖼</Text>
+                              <Text style={styles.addPhotoText}>Gallery</Text>
+                            </Pressable>
+                          </>
                         )}
                       </View>
                     </Card>

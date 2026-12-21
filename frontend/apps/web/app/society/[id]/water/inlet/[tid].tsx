@@ -1,12 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { InletSupplier, ReadingTemplateDetail, SocietyResponse } from '@rwa/api';
 
 import { api } from '../../../../../src/api';
 import { Breadcrumb } from '../../../../../src/Breadcrumb';
 import { Button, Card, DateTimeField, ErrorText, Field } from '../../../../../src/components';
+import { pickImages } from '../../../../../src/pickImages';
 import { colors, radius, spacing } from '../../../../../src/theme';
 import { nowIST, istLocalToIso } from '../../../../../src/datetime';
 
@@ -21,21 +22,6 @@ const EMPTY: ItemState = { end: '', tds: '', ph: '', tanker_no: '', supplier: ''
 
 // picker value "YYYY-MM-DDTHH:MM" (IST) valid? blank → ok; bad → false
 function winOk(s: string): boolean { return s.trim() === '' || /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s.trim()); }
-
-// Web-only file picker → returns the chosen File(s).
-function pickFiles(): Promise<File[]> {
-  return new Promise((resolve) => {
-    if (Platform.OS !== 'web') return resolve([]);
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    // No `capture` attr: mobile then offers both the camera AND the gallery/files
-    // ("Take Photo" / "Photo Library" / "Choose File"), instead of forcing the camera.
-    input.multiple = true;
-    input.onchange = () => resolve(Array.from(input.files ?? []));
-    input.click();
-  });
-}
 
 export default function InletCaptureScreen() {
   const router = useRouter();
@@ -63,9 +49,9 @@ export default function InletCaptureScreen() {
   const upd = (iid: string, patch: Partial<ItemState>) =>
     setSt((s) => ({ ...s, [iid]: { ...(s[iid] ?? EMPTY), ...patch } }));
 
-  const addPhotos = async (iid: string) => {
+  const addPhotos = async (iid: string, camera: boolean) => {
     if (!id) return;
-    const files = await pickFiles();
+    const files = await pickImages({ camera });
     if (!files.length) return;
     setError(null);
     try {
@@ -203,10 +189,16 @@ export default function InletCaptureScreen() {
                     </View>
                   ))}
                   {s.photos.length < 3 && (
-                    <Pressable onPress={() => addPhotos(i.id)} style={styles.addPhoto} nativeID={`add-photo-${i.id}`}>
-                      <Text style={styles.addPhotoGlyph}>＋</Text>
-                      <Text style={styles.addPhotoText}>Add</Text>
-                    </Pressable>
+                    <>
+                      <Pressable onPress={() => addPhotos(i.id, true)} style={styles.addPhoto} nativeID={`add-photo-cam-${i.id}`}>
+                        <Text style={styles.addPhotoGlyph}>📷</Text>
+                        <Text style={styles.addPhotoText}>Camera</Text>
+                      </Pressable>
+                      <Pressable onPress={() => addPhotos(i.id, false)} style={styles.addPhoto} nativeID={`add-photo-gal-${i.id}`}>
+                        <Text style={styles.addPhotoGlyph}>🖼</Text>
+                        <Text style={styles.addPhotoText}>Gallery</Text>
+                      </Pressable>
+                    </>
                   )}
                 </View>
               </Card>

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ReadingItemOut, ReadingTemplateDetail, SocietyResponse } from '@rwa/api';
 
@@ -8,6 +8,7 @@ import { api } from './api';
 import { Breadcrumb } from './Breadcrumb';
 import { Button, Card, DateTimeField, ErrorText, Field } from './components';
 import { nowIST, istLocalToIso } from './datetime';
+import { pickImages } from './pickImages';
 import { StpTabs } from './StpTabs';
 import { colors, radius, spacing } from './theme';
 
@@ -19,18 +20,6 @@ import { colors, radius, spacing } from './theme';
 // Shift (Morning/Afternoon/Night) is carried on every entry's attrs + the log notes.
 
 type Photo = { key: string; preview: string };
-
-function pickFiles(): Promise<File[]> {
-  return new Promise((resolve) => {
-    if (Platform.OS !== 'web') return resolve([]);
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.multiple = true;
-    input.onchange = () => resolve(Array.from(input.files ?? []));
-    input.click();
-  });
-}
 
 const roleOf = (it: ReadingItemOut) => String(it.attrs?.role ?? 'number');
 const groupOf = (it: ReadingItemOut) => String(it.attrs?.group ?? 'Readings');
@@ -67,8 +56,8 @@ export function StpShiftLogForm({ id, tid, society, tpl }: {
 
   const tankUnit = (iid: string) => unit[iid] ?? '%';
 
-  const addPhotos = async (iid: string) => {
-    const files = await pickFiles();
+  const addPhotos = async (iid: string, camera: boolean) => {
+    const files = await pickImages({ camera });
     if (!files.length) return;
     setError(null);
     try {
@@ -162,9 +151,14 @@ export function StpShiftLogForm({ id, tid, society, tpl }: {
             </View>
           ))}
           {pics.length < 3 && (
-            <Pressable onPress={() => addPhotos(iid)} style={styles.addPhoto}>
-              <Text style={styles.addGlyph}>＋</Text><Text style={styles.addTx}>Add</Text>
-            </Pressable>
+            <>
+              <Pressable onPress={() => addPhotos(iid, true)} style={styles.addPhoto}>
+                <Text style={styles.addGlyph}>📷</Text><Text style={styles.addTx}>Camera</Text>
+              </Pressable>
+              <Pressable onPress={() => addPhotos(iid, false)} style={styles.addPhoto}>
+                <Text style={styles.addGlyph}>🖼</Text><Text style={styles.addTx}>Gallery</Text>
+              </Pressable>
+            </>
           )}
         </View>
       </>

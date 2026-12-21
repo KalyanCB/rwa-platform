@@ -60,8 +60,18 @@ export default function LiveBoard() {
   const isHk = (t: ChecklistTemplateOut) => (t.attrs as { department?: string })?.department !== 'MEP';
   const towerTpls = templates.filter((t) => t.area === 'tower' && t.active && isHk(t));
   const towerTpl = towerTpls.length === 1 ? towerTpls[0] : null;
-  const commonTpl = templates.filter((t) => t.area === 'common_area' && t.active && isHk(t))
-    .sort((a, b) => a.display_order - b.display_order)[0] ?? null;
+  // The common group's spots come from the HK daily living round (department=HK, no cadence) —
+  // matching the backend consolidation. A fresh common round must target THAT template, not a
+  // scheduled HK sheet (e.g. 'B1 Monthly Dusting'), or its section_id won't belong to the form.
+  const tplCadence = (t: ChecklistTemplateOut) => String((t.attrs as { cadence?: string })?.cadence ?? '').trim();
+  const tplDept = (t: ChecklistTemplateOut) => (t.attrs as { department?: string })?.department;
+  const commonActive = templates.filter((t) => t.area === 'common_area' && t.active)
+    .sort((a, b) => a.display_order - b.display_order);
+  const commonTpl =
+    commonActive.find((t) => tplDept(t) === 'HK' && !tplCadence(t))
+    ?? commonActive.find((t) => tplDept(t) !== 'MEP' && !tplCadence(t))
+    ?? commonActive.find((t) => tplDept(t) !== 'MEP')
+    ?? null;
 
   const goFill = (tplId: string, q: Record<string, string>) => {
     const qs = new URLSearchParams(q).toString();
@@ -190,7 +200,6 @@ export default function LiveBoard() {
           {data.groups.map((g) => {
             const gkey = g.cluster_id ?? 'common';
             const open = !!expanded[gkey];
-            const isTower = !!g.cluster_id;
             return (
               <View key={gkey} nativeID={`grp-${gkey}`}>
               <Card style={styles.tower}>
@@ -207,8 +216,8 @@ export default function LiveBoard() {
                   </Text>
                 )}
 
-                {/* live status chips (towers — floor numbers are compact); tap a chip → round */}
-                {isTower && g.floors.length > 0 && (
+                {/* live status chips — towers (floor numbers) AND common area (sub-areas); tap a chip → round */}
+                {g.floors.length > 0 && (
                   <View style={styles.grid}>
                     {g.floors.map((f) => (
                       <Pressable key={f.sub_cluster_id ?? f.section_id} onPress={() => goRound(g, f)}

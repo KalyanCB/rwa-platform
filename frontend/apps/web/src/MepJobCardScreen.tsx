@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { JobCardOut, SocietyResponse } from '@rwa/api';
 
@@ -9,24 +9,13 @@ import { Breadcrumb } from './Breadcrumb';
 import { Button, Card, ErrorText, Field } from './components';
 import { MepTabs } from './MepTabs';
 import { PhotoThumb } from './PhotoThumb';
+import { pickImages } from './pickImages';
 import { useAuthStore } from './store';
 import { colors, radius, spacing } from './theme';
 
 const MAX_PHOTOS = 5;
 type Photo = { key: string; preview: string };
 
-/** Web file picker → the chosen image File[]. */
-function pickFiles(): Promise<File[]> {
-  return new Promise((resolve) => {
-    if (Platform.OS !== 'web') return resolve([]);
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.multiple = true;
-    input.onchange = () => resolve(Array.from(input.files ?? []));
-    input.click();
-  });
-}
 
 /** "2h 15m" / "45m" / "just now" from a minute count. */
 function fmtDur(mins: number | null): string {
@@ -89,9 +78,9 @@ export function MepJobCardScreen() {
   }, [load]);
 
   // Pick + upload images, returning Photo[] (key + local preview), capped to room left.
-  const upload = async (room: number): Promise<Photo[]> => {
+  const upload = async (room: number, camera: boolean): Promise<Photo[]> => {
     if (!id || room <= 0) return [];
-    const files = await pickFiles();
+    const files = await pickImages({ camera });
     const out: Photo[] = [];
     for (const f of files.slice(0, room)) {
       const { key } = await api.admin.uploadReadingPhoto(id, f);
@@ -100,18 +89,18 @@ export function MepJobCardScreen() {
     return out;
   };
 
-  const addStartPhotos = async () => {
+  const addStartPhotos = async (camera: boolean) => {
     setErr('');
     try {
-      const added = await upload(MAX_PHOTOS - startPhotos.length);
+      const added = await upload(MAX_PHOTOS - startPhotos.length, camera);
       if (added.length) setStartPhotos((p) => [...p, ...added]);
     } catch (e) { setErr(e instanceof Error ? e.message : 'Photo upload failed'); }
   };
-  const addClosePhotos = async (cardId: string) => {
+  const addClosePhotos = async (cardId: string, camera: boolean) => {
     setErr('');
     try {
       const cur = closePhotos[cardId] ?? [];
-      const added = await upload(MAX_PHOTOS - cur.length);
+      const added = await upload(MAX_PHOTOS - cur.length, camera);
       if (added.length) setClosePhotos((p) => ({ ...p, [cardId]: [...cur, ...added] }));
     } catch (e) { setErr(e instanceof Error ? e.message : 'Photo upload failed'); }
   };
@@ -154,7 +143,7 @@ export function MepJobCardScreen() {
 
   // Strip of just-picked local photos (with remove ✕) + an Add tile.
   const LocalStrip = ({ pics, onAdd, onDrop, label }: {
-    pics: Photo[]; onAdd: () => void; onDrop: (idx: number) => void; label: string;
+    pics: Photo[]; onAdd: (camera: boolean) => void; onDrop: (idx: number) => void; label: string;
   }) => (
     <>
       <Text style={styles.subLabel}>{label}</Text>
@@ -166,9 +155,14 @@ export function MepJobCardScreen() {
           </View>
         ))}
         {pics.length < MAX_PHOTOS && (
-          <Pressable onPress={onAdd} style={styles.addPhoto}>
-            <Text style={styles.addGlyph}>＋</Text><Text style={styles.addTx}>Add</Text>
-          </Pressable>
+          <>
+            <Pressable onPress={() => onAdd(true)} style={styles.addPhoto}>
+              <Text style={styles.addGlyph}>📷</Text><Text style={styles.addTx}>Camera</Text>
+            </Pressable>
+            <Pressable onPress={() => onAdd(false)} style={styles.addPhoto}>
+              <Text style={styles.addGlyph}>🖼</Text><Text style={styles.addTx}>Gallery</Text>
+            </Pressable>
+          </>
         )}
       </View>
     </>
@@ -255,7 +249,7 @@ export function MepJobCardScreen() {
           <LocalStrip
             label="Completion photos (optional)"
             pics={closePhotos[c.id] ?? []}
-            onAdd={() => addClosePhotos(c.id)}
+            onAdd={(camera) => addClosePhotos(c.id, camera)}
             onDrop={(idx) => setClosePhotos((p) => ({ ...p, [c.id]: (p[c.id] ?? []).filter((_, j) => j !== idx) }))}
           />
           <View style={{ height: spacing(1) }} />
