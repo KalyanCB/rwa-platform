@@ -37,13 +37,17 @@ export default function TowerReview() {
   const { id, key } = useLocalSearchParams<{ id: string; key: string }>();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
-  const canVerify = privileged || ['AFM', 'FM', 'CRM'].includes(me?.role ?? '');
+  // Two independent sign-offs: a whole-tower roll-up (FM/AFM/CRM) and per-floor verify of a
+  // single round (AFM/FM only — matches the backend gates).
+  const canVerifyTower = privileged || ['AFM', 'FM', 'CRM'].includes(me?.role ?? '');
+  const canVerifyFloor = privileged || ['AFM', 'FM'].includes(me?.role ?? '');
 
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [group, setGroup] = useState<ConsolidatedGroup | null>(null);
   const [details, setDetails] = useState<Record<string, ChecklistSubmissionDetail>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [floorBusy, setFloorBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const isCommon = key === 'common';
@@ -71,14 +75,24 @@ export default function TowerReview() {
   }, [id, key, isCommon]);
   useEffect(() => { load(); }, [load]);
 
-  const verify = async () => {
-    if (!id || !canVerify) return;
+  const verifyTower = async () => {
+    if (!id || !canVerifyTower) return;
     setBusy(true); setError(null);
     try {
       await api.admin.verifyConsolidated(id, { clusterId: isCommon ? undefined : key, actor: me?.name ?? undefined });
       load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Verify failed'); }
     finally { setBusy(false); }
+  };
+
+  const verifyFloor = async (submissionId: string) => {
+    if (!id || !canVerifyFloor) return;
+    setFloorBusy(submissionId); setError(null);
+    try {
+      await api.admin.verifyChecklistSubmission(id, submissionId, { verified_by: me?.name ?? null });
+      load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Verify failed'); }
+    finally { setFloorBusy(null); }
   };
 
   if (loading) {
@@ -96,7 +110,7 @@ export default function TowerReview() {
   const roundFloors = group.floors.filter((f) => f.has_round && f.submission_id);
   // Exception floors: a round with something to look at. Clean floors: a round, all done, nothing flagged.
   const exceptionFloors: { name: string; sub: ChecklistSubmissionDetail; obs: number }[] = [];
-  const cleanNames: string[] = [];
+  const cleanFloors: { name: string; sub: ChecklistSubmissionDetail }[] = [];
   for (const f of roundFloors) {
     const sub = details[f.submission_id as string];
     if (!sub) continue;
@@ -105,9 +119,20 @@ export default function TowerReview() {
     if (exc.length > 0 || hasRound || f.observations_open > 0) {
       exceptionFloors.push({ name: f.name, sub, obs: f.observations_open });
     } else {
-      cleanNames.push(f.name);
+      cleanFloors.push({ name: f.name, sub });
     }
   }
+  // Per-floor sign-off control: ✓ pill when the round is already verified, a Verify button
+  // for AFM/FM while it's still live.
+  const floorVerify = (sub: ChecklistSubmissionDetail) => {
+    if (sub.status === 'verified') return <View style={styles.floorPill}><Text style={styles.floorPillTx}>✓ Verified</Text></View>;
+    if (!canVerifyFloor) return null;
+    return (
+      <Pressable onPress={() => verifyFloor(sub.id)} disabled={floorBusy === sub.id} style={styles.floorVerifyBtn}>
+        <Text style={styles.floorVerifyTx}>{floorBusy === sub.id ? '…' : 'Verify floor'}</Text>
+      </Pressable>
+    );
+  };
   const notVisited = group.floors.filter((f) => !f.has_round);
   const confirmedNames = notVisited.filter((f) => f.confirmed).map((f) => f.name);
   const missingNames = notVisited.filter((f) => !f.confirmed).map((f) => f.name);
@@ -146,10 +171,13 @@ export default function TowerReview() {
                 <Text style={styles.floorName}>{name}</Text>
                 <Text style={styles.openTx}>Open ›</Text>
               </Pressable>
-              <Text style={styles.floorMeta}>
-                {sub.performer ? `${sub.performer} · ` : ''}{sub.completed_count}/{sub.entry_count} done
-                {obs > 0 ? ` · 🛠 ${obs} open fix${obs > 1 ? 'es' : ''}` : ''}
-              </Text>
+              <View style={styles.metaRow}>
+                <Text style={styles.floorMeta}>
+                  {sub.performer ? `${sub.performer} · ` : ''}{sub.completed_count}/{sub.entry_count} done
+                  {obs > 0 ? ` · 🛠 ${obs} open fix${obs > 1 ? 'es' : ''}` : ''}
+                </Text>
+                {floorVerify(sub)}
+              </View>
 
               {sub.notes && sub.notes.trim() ? (
                 <View style={styles.noteBlock}><Text style={styles.noteLabel}>Round note</Text><Text style={styles.noteTx}>{sub.notes}</Text></View>
@@ -180,10 +208,18 @@ export default function TowerReview() {
         })
       )}
 
-      {/* Clean floors collapse to one green line */}
-      {cleanNames.length > 0 && (
+      {/* Clean floors — compact rows, each still individually sign-off-able */}
+      {cleanFloors.length > 0 && (
         <Card style={styles.cleanCard}>
-          <Text style={styles.cleanTx}>✓ All clear · {cleanNames.join(', ')}</Text>
+          <Text style={styles.cleanHead}>✓ All clear ({cleanFloors.length})</Text>
+          {cleanFloors.map(({ name, sub }) => (
+            <View key={sub.id} style={styles.cleanRow}>
+              <Pressable style={styles.cleanNameWrap} onPress={() => router.push(`/society/${id}/softservices/submission/${sub.id}`)}>
+                <Text style={styles.cleanName}>{name}</Text>
+              </Pressable>
+              {floorVerify(sub)}
+            </View>
+          ))}
         </Card>
       )}
 
@@ -196,10 +232,13 @@ export default function TowerReview() {
       )}
 
       <View style={{ height: spacing(2) }} />
-      {!verified && canVerify && (
-        <Button title={busy ? 'Signing off…' : 'Sign off & verify'} onPress={verify} loading={busy} disabled={busy} />
+      {!verified && canVerifyTower && (
+        <>
+          <Button title={busy ? 'Signing off…' : 'Sign off whole tower'} onPress={verifyTower} loading={busy} disabled={busy} />
+          <Text style={styles.muted}>Stamps the whole {isCommon ? 'common area' : 'tower'} for the day. Or verify floors one at a time above.</Text>
+        </>
       )}
-      {!verified && !canVerify && <Text style={styles.muted}>Review only — sign-off is done by FM / AFM / CRM.</Text>}
+      {!verified && !canVerifyTower && <Text style={styles.muted}>Review only — sign-off is done by FM / AFM / CRM.</Text>}
       <View style={{ height: spacing(6) }} />
     </ScrollView>
   );
@@ -218,6 +257,11 @@ const styles = StyleSheet.create({
   floorHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   floorName: { color: colors.textPrimary, fontSize: 16, fontWeight: '800' },
   openTx: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1) },
+  floorVerifyBtn: { borderWidth: 1, borderColor: colors.accent, borderRadius: radius.sm, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.6) },
+  floorVerifyTx: { color: colors.accent, fontSize: 12, fontWeight: '700' },
+  floorPill: { borderWidth: 1, borderColor: colors.positive, backgroundColor: colors.positive + '22', borderRadius: 999, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.5) },
+  floorPillTx: { color: colors.positive, fontSize: 11.5, fontWeight: '800' },
   floorMeta: { color: colors.textMuted, fontSize: 12 },
   noteBlock: { backgroundColor: colors.panelElevated, borderRadius: radius.sm, padding: spacing(1) },
   noteLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
@@ -233,8 +277,11 @@ const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', marginTop: spacing(0.5), marginLeft: spacing(2) },
   thumb: { width: 52, height: 52, borderRadius: radius.sm, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   thumbTx: { fontSize: 18 },
-  cleanCard: { marginBottom: spacing(1.5), backgroundColor: colors.positive + '10', borderWidth: 1, borderColor: colors.positive + '55' },
-  cleanTx: { color: colors.positive, fontSize: 13, fontWeight: '700' },
+  cleanCard: { marginBottom: spacing(1.5), backgroundColor: colors.positive + '10', borderWidth: 1, borderColor: colors.positive + '55', gap: spacing(0.75) },
+  cleanHead: { color: colors.positive, fontSize: 13, fontWeight: '800' },
+  cleanRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.positive + '33', paddingTop: spacing(0.75) },
+  cleanNameWrap: { flex: 1 },
+  cleanName: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '600' },
   gapTx: { color: colors.textSecondary, fontSize: 12.5, marginBottom: spacing(0.5) },
   missTx: { color: colors.warning, fontSize: 12.5, marginBottom: spacing(0.5) },
 });
