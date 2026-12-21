@@ -18,6 +18,7 @@ from app.auth.deps import (
     get_principal,
     require_issue_edit,
     require_issue_manage,
+    require_issue_raise,
     require_issue_view,
 )
 from app.db.session import admin_session, tenant_session
@@ -187,7 +188,7 @@ def get_item(society_id: UUID, item_id: UUID) -> IssueItemDetail:
 
 # ── Create / edit ──────────────────────────────────────────────────────────────
 @router.post("/societies/{society_id}/issue-items", response_model=IssueItemDetail, status_code=201,
-             dependencies=[Depends(require_issue_edit)])
+             dependencies=[Depends(require_issue_raise)])
 def create_item(society_id: UUID, payload: IssueItemCreate,
                 principal: Principal = Depends(get_principal)) -> IssueItemDetail:
     _validate_status(payload.status)

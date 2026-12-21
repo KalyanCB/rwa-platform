@@ -87,15 +87,8 @@ export default function LiveBoard() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
     finally { setBusyKey(null); }
   };
-  const verifyGroup = async (g: ConsolidatedGroup) => {
-    if (!id || !canVerify) return;
-    setBusyKey(`v:${g.cluster_id ?? 'common'}`); setError(null);
-    try {
-      const next = await api.admin.verifyConsolidated(id, { clusterId: g.cluster_id ?? undefined, actor: me?.name ?? undefined });
-      setData(next);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
-    finally { setBusyKey(null); }
-  };
+  const goReview = (g: ConsolidatedGroup) =>
+    router.push(`/society/${id}/softservices/review/${g.cluster_id ?? 'common'}`);
 
   const obsOpen = (data?.groups ?? []).reduce((n, g) => n + g.floors.reduce((m, f) => m + f.observations_open, 0), 0);
 
@@ -137,14 +130,16 @@ export default function LiveBoard() {
   };
 
   const signoff = (g: ConsolidatedGroup) => {
-    const gkey = g.cluster_id ?? 'common';
     if (g.verify_status === 'verified') {
-      return <View style={styles.verifiedPill}><Text style={styles.verifiedTx}>✓ {g.verified_role ?? 'Verified'}</Text></View>;
+      return (
+        <Pressable onPress={() => goReview(g)}>
+          <View style={styles.verifiedPill}><Text style={styles.verifiedTx}>✓ {g.verified_role ?? 'Verified'}</Text></View>
+        </Pressable>
+      );
     }
-    if (canVerify) {
-      return <Button title={busyKey === `v:${gkey}` ? '…' : 'Verify'} onPress={() => verifyGroup(g)} disabled={busyKey === `v:${gkey}`} />;
-    }
-    return <View style={styles.pendPill}><Text style={styles.pendTx}>Awaiting sign-off</Text></View>;
+    // Review & sign off now happens on a dedicated sheet that rolls up every floor's remarks,
+    // photos and flags — so the verifier reads the evidence before concluding (not blind).
+    return <Button title={canVerify ? 'Review & sign off' : 'Review'} onPress={() => goReview(g)} />;
   };
 
   return (

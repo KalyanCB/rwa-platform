@@ -192,7 +192,7 @@ export default function SubmissionDetailScreen() {
         </View>
       ))}
 
-      {canVerify && (
+      {canFill && (
         <Card style={{ marginBottom: spacing(2) }}>
           <Text style={styles.notesLabel}>Raise from this round</Text>
           <View style={styles.kindRow}>

@@ -400,6 +400,10 @@ def require_action_manage(request: Request, principal: Principal = Depends(get_p
 # comment for any of these roles; delete (drops the timeline) is CRM and above.
 ISSUE_ROLES = {"AFM", "Security Officer", "FM", "CRM", "MC"}
 ISSUE_MANAGE_ROLES = {"CRM", "MC"}
+# Who may RAISE an issue (create only): the issue chain plus the floor round-doers who
+# find problems on the ground (HK Supervisor / ASO). They can escalate a finding into the
+# tracker without gaining board access (view/move/manage stay on ISSUE_ROLES).
+ISSUE_RAISE_ROLES = ISSUE_ROLES | {"HK Supervisor", "ASO"}
 
 
 def require_issue_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -430,6 +434,16 @@ def require_issue_manage(request: Request, principal: Principal = Depends(get_pr
     if principal.tier == "committee" or principal.role in ISSUE_MANAGE_ROLES:
         return principal
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CRM and above required")
+
+
+def require_issue_raise(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Raise (create) an issue — the issue chain plus floor round-doers (HK Supervisor / ASO)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in ISSUE_RAISE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="issue-tracker access required")
 
 
 _METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}

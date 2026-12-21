@@ -16,11 +16,6 @@ import { colors, radius, spacing } from '../../../../../src/theme';
 type Photo = { key: string; preview: string };
 type TaskState = { status: string; checked: boolean; remarks: string; photos: Photo[]; value: string };
 const EMPTY: TaskState = { status: 'not_started', checked: false, remarks: '', photos: [], value: '' };
-const STATUSES: { key: string; label: string }[] = [
-  { key: 'not_started', label: 'Not started' },
-  { key: 'in_progress', label: 'In progress' },
-  { key: 'completed', label: 'Completed' },
-];
 
 // A task becomes a typed field when its attrs carry options (single-select) or input:'number'.
 const taskOptions = (attrs: Record<string, unknown> | undefined): string[] | null => {
@@ -93,8 +88,26 @@ export default function FillChecklist() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'));
   }, [id, tid]);
 
+  const [noteOpen, setNoteOpen] = useState<Record<string, boolean>>({});
+
   const upd = (taskId: string, patch: Partial<TaskState>) => {
     setSt((s) => ({ ...s, [taskId]: { ...(s[taskId] ?? EMPTY), ...patch } }));
+    setSavedAt(null);
+  };
+
+  // One tap closes a clean floor: mark every plain (yes/no) task done. Typed tasks
+  // (readings / single-select) still need a real value, so they're left untouched.
+  const markAllClean = () => {
+    if (!tpl) return;
+    const secs = tpl.sections.filter((sec) => !section_id || sec.id === section_id);
+    setSt((prev) => {
+      const next = { ...prev };
+      for (const sec of secs) for (const tk of sec.tasks) {
+        if (taskOptions(tk.attrs) || taskIsNumber(tk.attrs)) continue;
+        next[tk.id] = { ...(next[tk.id] ?? EMPTY), status: 'completed', checked: true };
+      }
+      return next;
+    });
     setSavedAt(null);
   };
 
@@ -224,6 +237,13 @@ export default function FillChecklist() {
         </View>
       </Card>
 
+      {doneCount < allTasks.length && (
+        <Pressable onPress={markAllClean} style={styles.allClean}>
+          <Text style={styles.allCleanTx}>✓  Mark floor all-clean</Text>
+          <Text style={styles.allCleanSub}>Flags everything done — then just fix the exceptions below</Text>
+        </Pressable>
+      )}
+
       {scoped.map((sec) => (
         <View key={sec.id} style={{ marginBottom: spacing(2) }}>
           <Text style={styles.secName}>{sec.name}</Text>
@@ -233,8 +253,13 @@ export default function FillChecklist() {
             const opts = taskOptions(tk.attrs);
             const isNum = taskIsNumber(tk.attrs);
             const unit = taskUnit(tk.attrs);
+            const done = s.status === 'completed';
+            // Exception-first: a clean, done task collapses its note/photo behind a small
+            // link so the eye only lands on what still needs attention.
+            const hasNote = !!s.remarks.trim() || s.photos.length > 0;
+            const showNote = !done || hasNote || !!noteOpen[tk.id] || !!tk.requires_photo;
             return (
-              <Card key={tk.id} style={styles.taskCard}>
+              <Card key={tk.id} style={[styles.taskCard, done && !opts && !isNum && styles.taskCardDone]}>
                 <Text style={styles.taskText}>{tk.text}{tk.requires_photo ? '  📷' : ''}</Text>
                 {opts ? (
                   // Typed single-select: one chip per option; choosing it records the value + marks done.
@@ -254,42 +279,37 @@ export default function FillChecklist() {
                     onChangeText={(t) => upd(tk.id, { value: t, status: t.trim() ? 'completed' : 'not_started' })}
                     placeholder={unit ? `e.g. 2.5 ${unit}` : 'Enter value'} keyboardType="decimal-pad" />
                 ) : (
-                  <View style={styles.segRow}>
-                    {STATUSES.map((opt) => {
-                      const on = s.status === opt.key;
-                      return (
-                        <Pressable key={opt.key} onPress={() => upd(tk.id, { status: opt.key })}
-                          style={[styles.seg, on && styles.segOn]}>
-                          <Text style={[styles.segTx, on && styles.segTxOn]}>{opt.label}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                  // Plain checklist item: one Done toggle (tap on = done, tap again = reopen).
+                  <Pressable onPress={() => upd(tk.id, { status: done ? 'not_started' : 'completed', checked: !done })}
+                    style={[styles.doneBtn, done && styles.doneBtnOn]}>
+                    <View style={[styles.doneBox, done && styles.doneBoxOn]}>{done && <Text style={styles.tick}>✓</Text>}</View>
+                    <Text style={[styles.doneTx, done && styles.doneTxOn]}>{done ? 'Done' : 'Mark done'}</Text>
+                  </Pressable>
                 )}
-                {!opts && !isNum && (
-                  <View style={styles.chkRow}>
-                    <Pressable onPress={() => upd(tk.id, { checked: !s.checked })} style={styles.chkBox}>
-                      <View style={[styles.box, s.checked && styles.boxOn]}>{s.checked && <Text style={styles.tick}>✓</Text>}</View>
-                      <Text style={styles.chkLabel}>Checked / verified on floor</Text>
-                    </Pressable>
-                  </View>
+                {showNote ? (
+                  <>
+                    <Field label="Remarks" value={s.remarks} onChangeText={(t) => upd(tk.id, { remarks: t })} placeholder="Optional note" />
+                    <View style={styles.photoRow}>
+                      {s.photos.map((p) => (
+                        <PhotoThumb key={p.key} uri={p.preview || undefined} societyId={id} photoKey={p.key} />
+                      ))}
+                      {s.photos.length < 4 && (
+                        <>
+                          <Pressable onPress={() => addPhotos(tk.id, true)} style={styles.addPhoto}>
+                            <Text style={styles.addPhotoTx}>📷 Camera</Text>
+                          </Pressable>
+                          <Pressable onPress={() => addPhotos(tk.id, false)} style={styles.addPhoto}>
+                            <Text style={styles.addPhotoTx}>🖼 Gallery</Text>
+                          </Pressable>
+                        </>
+                      )}
+                    </View>
+                  </>
+                ) : (
+                  <Pressable onPress={() => setNoteOpen((n) => ({ ...n, [tk.id]: true }))} style={styles.noteAdd}>
+                    <Text style={styles.noteAddTx}>＋ note / photo</Text>
+                  </Pressable>
                 )}
-                <Field label="Remarks" value={s.remarks} onChangeText={(t) => upd(tk.id, { remarks: t })} placeholder="Optional note" />
-                <View style={styles.photoRow}>
-                  {s.photos.map((p) => (
-                    <PhotoThumb key={p.key} uri={p.preview || undefined} societyId={id} photoKey={p.key} />
-                  ))}
-                  {s.photos.length < 4 && (
-                    <>
-                      <Pressable onPress={() => addPhotos(tk.id, true)} style={styles.addPhoto}>
-                        <Text style={styles.addPhotoTx}>📷 Camera</Text>
-                      </Pressable>
-                      <Pressable onPress={() => addPhotos(tk.id, false)} style={styles.addPhoto}>
-                        <Text style={styles.addPhotoTx}>🖼 Gallery</Text>
-                      </Pressable>
-                    </>
-                  )}
-                </View>
               </Card>
             );
           })}
@@ -346,18 +366,25 @@ const styles = StyleSheet.create({
   secName: { color: colors.accent, fontSize: 15, fontWeight: '800', marginBottom: spacing(1), textTransform: 'uppercase', letterSpacing: 0.5 },
   muted: { color: colors.textMuted, fontSize: 13 },
   taskCard: { marginBottom: spacing(1.5) },
+  taskCardDone: { opacity: 0.72 },
   taskText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600', marginBottom: spacing(1.25) },
   segRow: { flexDirection: 'row', gap: spacing(0.75), marginBottom: spacing(1.25) },
   seg: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(1), alignItems: 'center' },
   segOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   segTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
   segTxOn: { color: '#0b1016', fontWeight: '800' },
-  chkRow: { marginBottom: spacing(1) },
-  chkBox: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
-  box: { width: 22, height: 22, borderRadius: 5, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: colors.positive, borderColor: colors.positive },
+  doneBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: spacing(1.25), paddingHorizontal: spacing(1.5), marginBottom: spacing(1) },
+  doneBtnOn: { backgroundColor: colors.positive + '22', borderColor: colors.positive },
+  doneBox: { width: 22, height: 22, borderRadius: 5, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  doneBoxOn: { backgroundColor: colors.positive, borderColor: colors.positive },
   tick: { color: '#0b1016', fontSize: 14, fontWeight: '900' },
-  chkLabel: { color: colors.textSecondary, fontSize: 13 },
+  doneTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
+  doneTxOn: { color: colors.positive, fontWeight: '800' },
+  allClean: { borderWidth: 1, borderColor: colors.positive, backgroundColor: colors.positive + '14', borderRadius: radius.sm, paddingVertical: spacing(1.5), paddingHorizontal: spacing(2), alignItems: 'center', marginBottom: spacing(2) },
+  allCleanTx: { color: colors.positive, fontSize: 15, fontWeight: '800' },
+  allCleanSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+  noteAdd: { paddingVertical: spacing(0.5) },
+  noteAddTx: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   photoRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', marginTop: spacing(0.5) },
   thumb: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   thumbTx: { fontSize: 18 },
