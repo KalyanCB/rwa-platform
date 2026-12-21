@@ -10,11 +10,10 @@ import { Button, Card, ErrorText } from '../../../../src/components';
 import { fmtIST, isoToIstLocal, nowIST } from '../../../../src/datetime';
 import { IconTabBar } from '../../../../src/IconTabBar';
 import type { IconName } from '../../../../src/icons';
-import { IssueBoard } from '../../../../src/softservices/IssueBoard';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 
-type Tab = 'routines' | 'issues' | 'forms';
+type Tab = 'routines' | 'forms';
 
 // Which member roles can be the assignee(s) for a department's checklists.
 const ASSIGN_ROLES_BY_DEPT: Record<string, string[]> = {
@@ -90,8 +89,7 @@ export default function SoftServicesHome() {
   const [dept, setDept] = useState<string>(DEPT_FOR_ROLE[me?.role ?? ''] ?? 'HK');
 
   const initialTab: Tab =
-    tabParam === 'issues' ? 'issues'
-    : tabParam === 'forms' && canManageForms ? 'forms'
+    tabParam === 'forms' && canManageForms ? 'forms'
     : 'routines';
   const [tab, setTab] = useState<Tab>(initialTab);
 
@@ -239,7 +237,6 @@ export default function SoftServicesHome() {
 
   const TABS: { key: Tab; label: string; icon: IconName; show: boolean }[] = [
     { key: 'routines', label: 'Daily Routines', icon: 'checklist', show: true },
-    { key: 'issues', label: 'Issue Trackers', icon: 'tool', show: true },
     { key: 'forms', label: 'Build Forms', icon: 'edit', show: canManageForms },
   ];
 
@@ -445,9 +442,6 @@ export default function SoftServicesHome() {
               ))}
             </>
           ) : null)}
-
-          {/* ── Issue Trackers (HK Issues Kanban) ── */}
-          {tab === 'issues' && id && <IssueBoard societyId={id} />}
         </>
       )}
     </ScrollView>

@@ -395,6 +395,43 @@ def require_action_manage(request: Request, principal: Principal = Depends(get_p
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CRM and above required")
 
 
+# Issue Tracker — a sibling Kanban of issue items, mirroring the Action Tracker's flat
+# model and roles (AFM < FM < CRM < MC + committee/admin). View/create/move/reassign/
+# comment for any of these roles; delete (drops the timeline) is CRM and above.
+ISSUE_ROLES = {"AFM", "Security Officer", "FM", "CRM", "MC"}
+ISSUE_MANAGE_ROLES = {"CRM", "MC"}
+
+
+def require_issue_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """View the issue board — App Admin, Committee, or the AFM/FM/CRM/MC chain."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in ISSUE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="issue-tracker access required")
+
+
+def require_issue_edit(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Create / move / reassign / comment on an issue item — any AFM/FM/CRM/MC (anyone can close)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in ISSUE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="issue-tracker access required")
+
+
+def require_issue_manage(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Delete an issue item — CRM and above (Committee / App Admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in ISSUE_MANAGE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CRM and above required")
+
+
 _METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}
 
 

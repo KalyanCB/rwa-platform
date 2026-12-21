@@ -1877,6 +1877,78 @@ export interface ActionUpdatePayload {
   status?: string | null;
 }
 
+// ── Issue Tracker — sibling Kanban of issue items (clone of Action Tracker) ─────
+export interface IssueItemEventOut {
+  id: string;
+  kind: string;                 // created|update|status|reassign
+  note: string | null;
+  status_from: string | null;
+  status_to: string | null;
+  owner_from: string | null;
+  owner_to: string | null;
+  actor: string | null;
+  created_at: string;
+}
+export interface IssueItemOut {
+  id: string;
+  title: string;
+  description: string | null;
+  status: string;               // not_started|in_progress|awaiting_mc_approval|completed
+  owner_role: string;           // AFM|FM|CRM|MC
+  assignee: string | null;
+  assignee_person_id: string | null;
+  priority: string;             // low|med|high
+  due_date: string | null;
+  raised_by: string | null;
+  display_order: number;
+  category: string | null;
+  status_since: string | null;
+  last_update: string | null;
+  last_update_by: string | null;
+  last_update_at: string | null;
+  completed_at: string | null;
+  completed_by: string | null;
+  created_at: string;
+}
+export interface IssueItemDetail extends IssueItemOut {
+  events: IssueItemEventOut[];
+}
+export interface IssueItemCreate {
+  title: string;
+  description?: string | null;
+  owner_role?: string;
+  assignee?: string | null;
+  assignee_person_id?: string | null;
+  category?: string | null;
+  priority?: string;
+  due_date?: string | null;
+  status?: string;
+}
+export interface IssueItemEdit {
+  title?: string;
+  description?: string | null;
+  priority?: string;
+  due_date?: string | null;
+  assignee?: string | null;
+}
+export interface IssueMovePayload {
+  status: string;
+  note?: string | null;
+}
+export interface IssueAssignPayload {
+  owner_role?: string;
+  assignee?: string | null;
+  assignee_person_id?: string | null;
+  note?: string | null;
+}
+export interface IssueUpdatePayload {
+  note?: string | null;
+  owner_role?: string | null;
+  assignee?: string | null;
+  assignee_person_id?: string | null;
+  status?: string | null;
+}
+
 // ── Lifts — live status board (28 lifts) + breakdown (down) log ────────────────
 export interface LiftCounts { total: number; working: number; down: number; }
 export interface LiftStatusRow {

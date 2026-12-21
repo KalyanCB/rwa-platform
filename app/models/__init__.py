@@ -3,6 +3,7 @@
 from app.models.access import ChangeRequest, Role, RolePermission
 from app.models.action_tracker import ActionItem, ActionItemEvent
 from app.models.assets import Asset, AssetAttribute, AssetType
+from app.models.issue_tracker import IssueItem, IssueItemEvent
 from app.models.finance import PaymentRequest, PaymentRequestEvent, WorkflowDefinition, WorkflowStage
 from app.models.jobcards import JobCard
 from app.models.leases import Lease
@@ -98,6 +99,8 @@ __all__ = [
     "PaymentRequestEvent",
     "ActionItem",
     "ActionItemEvent",
+    "IssueItem",
+    "IssueItemEvent",
     "LorawanPacket",
     "PpmServiceLog",
     "UtilitiesPeriod",

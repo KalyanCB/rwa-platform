@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
-    access, action_tracker, admin, approvals, assets, auth, dashboard, diesel, finance, glance, health, inlets, jobcards, lifts, maintenance, members,
+    access, action_tracker, admin, approvals, assets, auth, dashboard, diesel, finance, glance, health, inlets, issue_tracker, jobcards, lifts, maintenance, members,
     electricity, fire, gas, ppm, public, readings, softservices, stp, uploads, utilities, water,
 )
 
@@ -23,6 +23,7 @@ api_router.include_router(access.router, prefix="/admin", tags=["access"])
 api_router.include_router(approvals.router, prefix="/admin", tags=["approvals"])
 api_router.include_router(softservices.router, prefix="/admin", tags=["softservices"])
 api_router.include_router(action_tracker.router, prefix="/admin", tags=["action-tracker"])
+api_router.include_router(issue_tracker.router, prefix="/admin", tags=["issue-tracker"])
 api_router.include_router(finance.router, prefix="/admin", tags=["finance"])
 api_router.include_router(electricity.router, prefix="/admin", tags=["electricity"])
 api_router.include_router(stp.router, prefix="/admin", tags=["stp"])

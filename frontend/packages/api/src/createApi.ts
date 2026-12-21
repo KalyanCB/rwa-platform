@@ -156,6 +156,13 @@ import type {
   ActionMovePayload,
   ActionAssignPayload,
   ActionUpdatePayload,
+  IssueItemOut,
+  IssueItemDetail,
+  IssueItemCreate,
+  IssueItemEdit,
+  IssueMovePayload,
+  IssueAssignPayload,
+  IssueUpdatePayload,
   ScanResolveOut,
   FloorCleanSessionOut,
   FloorCleanStartIn,
@@ -436,6 +443,16 @@ export interface RwaApi {
     assignActionItem: (societyId: string, itemId: string, body: ActionAssignPayload) => Promise<ActionItemDetail>;
     postActionUpdate: (societyId: string, itemId: string, body: ActionUpdatePayload) => Promise<ActionItemDetail>;
     deleteActionItem: (societyId: string, itemId: string) => Promise<void>;
+    // Issue Tracker (sibling Kanban of issue items)
+    listIssueAssignees: (societyId: string) => Promise<MemberOut[]>;
+    listIssueItems: (societyId: string, params?: { status?: string; ownerRole?: string; mine?: boolean; inbox?: boolean }) => Promise<IssueItemOut[]>;
+    getIssueItem: (societyId: string, itemId: string) => Promise<IssueItemDetail>;
+    createIssueItem: (societyId: string, body: IssueItemCreate) => Promise<IssueItemDetail>;
+    editIssueItem: (societyId: string, itemId: string, body: IssueItemEdit) => Promise<IssueItemDetail>;
+    moveIssueItem: (societyId: string, itemId: string, body: IssueMovePayload) => Promise<IssueItemDetail>;
+    assignIssueItem: (societyId: string, itemId: string, body: IssueAssignPayload) => Promise<IssueItemDetail>;
+    postIssueUpdate: (societyId: string, itemId: string, body: IssueUpdatePayload) => Promise<IssueItemDetail>;
+    deleteIssueItem: (societyId: string, itemId: string) => Promise<void>;
     // QR/NFC floor-tag scan → role-aware landing + ground-staff clean capture
     scanResolve: (societyId: string, code: string) => Promise<ScanResolveOut>;
     floorCleanStart: (societyId: string, body: FloorCleanStartIn) => Promise<FloorCleanSessionOut>;
@@ -941,6 +958,31 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
         client.post<ActionItemDetail>(`${s(societyId)}/action-items/${itemId}/update`, body),
       deleteActionItem: (societyId, itemId) =>
         client.del<void>(`${s(societyId)}/action-items/${itemId}`),
+      // Issue Tracker (sibling Kanban of issue items)
+      listIssueAssignees: (societyId) => client.get<MemberOut[]>(`${s(societyId)}/issue-assignees`),
+      listIssueItems: (societyId, params) => {
+        const q = new URLSearchParams();
+        if (params?.status) q.set('status', params.status);
+        if (params?.ownerRole) q.set('owner_role', params.ownerRole);
+        if (params?.mine) q.set('mine', 'true');
+        if (params?.inbox) q.set('inbox', 'true');
+        const qs = q.toString();
+        return client.get<IssueItemOut[]>(`${s(societyId)}/issue-items${qs ? `?${qs}` : ''}`);
+      },
+      getIssueItem: (societyId, itemId) =>
+        client.get<IssueItemDetail>(`${s(societyId)}/issue-items/${itemId}`),
+      createIssueItem: (societyId, body) =>
+        client.post<IssueItemDetail>(`${s(societyId)}/issue-items`, body),
+      editIssueItem: (societyId, itemId, body) =>
+        client.patch<IssueItemDetail>(`${s(societyId)}/issue-items/${itemId}`, body),
+      moveIssueItem: (societyId, itemId, body) =>
+        client.post<IssueItemDetail>(`${s(societyId)}/issue-items/${itemId}/move`, body),
+      assignIssueItem: (societyId, itemId, body) =>
+        client.post<IssueItemDetail>(`${s(societyId)}/issue-items/${itemId}/assign`, body),
+      postIssueUpdate: (societyId, itemId, body) =>
+        client.post<IssueItemDetail>(`${s(societyId)}/issue-items/${itemId}/update`, body),
+      deleteIssueItem: (societyId, itemId) =>
+        client.del<void>(`${s(societyId)}/issue-items/${itemId}`),
       scanResolve: (societyId, code) =>
         client.get<ScanResolveOut>(`${s(societyId)}/scan/resolve?code=${encodeURIComponent(code)}`),
       floorCleanStart: (societyId, body) =>
