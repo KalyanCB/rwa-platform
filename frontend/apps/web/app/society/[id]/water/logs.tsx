@@ -138,6 +138,12 @@ export default function WaterLogsScreen() {
                     <Text style={styles.rowMeta}>
                       {dtIST(l.taken_at)}{l.reader ? ` · ${l.reader}` : ''} · {l.reading_count} point{l.reading_count === 1 ? '' : 's'}
                     </Text>
+                    {l.submitted_by ? (
+                      <Text style={styles.rowSub}>
+                        📝 submitted by {l.submitted_by}
+                        {l.submitted_by_login ? ` (${l.submitted_by_login})` : ''}
+                      </Text>
+                    ) : null}
                   </View>
                   {l.status && l.status !== 'final' ? (
                     <View style={styles.statusPill}><Text style={styles.statusTx}>{l.status}</Text></View>
@@ -185,6 +191,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
   rowName: { color: colors.textPrimary, fontSize: 15, fontWeight: '700' },
   rowMeta: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
+  rowSub: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600' },
   statusPill: { borderWidth: 1, borderColor: colors.warning, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 2 },
   statusTx: { color: colors.warning, fontSize: 11, fontWeight: '700', textTransform: 'capitalize' },
   chevron: { color: colors.textMuted, fontSize: 22, fontWeight: '700' },

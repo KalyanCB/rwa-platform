@@ -78,6 +78,9 @@ export default function LogDetailScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>{log.template_name ?? 'Reading log'}</Text>
               <Text style={styles.subtitle}>{dt(log.taken_at)}{log.reader ? ` · ${log.reader}` : ''} · {log.reading_count} readings</Text>
+              {log.submitted_by ? (
+                <Text style={styles.submitted}>📝 submitted by {log.submitted_by}{log.submitted_by_login ? ` (${log.submitted_by_login})` : ''}</Text>
+              ) : null}
             </View>
             <View style={styles.statusBadge}><Text style={styles.statusText}>{log.status}</Text></View>
           </View>
@@ -147,6 +150,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), marginBottom: spacing(2) },
   title: { color: colors.textPrimary, fontSize: 22, fontWeight: '700' },
   subtitle: { color: colors.textSecondary, fontSize: 14, marginTop: spacing(0.5) },
+  submitted: { color: colors.textMuted, fontSize: 12, marginTop: spacing(0.5), fontWeight: '600' },
   statusBadge: { backgroundColor: colors.panelElevated, borderRadius: 999, paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.5) },
   statusText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
   table: { borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' },

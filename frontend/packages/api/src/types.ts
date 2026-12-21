@@ -1076,6 +1076,9 @@ export interface ReadingLogOut {
   reader: string | null;
   status: string;
   reading_count: number;
+  submitted_by: string | null;            // authenticated account that filed the round
+  submitted_by_person_id: string | null;
+  submitted_by_login: string | null;      // login mobile
 }
 export interface ReadingLogDetail extends ReadingLogOut { readings: ReadingOut[]; }
 

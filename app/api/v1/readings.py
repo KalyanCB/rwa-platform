@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from app.auth.deps import Principal, require_console, require_softservice_fill
 from app.db.session import tenant_session
 from app.models import (
-    Asset, Location, Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem,
+    Asset, Location, Person, Reading, ReadingLog, ReadingTemplate, ReadingTemplateItem,
 )
 from app.services import storage
 from app.schemas.readings import (
@@ -24,6 +24,21 @@ from app.schemas.readings import (
 _IST = ZoneInfo("Asia/Kolkata")
 
 router = APIRouter(dependencies=[Depends(require_console)])
+
+
+def _submitter(db, principal: Principal) -> tuple[UUID | None, str | None, str | None]:
+    """The authenticated account filing a round → (person_id, display name, login mobile).
+    Platform admin has no person; members resolve their name + login phone from Person."""
+    if principal.kind == "platform_admin":
+        return None, "App Admin", None
+    name = principal.role
+    login = None
+    if principal.person_id:
+        p = db.get(Person, principal.person_id)
+        if p is not None:
+            name = p.display_name or name
+            login = p.phone
+    return principal.person_id, name, login
 
 
 def _one_subject(asset_id, location_id):
@@ -269,14 +284,19 @@ def _inlet_entry_attrs(db, it: ReadingTemplateItem, e, photos: list[str], r_attr
 
 
 @router.post("/societies/{society_id}/reading-templates/{template_id}/logs", response_model=LogDetail, status_code=201)
-def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDetail:
+def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit,
+               principal: Principal = Depends(require_console)) -> LogDetail:
     with tenant_session(society_id) as db:
         t = db.get(ReadingTemplate, template_id)
         if t is None:
             raise HTTPException(status_code=404, detail="template not found")
+        sub_pid, sub_name, sub_login = _submitter(db, principal)
+        # No round is ever anonymous: if "Checked by" is left blank, fall back to the account.
+        eff_reader = (payload.reader or "").strip() or sub_name
         log = ReadingLog(
             society_id=society_id, template_id=template_id, taken_at=payload.taken_at,
-            reader=payload.reader, status=payload.status, notes=payload.notes,
+            reader=eff_reader, status=payload.status, notes=payload.notes,
+            submitted_by_person_id=sub_pid, submitted_by=sub_name, submitted_by_login=sub_login,
         )
         db.add(log)
         db.flush()
@@ -309,13 +329,13 @@ def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDe
                     db.add(Reading(
                         society_id=society_id, log_id=log.id, template_item_id=it.id,
                         asset_id=it.asset_id, location_id=it.location_id, metric=it.metric, unit=it.unit,
-                        value=e.start, taken_at=opening_at, source="manual", reader=payload.reader,
+                        value=e.start, taken_at=opening_at, source="manual", reader=eff_reader,
                         notes="Opening baseline", attrs={"opening_seed": True},
                     ))
             r = Reading(
                 society_id=society_id, log_id=log.id, template_item_id=it.id,
                 asset_id=it.asset_id, location_id=it.location_id, metric=it.metric, unit=it.unit,
-                value=e.value, taken_at=payload.taken_at, source="manual", reader=payload.reader,
+                value=e.value, taken_at=payload.taken_at, source="manual", reader=eff_reader,
                 notes=e.notes, attrs=r_attrs,
             )
             db.add(r)
@@ -328,6 +348,8 @@ def submit_log(society_id: UUID, template_id: UUID, payload: LogSubmit) -> LogDe
         return LogDetail(
             id=log.id, template_id=template_id, template_name=t.name, taken_at=log.taken_at,
             reader=log.reader, status=log.status, reading_count=len(made), readings=readings,
+            submitted_by=log.submitted_by, submitted_by_person_id=log.submitted_by_person_id,
+            submitted_by_login=log.submitted_by_login,
         )
 
 
@@ -355,7 +377,9 @@ def list_logs(
         counts = dict(db.execute(select(Reading.log_id, func.count()).where(Reading.log_id.isnot(None)).group_by(Reading.log_id)).all())
         return [
             LogOut(id=lg.id, template_id=lg.template_id, template_name=tmap.get(lg.template_id),
-                   taken_at=lg.taken_at, reader=lg.reader, status=lg.status, reading_count=counts.get(lg.id, 0))
+                   taken_at=lg.taken_at, reader=lg.reader, status=lg.status, reading_count=counts.get(lg.id, 0),
+                   submitted_by=lg.submitted_by, submitted_by_person_id=lg.submitted_by_person_id,
+                   submitted_by_login=lg.submitted_by_login)
             for lg in rows
         ]
 
@@ -373,7 +397,9 @@ def get_log(society_id: UUID, log_id: UUID) -> LogDetail:
         cmap = _consumption_map(db, rs)
         readings = [_reading_out(r, _reading_label(r, amap, lmap, imap), cmap.get(r.id)) for r in rs]
         return LogDetail(id=lg.id, template_id=lg.template_id, template_name=tname, taken_at=lg.taken_at,
-                         reader=lg.reader, status=lg.status, reading_count=len(rs), readings=readings)
+                         reader=lg.reader, status=lg.status, reading_count=len(rs), readings=readings,
+                         submitted_by=lg.submitted_by, submitted_by_person_id=lg.submitted_by_person_id,
+                         submitted_by_login=lg.submitted_by_login)
 
 
 @router.post("/societies/{society_id}/reading-logs/{log_id}/readings/{reading_id}/correct",

@@ -126,6 +126,11 @@ class LogOut(BaseModel):
     reader: str | None
     status: str
     reading_count: int
+    # the authenticated account that submitted the round (accountability — always set on
+    # new rounds, independent of the free-text 'reader'/Checked-by field)
+    submitted_by: str | None = None
+    submitted_by_person_id: UUID | None = None
+    submitted_by_login: str | None = None
 
 
 class LogDetail(LogOut):

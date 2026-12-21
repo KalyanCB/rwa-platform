@@ -65,6 +65,11 @@ class ReadingLog(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
     reader: Mapped[str | None] = mapped_column(String(120), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="submitted")  # draft|submitted|reviewed
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # the authenticated account that submitted this round — accountability, set from the
+    # request principal regardless of the free-text 'reader'/Checked-by field
+    submitted_by_person_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    submitted_by: Mapped[str | None] = mapped_column(String(120), nullable=True)      # display name
+    submitted_by_login: Mapped[str | None] = mapped_column(String(40), nullable=True)  # login mobile
     attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
 
