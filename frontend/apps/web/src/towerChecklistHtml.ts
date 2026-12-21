@@ -89,10 +89,10 @@ export function towerChecklistHtml(d: TowerChecklistData): string {
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>${esc(title)} · ${esc(d.day)}</title>
 <style>
-  :root{ --ink:#172031; --muted:#5b6b82; --line:#d7deea; --accent:#0E8A6E; --warn:#C0392B; }
+  :root{ --ink:#2a2320; --muted:#6f6456; --line:#e7dcc9; --accent:#a85f32; --warn:#c0392b; }
   *{ box-sizing:border-box; }
   html,body{ margin:0; }
-  body{ background:#eef1f5; color:#172031; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:12px; }
+  body{ background:#f4efe7; color:#2a2320; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:12px; }
   .sheet{ max-width:900px; margin:0 auto; background:#fff; padding:16px 20px 24px; }
   header{ display:flex; align-items:center; gap:12px; border-bottom:2px solid var(--accent); padding-bottom:10px; }
   header img{ width:40px; height:40px; border-radius:7px; }
@@ -103,23 +103,23 @@ export function towerChecklistHtml(d: TowerChecklistData): string {
   .stat .v{ font-size:16px; font-weight:800; color:var(--accent); }
   .stat .l{ font-size:10px; color:var(--muted); margin-top:1px; }
   .signoff{ border-radius:7px; padding:7px 10px; font-size:12px; font-weight:700; margin-bottom:10px; }
-  .signoff.ok{ background:#e7f6f0; color:#0E7A5F; border:1px solid #0E8A6E55; }
-  .signoff.pend{ background:#fff4e5; color:#9a6a1e; border:1px solid #d9a24a66; }
-  .sechead{ font-size:12px; font-weight:800; margin:12px 0 6px; color:#415067; text-transform:uppercase; letter-spacing:.3px; }
+  .signoff.ok{ background:#e4f6ec; color:#256b43; border:1px solid #2f8f5b55; }
+  .signoff.pend{ background:#fbf0da; color:#8a5a1e; border:1px solid #d9a24a66; }
+  .sechead{ font-size:12px; font-weight:800; margin:12px 0 6px; color:#5c5243; text-transform:uppercase; letter-spacing:.3px; }
   table.ftab{ width:100%; border-collapse:collapse; }
   table.ftab th{ text-align:left; font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; border-bottom:1px solid var(--line); padding:4px 6px; }
-  table.ftab td{ font-size:11.5px; border-bottom:1px solid #eef1f5; padding:4px 6px; vertical-align:top; }
+  table.ftab td{ font-size:11.5px; border-bottom:1px solid #f1ece3; padding:4px 6px; vertical-align:top; }
   table.ftab tr{ break-inside:avoid; }
   td.fn{ font-weight:700; white-space:nowrap; }
   td.num{ text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  td.by{ color:#415067; white-space:nowrap; }
-  td.fl{ color:#2a3647; }
-  .st{ font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px; background:#eef1f5; color:var(--muted); white-space:nowrap; }
-  .st.s-completed,.st.s-verified{ background:#e7f6f0; color:#0E7A5F; }
-  .st.s-in_progress,.st.s-live,.st.s-open{ background:#eaf3fb; color:#1C6EA4; }
-  .ok{ color:#0E7A5F; }
+  td.by{ color:#6f6456; white-space:nowrap; }
+  td.fl{ color:#3a322c; }
+  .st{ font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px; background:#efe7d9; color:var(--muted); white-space:nowrap; }
+  .st.s-completed,.st.s-verified{ background:#e4f6ec; color:#256b43; }
+  .st.s-in_progress,.st.s-live,.st.s-open{ background:#f3e7d4; color:#a85f32; }
+  .ok{ color:#256b43; }
   .warn{ color:var(--warn); font-weight:700; }
-  .sep{ color:#aab4c2; }
+  .sep{ color:#b8ad99; }
   .cov{ font-size:11.5px; margin:3px 0; }
   .cov.miss{ color:var(--warn); }
   .gal{ display:flex; flex-wrap:wrap; gap:7px; }
@@ -128,9 +128,9 @@ export function towerChecklistHtml(d: TowerChecklistData): string {
   figure.ph figcaption{ font-size:9px; color:var(--muted); margin-top:2px; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .btns{ position:sticky; bottom:0; display:flex; gap:10px; padding:12px 0 0; background:linear-gradient(180deg,transparent,#fff 30%); }
   .btn{ flex:1; border:0; border-radius:10px; padding:11px; font-size:14px; font-weight:800; cursor:pointer; }
-  .btn.print{ background:#172031; color:#fff; }
+  .btn.print{ background:#2a2320; color:#fff; }
   .btn.share{ background:var(--accent); color:#fff; }
-  .foot{ color:#8a97a8; font-size:10px; text-align:center; margin-top:12px; }
+  .foot{ color:#9a8f7d; font-size:10px; text-align:center; margin-top:12px; }
   @page{ size:A4; margin:9mm; }
   @media print{
     body{ background:#fff; font-size:11px; }
