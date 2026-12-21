@@ -2037,3 +2037,150 @@ export interface FloorCleanCompleteOut {
   min_seconds: number;
   message: string | null;
 }
+
+// ── Store & Inventory ────────────────────────────────────────────────────────
+export interface InventoryItemOut {
+  id: string;
+  code: string;
+  name: string;
+  unit: string;
+  category: string | null;
+  department: string;
+  on_hand: number;
+  reorder_level: number | null;
+  low: boolean;
+  display_order: number;
+  active: boolean;
+}
+
+export interface InventoryItemCreate {
+  name: string;
+  code?: string | null;
+  unit?: string;
+  category?: string | null;
+  department?: string;
+  reorder_level?: number | null;
+  opening_stock?: number | null;
+  display_order?: number | null;
+}
+
+export interface InventoryItemUpdate {
+  name?: string;
+  unit?: string;
+  category?: string | null;
+  reorder_level?: number | null;
+  display_order?: number | null;
+  active?: boolean;
+}
+
+export interface InventoryStockTxnOut {
+  id: string;
+  item_id: string;
+  item_name: string | null;
+  delta: number;
+  kind: string;
+  balance_after: number;
+  ref_kind: string | null;
+  ref_id: string | null;
+  actor: string | null;
+  note: string | null;
+  at: string;
+}
+
+export interface InventoryLineIn {
+  item_id: string;
+  qty: number;
+}
+
+export interface InventoryLineOut {
+  id: string;
+  item_id: string;
+  item_name: string;
+  unit: string;
+  qty: number;
+  on_hand: number | null;
+}
+
+export interface InventoryDecisionIn {
+  note?: string | null;
+}
+
+export interface InventoryWithdrawalCreate {
+  purpose?: string | null;
+  department?: string;
+  lines: InventoryLineIn[];
+}
+
+export interface InventoryWithdrawalOut {
+  id: string;
+  status: string;
+  department: string;
+  purpose: string | null;
+  requested_by: string | null;
+  requested_role: string | null;
+  decided_by: string | null;
+  decided_role: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  created_at: string;
+  lines: InventoryLineOut[];
+}
+
+export interface InventoryIndentCreate {
+  title?: string | null;
+  department?: string;
+  vendor?: string | null;
+  est_amount?: number | null;
+  notes?: string | null;
+  lines: InventoryLineIn[];
+}
+
+export interface InventoryIndentOut {
+  id: string;
+  title: string;
+  status: string;
+  department: string;
+  vendor: string | null;
+  est_amount: number | null;
+  notes: string | null;
+  raised_by: string | null;
+  raised_role: string | null;
+  payment_request_id: string | null;
+  payment_status: string | null;
+  payment_stage: string | null;
+  created_at: string;
+  lines: InventoryLineOut[];
+}
+
+export interface InventoryReceiptCreate {
+  department?: string;
+  indent_id?: string | null;
+  vendor?: string | null;
+  notes?: string | null;
+  lines: InventoryLineIn[];
+}
+
+export interface InventoryReceiptOut {
+  id: string;
+  status: string;
+  department: string;
+  indent_id: string | null;
+  vendor: string | null;
+  notes: string | null;
+  added_by: string | null;
+  added_role: string | null;
+  decided_by: string | null;
+  decided_role: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  created_at: string;
+  lines: InventoryLineOut[];
+}
+
+export interface InventorySummaryOut {
+  items: number;
+  low_stock: number;
+  pending_withdrawals: number;
+  open_indents: number;
+  pending_receipts: number;
+}

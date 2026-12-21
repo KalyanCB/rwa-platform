@@ -4,6 +4,16 @@ from app.models.access import ChangeRequest, Role, RolePermission
 from app.models.action_tracker import ActionItem, ActionItemEvent
 from app.models.assets import Asset, AssetAttribute, AssetType
 from app.models.issue_tracker import IssueItem, IssueItemEvent
+from app.models.inventory import (
+    InventoryIndent,
+    InventoryIndentLine,
+    InventoryItem,
+    InventoryReceipt,
+    InventoryReceiptLine,
+    InventoryStockTxn,
+    InventoryWithdrawal,
+    InventoryWithdrawalLine,
+)
 from app.models.finance import PaymentRequest, PaymentRequestEvent, WorkflowDefinition, WorkflowStage
 from app.models.jobcards import JobCard
 from app.models.leases import Lease
@@ -101,6 +111,14 @@ __all__ = [
     "ActionItemEvent",
     "IssueItem",
     "IssueItemEvent",
+    "InventoryItem",
+    "InventoryStockTxn",
+    "InventoryWithdrawal",
+    "InventoryWithdrawalLine",
+    "InventoryIndent",
+    "InventoryIndentLine",
+    "InventoryReceipt",
+    "InventoryReceiptLine",
     "LorawanPacket",
     "PpmServiceLog",
     "UtilitiesPeriod",

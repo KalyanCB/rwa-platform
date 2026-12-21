@@ -1,5 +1,17 @@
 import { type ApiClient, type ApiClientConfig, createApiClient } from './client';
 import type {
+  InventoryItemOut,
+  InventoryItemCreate,
+  InventoryItemUpdate,
+  InventoryStockTxnOut,
+  InventoryWithdrawalCreate,
+  InventoryWithdrawalOut,
+  InventoryIndentCreate,
+  InventoryIndentOut,
+  InventoryReceiptCreate,
+  InventoryReceiptOut,
+  InventoryDecisionIn,
+  InventorySummaryOut,
   AdminLoginRequest,
   AdminMe,
   Me,
@@ -376,6 +388,26 @@ export interface RwaApi {
       exportBook: (societyId: string, pid: string) => Promise<Blob>;
       finalize: (societyId: string, pid: string, note?: string, override?: boolean) => Promise<{ ok: boolean; status: string; failing: string[] }>;
     };
+    // Store & Inventory (department store: HK now, MEP next)
+    inventory: {
+      summary: (societyId: string, department?: string) => Promise<InventorySummaryOut>;
+      listItems: (societyId: string, params?: { department?: string; active?: boolean; low?: boolean }) => Promise<InventoryItemOut[]>;
+      createItem: (societyId: string, body: InventoryItemCreate) => Promise<InventoryItemOut>;
+      editItem: (societyId: string, itemId: string, body: InventoryItemUpdate) => Promise<InventoryItemOut>;
+      adjustItem: (societyId: string, itemId: string, delta: number, note?: string) => Promise<InventoryItemOut>;
+      itemLedger: (societyId: string, itemId: string) => Promise<InventoryStockTxnOut[]>;
+      listWithdrawals: (societyId: string, params?: { status?: string; department?: string }) => Promise<InventoryWithdrawalOut[]>;
+      createWithdrawal: (societyId: string, body: InventoryWithdrawalCreate) => Promise<InventoryWithdrawalOut>;
+      approveWithdrawal: (societyId: string, wid: string, body?: InventoryDecisionIn) => Promise<InventoryWithdrawalOut>;
+      rejectWithdrawal: (societyId: string, wid: string, body?: InventoryDecisionIn) => Promise<InventoryWithdrawalOut>;
+      listIndents: (societyId: string, params?: { status?: string; department?: string }) => Promise<InventoryIndentOut[]>;
+      createIndent: (societyId: string, body: InventoryIndentCreate) => Promise<InventoryIndentOut>;
+      cancelIndent: (societyId: string, iid: string) => Promise<InventoryIndentOut>;
+      listReceipts: (societyId: string, params?: { status?: string; department?: string }) => Promise<InventoryReceiptOut[]>;
+      createReceipt: (societyId: string, body: InventoryReceiptCreate) => Promise<InventoryReceiptOut>;
+      approveReceipt: (societyId: string, rid: string, body?: InventoryDecisionIn) => Promise<InventoryReceiptOut>;
+      rejectReceipt: (societyId: string, rid: string, body?: InventoryDecisionIn) => Promise<InventoryReceiptOut>;
+    };
     // Soft Services (housekeeping) checklists
     listChecklistTemplates: (societyId: string, area?: string, kind?: string, department?: string) => Promise<ChecklistTemplateOut[]>;
     getChecklistTemplate: (societyId: string, templateId: string) => Promise<ChecklistTemplateDetail>;
@@ -748,6 +780,67 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
           client.getBlob(`${s(societyId)}/utilities/periods/${pid}/export.xlsx`),
         finalize: (societyId, pid, note, override) =>
           client.post<{ ok: boolean; status: string; failing: string[] }>(`${s(societyId)}/utilities/periods/${pid}/finalize`, { note, override }),
+      },
+      // Store & Inventory
+      inventory: {
+        summary: (societyId, department) =>
+          client.get<InventorySummaryOut>(`${s(societyId)}/inventory-summary${department ? `?department=${encodeURIComponent(department)}` : ''}`),
+        listItems: (societyId, params) => {
+          const q = new URLSearchParams();
+          if (params?.department) q.set('department', params.department);
+          if (params?.active != null) q.set('active', String(params.active));
+          if (params?.low) q.set('low', 'true');
+          const qs = q.toString();
+          return client.get<InventoryItemOut[]>(`${s(societyId)}/inventory-items${qs ? `?${qs}` : ''}`);
+        },
+        createItem: (societyId, body) =>
+          client.post<InventoryItemOut>(`${s(societyId)}/inventory-items`, body),
+        editItem: (societyId, itemId, body) =>
+          client.patch<InventoryItemOut>(`${s(societyId)}/inventory-items/${itemId}`, body),
+        adjustItem: (societyId, itemId, delta, note) => {
+          const q = new URLSearchParams({ delta: String(delta) });
+          if (note) q.set('note', note);
+          return client.post<InventoryItemOut>(`${s(societyId)}/inventory-items/${itemId}/adjust?${q.toString()}`, {});
+        },
+        itemLedger: (societyId, itemId) =>
+          client.get<InventoryStockTxnOut[]>(`${s(societyId)}/inventory-items/${itemId}/ledger`),
+        listWithdrawals: (societyId, params) => {
+          const q = new URLSearchParams();
+          if (params?.status) q.set('status', params.status);
+          if (params?.department) q.set('department', params.department);
+          const qs = q.toString();
+          return client.get<InventoryWithdrawalOut[]>(`${s(societyId)}/inventory-withdrawals${qs ? `?${qs}` : ''}`);
+        },
+        createWithdrawal: (societyId, body) =>
+          client.post<InventoryWithdrawalOut>(`${s(societyId)}/inventory-withdrawals`, body),
+        approveWithdrawal: (societyId, wid, body) =>
+          client.post<InventoryWithdrawalOut>(`${s(societyId)}/inventory-withdrawals/${wid}/approve`, body ?? {}),
+        rejectWithdrawal: (societyId, wid, body) =>
+          client.post<InventoryWithdrawalOut>(`${s(societyId)}/inventory-withdrawals/${wid}/reject`, body ?? {}),
+        listIndents: (societyId, params) => {
+          const q = new URLSearchParams();
+          if (params?.status) q.set('status', params.status);
+          if (params?.department) q.set('department', params.department);
+          const qs = q.toString();
+          return client.get<InventoryIndentOut[]>(`${s(societyId)}/inventory-indents${qs ? `?${qs}` : ''}`);
+        },
+        createIndent: (societyId, body) =>
+          client.post<InventoryIndentOut>(`${s(societyId)}/inventory-indents`, body),
+        cancelIndent: (societyId, iid) =>
+          client.post<InventoryIndentOut>(`${s(societyId)}/inventory-indents/${iid}/cancel`, {}),
+        listReceipts: (societyId, params) => {
+          const q = new URLSearchParams();
+          if (params?.status) q.set('status', params.status);
+          if (params?.department) q.set('department', params.department);
+          const qs = q.toString();
+          return client.get<InventoryReceiptOut[]>(`${s(societyId)}/inventory-receipts${qs ? `?${qs}` : ''}`);
+        },
+        createReceipt: (societyId, body) =>
+          client.post<InventoryReceiptOut>(`${s(societyId)}/inventory-receipts`, body),
+        approveReceipt: (societyId, rid, body) =>
+          client.post<InventoryReceiptOut>(`${s(societyId)}/inventory-receipts/${rid}/approve`, body ?? {}),
+        rejectReceipt: (societyId, rid, body) =>
+          client.post<InventoryReceiptOut>(`${s(societyId)}/inventory-receipts/${rid}/reject`, body ?? {}),
       },
       // Soft Services (housekeeping) checklists
       listChecklistTemplates: (societyId, area, kind, department) => {

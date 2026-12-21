@@ -14,6 +14,22 @@ export type {
   UtilitiesPreview,
 } from './createApi';
 export type {
+  InventoryItemOut,
+  InventoryItemCreate,
+  InventoryItemUpdate,
+  InventoryStockTxnOut,
+  InventoryLineIn,
+  InventoryLineOut,
+  InventoryDecisionIn,
+  InventoryWithdrawalCreate,
+  InventoryWithdrawalOut,
+  InventoryIndentCreate,
+  InventoryIndentOut,
+  InventoryReceiptCreate,
+  InventoryReceiptOut,
+  InventorySummaryOut,
+} from './types';
+export type {
   AdminContact,
   AdminLoginRequest,
   AdminMe,

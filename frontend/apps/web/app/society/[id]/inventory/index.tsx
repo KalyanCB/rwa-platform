@@ -1,0 +1,365 @@
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import type {
+  InventoryIndentOut, InventoryItemOut, InventoryReceiptOut, InventorySummaryOut,
+  InventoryWithdrawalOut, SocietyResponse,
+} from '@rwa/api';
+
+import { api } from '../../../../src/api';
+import { Breadcrumb } from '../../../../src/Breadcrumb';
+import { Button, Card, ErrorText } from '../../../../src/components';
+import { dtIST } from '../../../../src/datetime';
+import { useAuthStore } from '../../../../src/store';
+import { colors, radius, spacing } from '../../../../src/theme';
+
+type Tab = 'stock' | 'withdrawals' | 'indents' | 'arrivals';
+type CartMode = 'withdraw' | 'indent' | 'receipt';
+
+const STATUS_COLOR: Record<string, string> = {
+  pending: colors.warning, approved: colors.positive, rejected: colors.negative,
+  open: colors.accent, received: colors.positive, closed: colors.textMuted, cancelled: colors.textMuted,
+};
+const fmtQty = (q: number) => (Number.isInteger(q) ? String(q) : q.toFixed(2));
+
+// ── Cart modal: pick items + qty for a withdrawal / indent / receipt ────────────
+function CartModal({ items, mode, onClose, onSubmit }: {
+  items: InventoryItemOut[]; mode: CartMode;
+  onClose: () => void;
+  onSubmit: (lines: { item_id: string; qty: number }[], meta: { purpose?: string; vendor?: string; notes?: string }) => Promise<void>;
+}) {
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [q, setQ] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const [vendor, setVendor] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const title = mode === 'withdraw' ? 'New withdrawal request'
+    : mode === 'indent' ? 'Raise procurement indent' : 'Log material arrival';
+  const filtered = items.filter((it) => it.name.toLowerCase().includes(q.toLowerCase()));
+  const chosen = Object.entries(qty).filter(([, v]) => Number(v) > 0).length;
+
+  const submit = async () => {
+    const lines = Object.entries(qty)
+      .map(([item_id, v]) => ({ item_id, qty: Number(v) }))
+      .filter((l) => l.qty > 0);
+    if (!lines.length) { setErr('Set a quantity on at least one item.'); return; }
+    setSaving(true); setErr(null);
+    try {
+      await onSubmit(lines, { purpose: purpose || undefined, vendor: vendor || undefined });
+      onClose();
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); setSaving(false); }
+  };
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.modalWrap}>
+        <View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>{title}</Text>
+          <ErrorText>{err}</ErrorText>
+          {mode === 'withdraw' && (
+            <TextInput style={styles.metaInput} placeholder="Purpose (e.g. B block daily)" placeholderTextColor={colors.textMuted}
+              value={purpose} onChangeText={setPurpose} />
+          )}
+          {(mode === 'indent' || mode === 'receipt') && (
+            <TextInput style={styles.metaInput} placeholder="Vendor (optional)" placeholderTextColor={colors.textMuted}
+              value={vendor} onChangeText={setVendor} />
+          )}
+          <TextInput style={styles.metaInput} placeholder="Search items…" placeholderTextColor={colors.textMuted}
+            value={q} onChangeText={setQ} />
+          <ScrollView style={styles.cartList}>
+            {filtered.map((it) => (
+              <View key={it.id} style={styles.cartRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cartName}>{it.name}</Text>
+                  <Text style={styles.cartSub}>on hand {fmtQty(it.on_hand)} {it.unit}{it.low ? ' · low' : ''}</Text>
+                </View>
+                <TextInput style={styles.qtyInput} keyboardType="numeric" placeholder="0" placeholderTextColor={colors.textMuted}
+                  value={qty[it.id] ?? ''} onChangeText={(v) => setQty((m) => ({ ...m, [it.id]: v }))} />
+                <Text style={styles.qtyUnit}>{it.unit}</Text>
+              </View>
+            ))}
+            {filtered.length === 0 && <Text style={styles.muted}>No items match.</Text>}
+          </ScrollView>
+          <View style={styles.modalBtns}>
+            <Button title="Cancel" variant="ghost" onPress={onClose} />
+            <Button title={saving ? 'Saving…' : `${mode === 'withdraw' ? 'Request' : mode === 'indent' ? 'Raise indent' : 'Log arrival'} (${chosen})`}
+              onPress={submit} loading={saving} disabled={saving || chosen === 0} />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+export default function InventoryHome() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useAuthStore((s) => s.me);
+  const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
+  const role = me?.role ?? '';
+  const canWithdraw = privileged || ['HK Supervisor', 'AFM', 'FM', 'CRM'].includes(role);
+  const canApprove = privileged || ['AFM', 'FM', 'CRM'].includes(role);
+  const canIndent = privileged || ['AFM', 'FM'].includes(role);
+  const canReceipt = privileged || ['AFM', 'FM', 'CRM'].includes(role);
+  const canReceiptApprove = privileged; // MC / committee / admin
+
+  const [society, setSociety] = useState<SocietyResponse | null>(null);
+  const [tab, setTab] = useState<Tab>('stock');
+  const [summary, setSummary] = useState<InventorySummaryOut | null>(null);
+  const [items, setItems] = useState<InventoryItemOut[]>([]);
+  const [withdrawals, setWithdrawals] = useState<InventoryWithdrawalOut[]>([]);
+  const [indents, setIndents] = useState<InventoryIndentOut[]>([]);
+  const [receipts, setReceipts] = useState<InventoryReceiptOut[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [cart, setCart] = useState<CartMode | null>(null);
+  const [itemSearch, setItemSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (!id) return;
+    setLoading(true);
+    Promise.all([
+      api.admin.getSociety(id), api.admin.inventory.summary(id), api.admin.inventory.listItems(id),
+      api.admin.inventory.listWithdrawals(id), api.admin.inventory.listIndents(id), api.admin.inventory.listReceipts(id),
+    ])
+      .then(([soc, sm, its, wds, inds, rcs]) => {
+        setSociety(soc); setSummary(sm); setItems(its); setWithdrawals(wds); setIndents(inds); setReceipts(rcs);
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .finally(() => setLoading(false));
+  }, [id]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const submitCart = async (lines: { item_id: string; qty: number }[], meta: { purpose?: string; vendor?: string }) => {
+    if (!id || !cart) return;
+    if (cart === 'withdraw') await api.admin.inventory.createWithdrawal(id, { purpose: meta.purpose, lines });
+    else if (cart === 'indent') await api.admin.inventory.createIndent(id, { vendor: meta.vendor, lines });
+    else await api.admin.inventory.createReceipt(id, { vendor: meta.vendor, lines });
+    load();
+  };
+
+  const act = async (fn: () => Promise<unknown>, key: string) => {
+    setBusy(key); setError(null);
+    try { await fn(); load(); } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); } finally { setBusy(null); }
+  };
+
+  const tabs: { key: Tab; label: string; badge?: number }[] = [
+    { key: 'stock', label: 'Stock' },
+    { key: 'withdrawals', label: 'Withdrawals', badge: summary?.pending_withdrawals },
+    { key: 'indents', label: 'Indents', badge: summary?.open_indents },
+    { key: 'arrivals', label: 'Arrivals', badge: summary?.pending_receipts },
+  ];
+
+  const lineList = (lines: { item_name: string; qty: number; unit: string }[]) =>
+    lines.map((l, i) => `${l.item_name} ×${fmtQty(l.qty)}${l.unit ? ` ${l.unit}` : ''}`).join(' · ');
+
+  const stockItems = items.filter((it) => it.name.toLowerCase().includes(itemSearch.toLowerCase()));
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <Breadcrumb items={[
+        { label: 'Tenants', href: '/' }, { label: society?.name ?? '…', href: `/society/${id}` },
+        { label: 'Store & Inventory' },
+      ]} />
+      <View style={styles.headRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Store & Inventory</Text>
+          <Text style={styles.subtitle}>HK material stock · withdrawals · procurement</Text>
+        </View>
+        <Pressable onPress={load}><Text style={styles.refresh}>↻</Text></Pressable>
+      </View>
+      <ErrorText>{error}</ErrorText>
+
+      {summary && (
+        <View style={styles.statRow}>
+          <View style={styles.stat}><Text style={styles.statV}>{summary.items}</Text><Text style={styles.statL}>Items</Text></View>
+          <View style={styles.stat}><Text style={[styles.statV, summary.low_stock > 0 && { color: colors.warning }]}>{summary.low_stock}</Text><Text style={styles.statL}>Low stock</Text></View>
+          <View style={styles.stat}><Text style={[styles.statV, (summary.pending_withdrawals + summary.pending_receipts) > 0 && { color: colors.accent }]}>{summary.pending_withdrawals + summary.pending_receipts}</Text><Text style={styles.statL}>To approve</Text></View>
+        </View>
+      )}
+
+      <View style={styles.tabs}>
+        {tabs.map((t) => (
+          <Pressable key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, tab === t.key && styles.tabOn]}>
+            <Text style={[styles.tabTx, tab === t.key && styles.tabTxOn]}>{t.label}{t.badge ? ` (${t.badge})` : ''}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing(4) }} /> : (
+        <>
+          {/* STOCK */}
+          {tab === 'stock' && (
+            <>
+              <View style={styles.actionRow}>
+                {canWithdraw && <Button title="− Withdraw" onPress={() => setCart('withdraw')} />}
+                {canIndent && <Button title="+ Raise indent" variant="ghost" onPress={() => setCart('indent')} />}
+              </View>
+              <TextInput style={styles.search} placeholder="Search items…" placeholderTextColor={colors.textMuted}
+                value={itemSearch} onChangeText={setItemSearch} />
+              <Card>
+                {stockItems.map((it, i) => (
+                  <View key={it.id} style={[styles.itemRow, i > 0 && styles.itemRowBorder]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.itemName}>{it.name}</Text>
+                      {it.category ? <Text style={styles.itemCat}>{it.category}</Text> : null}
+                    </View>
+                    {it.low && <View style={styles.lowPill}><Text style={styles.lowTx}>low</Text></View>}
+                    <Text style={[styles.itemQty, it.on_hand <= 0 && { color: colors.negative }]}>{fmtQty(it.on_hand)}</Text>
+                    <Text style={styles.itemUnit}>{it.unit}</Text>
+                  </View>
+                ))}
+                {stockItems.length === 0 && <Text style={styles.muted}>No items.</Text>}
+              </Card>
+            </>
+          )}
+
+          {/* WITHDRAWALS */}
+          {tab === 'withdrawals' && (
+            <>
+              {canWithdraw && <View style={styles.actionRow}><Button title="− New withdrawal" onPress={() => setCart('withdraw')} /></View>}
+              {withdrawals.map((w) => (
+                <Card key={w.id} style={styles.recCard}>
+                  <View style={styles.recHead}>
+                    <Text style={styles.recWho}>{w.requested_by ?? '—'}{w.requested_role ? ` · ${w.requested_role}` : ''}</Text>
+                    <View style={[styles.badge, { borderColor: STATUS_COLOR[w.status] ?? colors.border }]}>
+                      <Text style={[styles.badgeTx, { color: STATUS_COLOR[w.status] ?? colors.textMuted }]}>{w.status}</Text>
+                    </View>
+                  </View>
+                  {w.purpose ? <Text style={styles.recPurpose}>{w.purpose}</Text> : null}
+                  <Text style={styles.recLines}>{lineList(w.lines)}</Text>
+                  <Text style={styles.recMeta}>{dtIST(w.created_at)}{w.decided_by ? ` · ${w.status} by ${w.decided_by}` : ''}</Text>
+                  {w.status === 'pending' && canApprove && (
+                    <View style={styles.recBtns}>
+                      <Button title={busy === `wa${w.id}` ? '…' : 'Approve'} onPress={() => act(() => api.admin.inventory.approveWithdrawal(id, w.id), `wa${w.id}`)} disabled={!!busy} />
+                      <Button title="Reject" variant="ghost" onPress={() => act(() => api.admin.inventory.rejectWithdrawal(id, w.id), `wr${w.id}`)} disabled={!!busy} />
+                    </View>
+                  )}
+                </Card>
+              ))}
+              {withdrawals.length === 0 && <Card><Text style={styles.muted}>No withdrawals yet.</Text></Card>}
+            </>
+          )}
+
+          {/* INDENTS */}
+          {tab === 'indents' && (
+            <>
+              {canIndent && <View style={styles.actionRow}><Button title="+ Raise indent" onPress={() => setCart('indent')} /></View>}
+              {indents.map((ind) => (
+                <Card key={ind.id} style={styles.recCard}>
+                  <View style={styles.recHead}>
+                    <Text style={styles.recWho}>{ind.title}</Text>
+                    <View style={[styles.badge, { borderColor: STATUS_COLOR[ind.status] ?? colors.border }]}>
+                      <Text style={[styles.badgeTx, { color: STATUS_COLOR[ind.status] ?? colors.textMuted }]}>{ind.status}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.recLines}>{lineList(ind.lines)}</Text>
+                  <Text style={styles.recMeta}>
+                    {ind.raised_by ? `${ind.raised_by} · ` : ''}{dtIST(ind.created_at)}
+                    {ind.payment_status ? ` · 💳 ${ind.payment_stage ?? ind.payment_status}` : ''}
+                  </Text>
+                  <View style={styles.recBtns}>
+                    {ind.payment_request_id && (
+                      <Button title="Open in Payments" variant="ghost" onPress={() => router.push(`/society/${id}/payments`)} />
+                    )}
+                    {ind.status === 'open' && canReceipt && (
+                      <Button title="Log arrival" onPress={() => setCart('receipt')} />
+                    )}
+                    {ind.status === 'open' && canIndent && (
+                      <Button title={busy === `ic${ind.id}` ? '…' : 'Cancel'} variant="ghost" onPress={() => act(() => api.admin.inventory.cancelIndent(id, ind.id), `ic${ind.id}`)} disabled={!!busy} />
+                    )}
+                  </View>
+                </Card>
+              ))}
+              {indents.length === 0 && <Card><Text style={styles.muted}>No indents yet.</Text></Card>}
+            </>
+          )}
+
+          {/* ARRIVALS (receipts / GRN) */}
+          {tab === 'arrivals' && (
+            <>
+              {canReceipt && <View style={styles.actionRow}><Button title="+ Log arrival" onPress={() => setCart('receipt')} /></View>}
+              {receipts.map((r) => (
+                <Card key={r.id} style={styles.recCard}>
+                  <View style={styles.recHead}>
+                    <Text style={styles.recWho}>{r.vendor ?? 'Material arrival'}</Text>
+                    <View style={[styles.badge, { borderColor: STATUS_COLOR[r.status] ?? colors.border }]}>
+                      <Text style={[styles.badgeTx, { color: STATUS_COLOR[r.status] ?? colors.textMuted }]}>{r.status}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.recLines}>{lineList(r.lines)}</Text>
+                  <Text style={styles.recMeta}>{r.added_by ? `${r.added_by} · ` : ''}{dtIST(r.created_at)}{r.decided_by ? ` · ${r.status} by ${r.decided_by}` : ''}</Text>
+                  {r.status === 'pending' && (
+                    canReceiptApprove ? (
+                      <View style={styles.recBtns}>
+                        <Button title={busy === `ra${r.id}` ? '…' : 'Approve (add stock)'} onPress={() => act(() => api.admin.inventory.approveReceipt(id, r.id), `ra${r.id}`)} disabled={!!busy} />
+                        <Button title="Reject" variant="ghost" onPress={() => act(() => api.admin.inventory.rejectReceipt(id, r.id), `rr${r.id}`)} disabled={!!busy} />
+                      </View>
+                    ) : <Text style={styles.awaitTx}>Awaiting MC approval to add stock</Text>
+                  )}
+                </Card>
+              ))}
+              {receipts.length === 0 && <Card><Text style={styles.muted}>No arrivals yet.</Text></Card>}
+            </>
+          )}
+        </>
+      )}
+
+      {cart && <CartModal items={items} mode={cart} onClose={() => setCart(null)} onSubmit={submitCart} />}
+      <View style={{ height: spacing(6) }} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: spacing(3), maxWidth: 820, width: '100%', alignSelf: 'center' },
+  headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing(1) },
+  title: { color: colors.textPrimary, fontSize: 22, fontWeight: '800' },
+  subtitle: { color: colors.textSecondary, fontSize: 13, marginTop: spacing(0.5) },
+  refresh: { color: colors.accent, fontSize: 20, fontWeight: '700' },
+  statRow: { flexDirection: 'row', gap: spacing(1), marginVertical: spacing(1.5) },
+  stat: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing(1.25), alignItems: 'center' },
+  statV: { color: colors.textPrimary, fontSize: 20, fontWeight: '800' },
+  statL: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+  tabs: { flexDirection: 'row', gap: spacing(0.5), marginBottom: spacing(1.5), flexWrap: 'wrap' },
+  tab: { paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.75), borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border },
+  tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  tabTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  tabTxOn: { color: colors.accentText },
+  actionRow: { flexDirection: 'row', gap: spacing(1), marginBottom: spacing(1.5), flexWrap: 'wrap' },
+  search: { height: 40, backgroundColor: colors.inputBg, color: colors.textPrimary, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing(1.5), marginBottom: spacing(1.5) },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingVertical: spacing(1) },
+  itemRowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  itemName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  itemCat: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
+  itemQty: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', minWidth: 38, textAlign: 'right' },
+  itemUnit: { color: colors.textMuted, fontSize: 12, minWidth: 34 },
+  lowPill: { borderWidth: 1, borderColor: colors.warning, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },
+  lowTx: { color: colors.warning, fontSize: 10, fontWeight: '800' },
+  recCard: { marginBottom: spacing(1.25), gap: spacing(0.5) },
+  recHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1) },
+  recWho: { color: colors.textPrimary, fontSize: 14, fontWeight: '800', flex: 1 },
+  recPurpose: { color: colors.textSecondary, fontSize: 13 },
+  recLines: { color: colors.textSecondary, fontSize: 13 },
+  recMeta: { color: colors.textMuted, fontSize: 11.5 },
+  recBtns: { flexDirection: 'row', gap: spacing(1), marginTop: spacing(0.5), flexWrap: 'wrap' },
+  badge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },
+  badgeTx: { fontSize: 11, fontWeight: '800' },
+  awaitTx: { color: colors.textMuted, fontSize: 12, fontStyle: 'italic', marginTop: spacing(0.5) },
+  muted: { color: colors.textMuted, fontSize: 13, paddingVertical: spacing(1) },
+  modalWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: colors.panel, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing(2), maxHeight: '88%' },
+  modalTitle: { color: colors.textPrimary, fontSize: 17, fontWeight: '800', marginBottom: spacing(1) },
+  metaInput: { height: 42, backgroundColor: colors.inputBg, color: colors.textPrimary, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing(1.5), marginBottom: spacing(1) },
+  cartList: { maxHeight: 360, marginBottom: spacing(1) },
+  cartRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1), paddingVertical: spacing(0.75), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  cartName: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '600' },
+  cartSub: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
+  qtyInput: { width: 60, height: 38, backgroundColor: colors.inputBg, color: colors.textPrimary, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1), textAlign: 'center' },
+  qtyUnit: { color: colors.textMuted, fontSize: 11, minWidth: 30 },
+  modalBtns: { flexDirection: 'row', gap: spacing(1), justifyContent: 'flex-end', marginTop: spacing(0.5) },
+});

@@ -446,6 +446,90 @@ def require_issue_raise(request: Request, principal: Principal = Depends(get_pri
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="issue-tracker access required")
 
 
+# ── Store & Inventory ────────────────────────────────────────────────────────────
+# A department store (HK/MEP). View is the ops chain + the HK supervisor who draws
+# materials. Withdrawals are raised by field leads (HK Supervisor) and the ops chain;
+# approved by AFM/FM/CRM. Indents (procurement) are raised by AFM/FM and flow through
+# the material finance workflow. Receipts (GRN) are logged by AFM/FM/CRM and approved
+# (stock added) by MC / committee. Item registry edits are AFM/FM (+committee).
+INVENTORY_VIEW_ROLES = {"HK Supervisor", "AFM", "FM", "CRM", "MC", "Security Officer"}
+INVENTORY_WITHDRAW_ROLES = {"HK Supervisor", "AFM", "FM", "CRM"}
+INVENTORY_APPROVE_ROLES = {"AFM", "FM", "CRM"}
+INVENTORY_INDENT_ROLES = {"AFM", "FM"}
+INVENTORY_RECEIPT_ROLES = {"AFM", "FM", "CRM"}
+INVENTORY_MANAGE_ROLES = {"AFM", "FM"}
+
+
+def require_inventory_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """See stock, withdrawals, indents & receipts — App Admin, Committee, or HK Super/AFM/FM/CRM/MC."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier in ("committee", "management") or principal.role in INVENTORY_VIEW_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="inventory access required")
+
+
+def require_inventory_withdraw(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Raise a material withdrawal request — HK Supervisor (+ the ops chain)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier in ("committee", "management") or principal.role in INVENTORY_WITHDRAW_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HK Supervisor / FM / AFM / CRM required")
+
+
+def require_inventory_approve(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Approve/reject a withdrawal — AFM / FM / CRM (+committee/admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in INVENTORY_APPROVE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM / FM / CRM required")
+
+
+def require_inventory_indent(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Raise a procurement indent — AFM / FM (+committee/admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in INVENTORY_INDENT_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM / FM required")
+
+
+def require_inventory_receipt(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Log a material arrival (GRN) — AFM / FM / CRM (+committee/admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in INVENTORY_RECEIPT_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM / FM / CRM required")
+
+
+def require_inventory_receipt_approve(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Approve a material arrival so stock adds up — MC / committee / App Admin only."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee":
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="only MC / committee can approve arrivals")
+
+
+def require_inventory_manage(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Add/edit items in the registry — AFM / FM (+committee/admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier == "committee" or principal.role in INVENTORY_MANAGE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM / FM required")
+
+
 _METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}
 
 

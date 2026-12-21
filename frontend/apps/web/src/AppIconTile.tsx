@@ -23,6 +23,7 @@ const PALETTE: Record<string, Grad> = {
   softservices: ['#a78bfa', '#7c3aed'],
   action: ['#fb7aa8', '#e0407f'],
   issue: ['#f6a35c', '#dd6b20'],
+  inventory: ['#7fd1c0', '#148f77'],
   payments: ['#8ea2c4', '#4f628a'],
   utilities: ['#7bd389', '#2f9e5e'],
   exec: ['#5fd38a', '#16a34a'],
