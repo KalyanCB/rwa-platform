@@ -13,6 +13,7 @@ class ItemCreate(BaseModel):
     code: str | None = None          # auto-slugged from name when omitted
     unit: str = "nos"
     category: str | None = None
+    subcategory: str | None = None
     department: str = "HK"
     reorder_level: float | None = None
     opening_stock: float | None = None   # seeds an 'opening' ledger row when > 0
@@ -23,6 +24,7 @@ class ItemUpdate(BaseModel):
     name: str | None = None
     unit: str | None = None
     category: str | None = None
+    subcategory: str | None = None
     reorder_level: float | None = None
     display_order: int | None = None
     active: bool | None = None
@@ -34,6 +36,7 @@ class ItemOut(BaseModel):
     name: str
     unit: str
     category: str | None
+    subcategory: str | None
     department: str
     on_hand: float
     reorder_level: float | None

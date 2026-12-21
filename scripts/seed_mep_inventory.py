@@ -116,6 +116,45 @@ def _slug(name: str) -> str:
     return s[:48] or "ITEM"
 
 
+def _subcat(cat: str, name: str) -> str:
+    """Finer group within a category, derived deterministically from the material name."""
+    n = name.lower()
+    if cat == "Electrical":
+        if any(k in n for k in ("light", "bulb", "spotlight")):
+            return "Lighting"
+        if "fan" in n:
+            return "Fans"
+        if "pump" in n:
+            return "Pumps"
+        if "cable" in n:
+            return "Cables"
+        if "earthing" in n:
+            return "Earthing"
+        if "meter" in n:
+            return "Meters"
+        if "plug" in n:
+            return "Switchgear"
+        return "Accessories"
+    # PVC / CPVC plumbing
+    if "pipe" in n and "flexible" not in n:
+        return "Pipes"
+    if "elbow" in n:
+        return "Elbows"
+    if "tee" in n or "yee" in n:
+        return "Tees & Yees"
+    if "socket" in n or "union" in n:
+        return "Sockets & Unions"
+    if "reducer" in n or "bush" in n:
+        return "Reducers & Bushes"
+    if "fta" in n or "mta" in n:
+        return "Threaded Adapters"
+    if "valve" in n or "tap" in n:
+        return "Valves & Taps"
+    if any(k in n for k in ("solvent", "distilled water", "hexa", "saddle")):
+        return "Consumables & Tools"
+    return "Other Fittings"
+
+
 def main() -> None:
     society_name = sys.argv[1] if len(sys.argv) > 1 else "Lansum Etania"
     with admin_session() as db:
@@ -127,19 +166,25 @@ def main() -> None:
             return
         society_id = soc.id
 
-    created = skipped = 0
+    created = skipped = backfilled = 0
     with tenant_session(society_id) as db:
-        existing = {c for (c,) in db.execute(select(InventoryItem.code)).all()}
+        by_code = {it.code: it for it in db.execute(select(InventoryItem)).scalars().all()}
         maxord = db.execute(select(func.coalesce(func.max(InventoryItem.display_order), 0))).scalar() or 0
         for cat, name, qty, unit in ITEMS:
             code = _slug(f"{CAT_PREFIX.get(cat, 'MEP')}_{name}")
-            if code in existing:
+            sub = _subcat(cat, name)
+            if code in by_code:
+                # backfill category/subcategory on an already-seeded item
+                it = by_code[code]
+                if it.category != cat or it.subcategory != sub:
+                    it.category, it.subcategory = cat, sub
+                    backfilled += 1
                 skipped += 1
                 continue
             maxord += 1
             it = InventoryItem(
                 society_id=society_id, code=code, name=name, unit=unit,
-                category=cat, department="MEP", display_order=maxord, on_hand=Decimal(0),
+                category=cat, subcategory=sub, department="MEP", display_order=maxord, on_hand=Decimal(0),
             )
             db.add(it)
             db.flush()
@@ -151,10 +196,10 @@ def main() -> None:
                     actor="seed", note="MEP opening stock (Store Materials master list)",
                     at=datetime.now(timezone.utc),
                 ))
-            existing.add(code)
+            by_code[code] = it
             created += 1
         db.commit()
-    print(f"done. created={created} skipped={skipped} total={len(ITEMS)}")
+    print(f"done. created={created} backfilled={backfilled} skipped={skipped} total={len(ITEMS)}")
 
 
 if __name__ == "__main__":

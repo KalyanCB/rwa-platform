@@ -103,6 +103,7 @@ def _item_out(it: InventoryItem) -> ItemOut:
     low = rl is not None and it.on_hand <= rl
     return ItemOut(
         id=it.id, code=it.code, name=it.name, unit=it.unit, category=it.category,
+        subcategory=it.subcategory,
         department=it.department, on_hand=_f(it.on_hand),
         reorder_level=_f(rl) if rl is not None else None, low=low,
         display_order=it.display_order, active=it.active,
@@ -182,7 +183,7 @@ def create_item(society_id: UUID, payload: ItemCreate,
         maxord = db.execute(select(func.coalesce(func.max(InventoryItem.display_order), 0))).scalar() or 0
         it = InventoryItem(
             society_id=society_id, code=code, name=payload.name, unit=payload.unit,
-            category=payload.category, department=payload.department,
+            category=payload.category, subcategory=payload.subcategory, department=payload.department,
             reorder_level=_D(payload.reorder_level) if payload.reorder_level is not None else None,
             display_order=payload.display_order if payload.display_order is not None else maxord + 1,
             on_hand=Decimal(0),

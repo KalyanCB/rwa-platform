@@ -224,17 +224,23 @@ export default function InventoryHome() {
               <TextInput style={styles.search} placeholder="Search items…" placeholderTextColor={colors.textMuted}
                 value={itemSearch} onChangeText={setItemSearch} />
               <Card>
-                {stockItems.map((it, i) => (
-                  <View key={it.id} style={[styles.itemRow, i > 0 && styles.itemRowBorder]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.itemName}>{it.name}</Text>
-                      {it.category ? <Text style={styles.itemCat}>{it.category}</Text> : null}
-                    </View>
-                    {it.low && <View style={styles.lowPill}><Text style={styles.lowTx}>low</Text></View>}
-                    <Text style={[styles.itemQty, it.on_hand <= 0 && { color: colors.negative }]}>{fmtQty(it.on_hand)}</Text>
-                    <Text style={styles.itemUnit}>{it.unit}</Text>
-                  </View>
-                ))}
+                {stockItems.map((it, i) => {
+                  const showHeader = !!it.category && it.category !== stockItems[i - 1]?.category;
+                  return (
+                    <React.Fragment key={it.id}>
+                      {showHeader && <Text style={styles.catHeader}>{it.category}</Text>}
+                      <View style={[styles.itemRow, i > 0 && !showHeader && styles.itemRowBorder]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.itemName}>{it.name}</Text>
+                          {it.subcategory ? <Text style={styles.itemCat}>{it.subcategory}</Text> : null}
+                        </View>
+                        {it.low && <View style={styles.lowPill}><Text style={styles.lowTx}>low</Text></View>}
+                        <Text style={[styles.itemQty, it.on_hand <= 0 && { color: colors.negative }]}>{fmtQty(it.on_hand)}</Text>
+                        <Text style={styles.itemUnit}>{it.unit}</Text>
+                      </View>
+                    </React.Fragment>
+                  );
+                })}
                 {stockItems.length === 0 && <Text style={styles.muted}>No items.</Text>}
               </Card>
             </>
@@ -363,6 +369,7 @@ const styles = StyleSheet.create({
   itemRowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   itemName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   itemCat: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
+  catHeader: { color: colors.accent, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: spacing(1.5), marginBottom: spacing(0.5), paddingTop: spacing(1), borderTopWidth: 1, borderTopColor: colors.border },
   itemQty: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', minWidth: 38, textAlign: 'right' },
   itemUnit: { color: colors.textMuted, fontSize: 12, minWidth: 34 },
   lowPill: { borderWidth: 1, borderColor: colors.warning, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },

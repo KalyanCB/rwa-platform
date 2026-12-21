@@ -35,6 +35,7 @@ class InventoryItem(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixi
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     unit: Mapped[str] = mapped_column(String(16), nullable=False, default="nos")  # nos|ltr|kg|packet
     category: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    subcategory: Mapped[str | None] = mapped_column(String(60), nullable=True)
     department: Mapped[str] = mapped_column(String(40), nullable=False, default="HK")  # HK|MEP|…
     # denormalized current stock (running sum of the ledger); the ledger is the source of truth
     on_hand: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)

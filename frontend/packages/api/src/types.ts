@@ -2045,6 +2045,7 @@ export interface InventoryItemOut {
   name: string;
   unit: string;
   category: string | null;
+  subcategory: string | null;
   department: string;
   on_hand: number;
   reorder_level: number | null;
@@ -2058,6 +2059,7 @@ export interface InventoryItemCreate {
   code?: string | null;
   unit?: string;
   category?: string | null;
+  subcategory?: string | null;
   department?: string;
   reorder_level?: number | null;
   opening_stock?: number | null;
@@ -2068,6 +2070,7 @@ export interface InventoryItemUpdate {
   name?: string;
   unit?: string;
   category?: string | null;
+  subcategory?: string | null;
   reorder_level?: number | null;
   display_order?: number | null;
   active?: boolean;
