@@ -55,9 +55,12 @@ export default function LiveBoard() {
     return () => clearTimeout(t);
   }, [focus, loading, data]);
 
-  const towerTpls = templates.filter((t) => t.area === 'tower' && t.active);
+  // MEP-department templates (e.g. a quarterly equipment PM) share area='common_area' but
+  // belong to MEP, not the HK daily round — keep them out of this consolidation flow.
+  const isHk = (t: ChecklistTemplateOut) => (t.attrs as { department?: string })?.department !== 'MEP';
+  const towerTpls = templates.filter((t) => t.area === 'tower' && t.active && isHk(t));
   const towerTpl = towerTpls.length === 1 ? towerTpls[0] : null;
-  const commonTpl = templates.filter((t) => t.area === 'common_area' && t.active)
+  const commonTpl = templates.filter((t) => t.area === 'common_area' && t.active && isHk(t))
     .sort((a, b) => a.display_order - b.display_order)[0] ?? null;
 
   const goFill = (tplId: string, q: Record<string, string>) => {

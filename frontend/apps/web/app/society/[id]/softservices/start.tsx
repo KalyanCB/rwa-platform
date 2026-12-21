@@ -39,8 +39,11 @@ export default function StartRound() {
 
   // There can be several forms per area (e.g. a daily Common Area Round + a monthly
   // dusting). Only active forms are runnable; when >1 we let the user pick the form first.
-  const commonTpls = templates.filter((t) => t.area === 'common_area' && t.active);
-  const towerTpls = templates.filter((t) => t.area === 'tower' && t.active);
+  // MEP-department templates (e.g. a quarterly equipment PM) share area='common_area' but
+  // belong to MEP, not the HK soft-services round — keep them out of this flow.
+  const isHk = (t: ChecklistTemplateOut) => (t.attrs as { department?: string })?.department !== 'MEP';
+  const commonTpls = templates.filter((t) => t.area === 'common_area' && t.active && isHk(t));
+  const towerTpls = templates.filter((t) => t.area === 'tower' && t.active && isHk(t));
 
   const goFill = (tplId: string, q: Record<string, string>) => {
     const qs = new URLSearchParams(q).toString();

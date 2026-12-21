@@ -679,6 +679,25 @@ def update_observation(society_id: UUID, obs_id: UUID, payload: ObservationUpdat
         return _obs_detail(db, o)
 
 
+def _daily_common_tpl(db) -> "ChecklistTemplate | None":
+    """The common-area template for the HK daily round / consolidation.
+
+    Several templates can carry area='common_area' (e.g. a quarterly MEP equipment-PM
+    sheet also lives here). The daily soft-services consolidation must use the HK round,
+    not an MEP one — so skip any template marked department=MEP and take the first
+    remaining by display order.
+    """
+    tpls = db.execute(
+        select(ChecklistTemplate).where(ChecklistTemplate.area == "common_area",
+                                        ChecklistTemplate.active.is_(True))
+        .order_by(ChecklistTemplate.display_order)
+    ).scalars().all()
+    for t in tpls:
+        if (t.attrs or {}).get("department") != "MEP":
+            return t
+    return None
+
+
 # ── AFM/FM live coverage board ───────────────────────────────────────────────────
 @router.get("/societies/{society_id}/checklist-coverage", response_model=CoverageOut,
             dependencies=[Depends(require_softservice_view)])
@@ -766,11 +785,7 @@ def checklist_coverage(society_id: UUID, day: date | None = None) -> CoverageOut
             ))
         # common spots = active common-area template sections
         common_cells: list[CoverageCell] = []
-        ctpl = db.execute(
-            select(ChecklistTemplate).where(ChecklistTemplate.area == "common_area",
-                                            ChecklistTemplate.active.is_(True))
-            .order_by(ChecklistTemplate.display_order).limit(1)
-        ).scalar_one_or_none()
+        ctpl = _daily_common_tpl(db)
         if ctpl is not None:
             for sec in db.execute(
                 select(ChecklistSection).where(ChecklistSection.template_id == ctpl.id)
@@ -896,11 +911,7 @@ def get_consolidated(society_id: UUID, day: date | None = None) -> ConsolidatedO
             groups.append(_rollup(ConsolidatedGroup(cluster_id=t.id, code=t.code, name=t.name, floors=floors), row))
 
         # common area = active common-area template sections
-        ctpl = db.execute(
-            select(ChecklistTemplate).where(ChecklistTemplate.area == "common_area",
-                                            ChecklistTemplate.active.is_(True))
-            .order_by(ChecklistTemplate.display_order).limit(1)
-        ).scalar_one_or_none()
+        ctpl = _daily_common_tpl(db)
         if ctpl is not None:
             row = cons.get(None)
             confirms = (row.floor_confirms or {}) if row else {}
