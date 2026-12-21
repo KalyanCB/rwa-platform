@@ -144,8 +144,7 @@ def build_book(
         rows = [
             ("TOTAL", f"=SUM({uc})"),
             ("Ratnadeep", f'=SUMIF({cls},"ratnadeep",{uc})'),
-            ("Flats (incl. tower commons)",
-             f'=SUMIF({cls},"flat",{uc})+SUMIF({cls},"xg_common",{uc})'),
+            ("Flats", f'=SUMIF({cls},"flat",{uc})'),
             ("EV", f'=SUMIF({cls},"ev",{uc})'),
         ]
         base = last + 1

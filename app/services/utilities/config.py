@@ -39,23 +39,24 @@ PARAM_BALANCE = "Bal. Amount"
 # The prepaid network has 561 meters. Classification is by code pattern:
 #   - EG5            -> Ratnadeep (supermarket tenant), billed separately
 #   - EV1..EV4       -> EV chargers
-#   - <letter>G<n>   -> tower xG commons (AG1, BG2, ...) — roll into "Flats"
-#   - <letter><n>    -> resident flat (A101, G1904, ...)        — "Flats"
+#   - <letter>G<n>   -> resident flat (AG1, BG2, CG4, ...), per the FM — only
+#                       EG5 (checked first) is the Ratnadeep carve-out
+#   - <letter><n>    -> resident flat (A101, G1904, ...)
 #   - Dummey/Dummy   -> excluded
 # Subtotals (reproduce the FM's sheet exactly):
 #   Total     = every meter
 #   Ratnadeep = EG5
 #   EV        = EV1..EV4
-#   Flats     = Total - Ratnadeep - EV   (i.e. flats + xG commons)
+#   Flats     = Total - Ratnadeep - EV   (every other resident flat)
 RATNADEEP_CODE = "EG5"
 _EV_RE = re.compile(r"^EV\d+$", re.I)
 _DUMMY_RE = re.compile(r"^dumm?e?y$", re.I)
-_XG_RE = re.compile(r"^[A-G]G\d+$")       # AG1, BG2, CG4, ...
-_FLAT_RE = re.compile(r"^[A-G]\d{3,4}$")  # A101 .. G1904
+# Flat codes: the usual A101..G1904, plus the letter-G-number flats (AG1, CG4, …).
+_FLAT_RE = re.compile(r"^[A-G](?:\d{3,4}|G\d+)$")
 
 
 def classify_meter(code: str) -> str:
-    """Return one of: ratnadeep | ev | xg_common | flat | dummy | other."""
+    """Return one of: ratnadeep | ev | flat | dummy | other."""
     c = (code or "").strip()
     if c == RATNADEEP_CODE:
         return "ratnadeep"
@@ -63,15 +64,13 @@ def classify_meter(code: str) -> str:
         return "ev"
     if _DUMMY_RE.match(c):
         return "dummy"
-    if _XG_RE.match(c):
-        return "xg_common"
     if _FLAT_RE.match(c):
         return "flat"
     return "other"
 
 
-# Meters that count toward the "Flats" subtotal (flats + xG prepaid commons).
-FLATS_SUBTOTAL_CLASSES = {"flat", "xg_common"}
+# Meters that count toward the "Flats" subtotal.
+FLATS_SUBTOTAL_CLASSES = {"flat"}
 
 
 @dataclass(frozen=True)
