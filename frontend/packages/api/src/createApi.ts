@@ -179,19 +179,23 @@ export interface UtilitiesSourceFileOut {
   meter_count: number | null; attrs: Record<string, unknown>;
 }
 export interface UtilitiesReadingRow { meter_code: string; this: number | null; next: number | null; group?: string }
+export interface UtilitiesCashTxn { sl: number; amount: number; date: string; mode: string; recovered: boolean }
 export interface UtilitiesPeriodState {
   id: string; period_month: string; status: string;
   inputs: Record<string, unknown>; progress: Record<string, unknown>;
-  files: UtilitiesSourceFileOut[]; readings: UtilitiesReadingRow[]; has_data: boolean;
+  files: UtilitiesSourceFileOut[]; readings: UtilitiesReadingRow[];
+  cash_recharges?: Record<string, UtilitiesCashTxn[]>; has_data: boolean;
 }
 export interface UtilitiesUploadResult {
   kind: string; stored: boolean; all_present: boolean; ingest: Record<string, unknown> | null;
 }
+export interface UtilitiesFlatException { code: string; severity: string; detail: string }
 export interface UtilitiesFlatRow {
   flat: string; classification: string; eb_units: number; dg_units: number;
   opening_balance: number | null; closing_balance: number | null; recharge_total: number;
   recharge_remark: string; monthly_consumption: number | null; charge: number | null;
   gap: number | null; eb_remark: string; low_eb: boolean;
+  exceptions: UtilitiesFlatException[];
 }
 export interface UtilitiesPreview {
   period_month: string;

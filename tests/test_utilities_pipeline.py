@@ -118,6 +118,64 @@ def test_pipeline_ingest_recompute_export():
         s.delete(s.get(Society, sid))
 
 
+def test_cash_recharges_flagged_and_confirm_gate():
+    """Cash recharges are surfaced per flat and gate the book until the FM decides."""
+    f = _files()
+    blobs = {k: open(v, "rb").read() for k, v in f.items()}
+
+    with admin_session() as s:
+        soc = Society(name="Utilities Cash Test", city="Hyderabad")
+        s.add(soc)
+        s.flush()
+        sid = soc.id
+
+    try:
+        with tenant_session(sid) as db:
+            seed_utilities_meters(db, sid)
+            p = UtilitiesPeriod(society_id=sid, period_month=dt.date(2026, 11, 1),
+                                status="draft", inputs={}, progress={})
+            db.add(p)
+            db.flush()
+
+            summary = orchestrator.ingest_files(
+                db, p, eb_bytes=blobs["eb"], dg_bytes=blobs["dg"],
+                balance_bytes=blobs["balance"], recharge_bytes=blobs["recharge"])
+            # Nov really has cash rows (e.g. E304's ₹2350 meter-swap carry-over)
+            assert summary["cash_txns"] > 0 and summary["cash_flats"] > 0
+            cash = (p.attrs or {}).get("cash_recharges") or {}
+            assert cash, "cash recharges should be persisted to period.attrs"
+            assert "E304" in cash
+
+            # unconfirmed → the cross-check fails (never silently counted)
+            res = orchestrator.build_result(db, p)
+            cc = res.crosschecks["cash_confirmed"]
+            assert cc["ok"] is False and cc["value"] == summary["cash_txns"]
+
+            # FM confirms every cash row; Exclude E304's carry-over, Consider the rest
+            decisions, excludes = {}, {}
+            for flat, txns in cash.items():
+                decisions[flat] = {}
+                for t in txns:
+                    exclude = flat == "E304"
+                    decisions[flat][str(t["sl"])] = exclude
+                    if exclude:
+                        excludes[flat] = round(excludes.get(flat, 0.0) + t["amount"], 2)
+            p.inputs = {**p.inputs, "recharge_cash_decisions": decisions,
+                        "recharge_excludes": excludes}
+            db.flush()
+
+            res2 = orchestrator.build_result(db, p)
+            assert res2.crosschecks["cash_confirmed"]["ok"] is True
+            # excluding the carry-over lowers E304's billed recharge by exactly that amount
+            e304_before = next(r for r in res.flats if r.flat == "E304").recharge_total
+            e304_after = next(r for r in res2.flats if r.flat == "E304").recharge_total
+            assert excludes.get("E304", 0) > 0
+            assert abs((e304_before - e304_after) - excludes["E304"]) < 0.01
+    finally:
+        with admin_session() as s:
+            s.delete(s.get(Society, sid))
+
+
 def test_catalog_counts():
     """Hand-read catalog sizes match the FM's workbook."""
     assert len(COMMON) == 36

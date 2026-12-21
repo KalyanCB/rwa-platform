@@ -6,9 +6,11 @@ export type {
   UtilitiesMeterOut,
   UtilitiesSourceFileOut,
   UtilitiesReadingRow,
+  UtilitiesCashTxn,
   UtilitiesPeriodState,
   UtilitiesUploadResult,
   UtilitiesFlatRow,
+  UtilitiesFlatException,
   UtilitiesPreview,
 } from './createApi';
 export type {

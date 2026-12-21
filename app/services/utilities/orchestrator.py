@@ -107,6 +107,24 @@ def ingest_files(
             row.recharge_total = vals["recharge_total"]
             # opening only (re)set from carry-forward; never clobber an explicit override here
             row.opening_balance = vals["opening_balance"]
+    # Surface Cash recharges for the FM to confirm (consider vs exclude). Cash is
+    # almost never a plain collection: gateway-fail backend recharges (later
+    # reversed as −Cash) and meter-swap carry-overs of an old meter's balance.
+    # We persist the individual Cash rows so the Recharges screen can flag each
+    # one and take the FM's include/exclude decision — never silently counted.
+    cash_map: dict[str, list[dict]] = {}
+    for t in rc.cash_txns():
+        cash_map.setdefault(t.flat, []).append({
+            "sl": t.sl,
+            "amount": round(float(t.amount), 2),
+            "date": t.date or "",
+            "mode": t.payment_mode or "",
+            "recovered": bool(t.recovered),
+        })
+    for lst in cash_map.values():
+        lst.sort(key=lambda d: d["sl"])
+    period.attrs = {**(period.attrs or {}), "cash_recharges": cash_map}
+
     db.flush()
 
     return {
@@ -117,6 +135,8 @@ def ingest_files(
         "recharge_flats": len(rc.per_flat),
         "recharge_txns": len(rc.txns),
         "recharge_recovered": len(getattr(rc, "recovered", []) or []),
+        "cash_txns": sum(len(v) for v in cash_map.values()),
+        "cash_flats": len(cash_map),
         "opening_source": "carry_forward" if prior is not None else "snapshot",
         "warnings": list(rc.warnings or []),
     }
@@ -193,6 +213,30 @@ def build_result(db, period: UtilitiesPeriod) -> E.BookResult:
             recharges[fr.flat] = float(fr.recharge_total)
 
     flats = E.compute_flat_rows(eb_cons, dg_cons, open_bal, close_bal, recharges, manual)
+
+    # prior-month EB history (for stuck-zero / month-on-month flags) from the
+    # carried-forward periods — the 1-2 months immediately before this one
+    priors = db.execute(
+        select(UtilitiesPeriod)
+        .where(UtilitiesPeriod.society_id == period.society_id,
+               UtilitiesPeriod.period_month < period.period_month)
+        .order_by(UtilitiesPeriod.period_month.desc()).limit(2)
+    ).scalars().all()
+    prior_eb: list[dict[str, float]] = []
+    for pp in priors:
+        d: dict[str, float] = {}
+        for fr in db.execute(
+            select(UtilitiesFlatResult).where(UtilitiesFlatResult.period_id == pp.id)
+        ).scalars():
+            if fr.eb_units is not None:
+                d[fr.flat] = float(fr.eb_units)
+        prior_eb.append(d)
+    E.compute_flat_exceptions(
+        flats,
+        prior_eb=prior_eb[0] if len(prior_eb) > 0 else None,
+        prior_eb_2=prior_eb[1] if len(prior_eb) > 1 else None,
+    )
+
     sub = E.compute_subtotals(eb_cons, dg_cons)
     solar = E.compute_solar(manual, "this", "next")
     common = E.compute_common(manual, "this", "next")
@@ -203,6 +247,18 @@ def build_result(db, period: UtilitiesPeriod) -> E.BookResult:
     water = E.compute_water(manual)
     charges = E.compute_charges(sub, vendor_total, manual)
 
+    # Cash-recharge confirmation: every Cash row must be explicitly considered or
+    # excluded by the FM before the book is trustworthy (resident money).
+    cash = (period.attrs or {}).get("cash_recharges") or {}
+    decisions = (period.inputs or {}).get("recharge_cash_decisions") or {}
+    cash_total = sum(len(v) for v in cash.values())
+    cash_unconfirmed = 0
+    for flat, txns in cash.items():
+        fd = decisions.get(flat) or {}
+        for t in txns:
+            if str(t.get("sl")) not in fd:
+                cash_unconfirmed += 1
+
     # cross-check flags surfaced to the UI (never silent)
     gap_sum = round(sum((r.gap or 0.0) for r in flats if r.classification == "flat"), 2)
     crosschecks = {
@@ -212,6 +268,20 @@ def build_result(db, period: UtilitiesPeriod) -> E.BookResult:
             "ok": (overall.get("loss_pct") is None or -2 <= (overall.get("loss_pct") or 0) <= 25),
         },
         "charges_xcheck": {"ok": charges.get("xcheck_ok", False)},
+        "cash_confirmed": {
+            "value": cash_unconfirmed, "total": cash_total,
+            "ok": cash_unconfirmed == 0,
+        },
+        "flat_exceptions": {
+            "value": sum(
+                1 for r in flats
+                if any(e["severity"] in ("integrity", "money") for e in r.exceptions)
+            ),
+            "ok": not any(
+                e["severity"] in ("integrity", "money")
+                for r in flats for e in r.exceptions
+            ),
+        },
     }
 
     return E.BookResult(

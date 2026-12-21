@@ -35,6 +35,7 @@ _FILL_FIELDS = {
     "total_units", "metro_water_kl", "tanker_water_kl", "metro_water_bill",
     "tanker_water_bill", "water_late_fee", "eb_late_fee", "recon_gap",
     "recharge_excludes", "recharge_remarks", "balance_open_overrides", "occupancy_remarks",
+    "recharge_cash_decisions",
 }
 _CHARGE_FIELDS = {"electricity_bill", "diesel_bill"}
 _KINDS = {"eb", "dg", "balance", "recharge"}
@@ -133,6 +134,7 @@ def get_period(society_id: UUID, pid: UUID) -> dict:
             "id": str(p.id), "period_month": p.period_month.isoformat(),
             "status": p.status, "inputs": p.inputs, "progress": p.progress,
             "files": files, "readings": readings,
+            "cash_recharges": (p.attrs or {}).get("cash_recharges", {}),
             "has_data": bool(files),
         }
 

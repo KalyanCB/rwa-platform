@@ -3,7 +3,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type {
-  SocietyResponse, UtilitiesMeterOut, UtilitiesPeriodState, UtilitiesPreview,
+  SocietyResponse, UtilitiesCashTxn, UtilitiesFlatRow, UtilitiesMeterOut,
+  UtilitiesPeriodState, UtilitiesPreview,
 } from '@rwa/api';
 
 import { api } from '../../../../src/api';
@@ -278,35 +279,149 @@ function FlatTable({ preview, cols }: {
   if (!preview) return <Text style={styles.stepHint}>No computed data yet — upload the exports first.</Text>;
   const rows = preview.flats;
   return (
-    <ScrollView horizontal style={styles.tableScroll}>
-      <View>
-        <View style={[styles.tr, styles.trHead]}>
-          <Text style={[styles.th, { width: 90 }]}>Flat</Text>
-          <Text style={[styles.th, { width: 80 }]}>Class</Text>
-          {cols.map((c) => <Text key={c.key} style={[styles.th, { width: 120 }]}>{c.label}</Text>)}
-        </View>
-        {rows.slice(0, 600).map((r) => (
-          <View key={r.flat} style={styles.tr}>
-            <Text style={[styles.td, styles.tdFlat, { width: 90 }]}>{r.flat}</Text>
-            <Text style={[styles.td, { width: 80 }]}>{r.classification}</Text>
-            {cols.map((c) => (
-              <Text key={c.key} style={[styles.td, { width: 120 }, (r as unknown as Record<string, number | null>)[c.key] === null && styles.tdMuted]}>
-                {fmt((r as unknown as Record<string, number | null>)[c.key])}
-              </Text>
-            ))}
+    <>
+      <Text style={styles.tableCount}>{rows.length} rows — scroll the page for all; scroll the table sideways for more columns.</Text>
+      <ScrollView horizontal style={styles.tableScrollX} contentContainerStyle={styles.tableBody}>
+        <View>
+          <View style={[styles.tr, styles.trHead]}>
+            <Text style={[styles.th, { width: 90 }]}>Flat</Text>
+            <Text style={[styles.th, { width: 80 }]}>Class</Text>
+            {cols.map((c) => <Text key={c.key} style={[styles.th, { width: 120 }]}>{c.label}</Text>)}
           </View>
-        ))}
-      </View>
-    </ScrollView>
+          {rows.map((r) => (
+            <View key={r.flat} style={styles.tr}>
+              <Text style={[styles.td, styles.tdFlat, { width: 90 }]}>{r.flat}</Text>
+              <Text style={[styles.td, { width: 80 }]}>{r.classification}</Text>
+              {cols.map((c) => (
+                <Text key={c.key} style={[styles.td, { width: 120 }, (r as unknown as Record<string, number | null>)[c.key] === null && styles.tdMuted]}>
+                  {fmt((r as unknown as Record<string, number | null>)[c.key])}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </>
   );
 }
 
-// ---- Step 2: Recharges ----
+// ---- Step 2: Recharges (+ Cash confirm) ----
+type CashDecision = 'consider' | 'exclude';
+
 function RechargesStep(p: StepProps) {
+  const cash = (p.period?.cash_recharges ?? {}) as Record<string, UtilitiesCashTxn[]>;
+  const flats = useMemo(() => Object.keys(cash).sort(), [cash]);
+  const inputs = (p.period?.inputs ?? {}) as Record<string, unknown>;
+  const savedDecisions = (inputs.recharge_cash_decisions ?? {}) as Record<string, Record<string, boolean>>;
+  const savedRemarks = (inputs.recharge_remarks ?? {}) as Record<string, string>;
+
+  const [decide, setDecide] = useState<Record<string, Record<string, CashDecision>>>(() => {
+    const init: Record<string, Record<string, CashDecision>> = {};
+    for (const f of flats) {
+      init[f] = {};
+      const fd = savedDecisions[f] ?? {};
+      for (const t of (cash[f] ?? [])) {
+        const v = fd[String(t.sl)];
+        if (v === true) init[f][String(t.sl)] = 'exclude';
+        else if (v === false) init[f][String(t.sl)] = 'consider';
+      }
+    }
+    return init;
+  });
+  const [remarks, setRemarks] = useState<Record<string, string>>(savedRemarks);
+
+  const totalCash = flats.reduce((n, f) => n + (cash[f]?.length ?? 0), 0);
+  const confirmed = flats.reduce((n, f) => n + Object.keys(decide[f] ?? {}).length, 0);
+  const pending = totalCash - confirmed;
+
+  const set = (flat: string, sl: number, v: CashDecision) =>
+    setDecide((d) => ({ ...d, [flat]: { ...(d[flat] ?? {}), [String(sl)]: v } }));
+
+  const save = async () => {
+    p.setBusy(true); p.setError(null);
+    try {
+      const decisions: Record<string, Record<string, boolean>> = {};
+      const excludes: Record<string, number> = {};
+      const rem: Record<string, string> = {};
+      for (const f of flats) {
+        const fd = decide[f] ?? {};
+        decisions[f] = {};
+        let ex = 0;
+        for (const t of (cash[f] ?? [])) {
+          const v = fd[String(t.sl)];
+          if (v === 'exclude') { decisions[f][String(t.sl)] = true; ex += t.amount; }
+          else if (v === 'consider') { decisions[f][String(t.sl)] = false; }
+        }
+        if (ex !== 0) excludes[f] = Math.round(ex * 100) / 100;
+        const r = (remarks[f] ?? '').trim();
+        if (r) rem[f] = r;
+      }
+      await api.admin.utilities.putInputs(p.id, p.pid, {
+        recharge_cash_decisions: decisions,
+        recharge_excludes: excludes,
+        recharge_remarks: rem,
+      });
+      await p.reloadPeriod(); p.refreshPreview();
+      p.setNotice('Cash recharge decisions saved.');
+    } catch (e) { p.setError(e instanceof Error ? e.message : 'Save failed'); }
+    finally { p.setBusy(false); }
+  };
+
   return (
     <Card style={styles.stepCard}>
-      <SubHeader title="Recharges — per flat" hint="Auto-summed from the recharge PDF. Cash / meter-swap carry-overs are handled under Recon remarks." />
-      <FlatTable preview={p.preview} cols={[{ key: 'recharge_total', label: 'Recharge ₹', money: true }]} />
+      <SubHeader title="Recharges — per flat" hint="Auto-summed from the recharge PDF. Cash rows are flagged below: Consider keeps it in the billed total, Exclude drops it (gateway-fail reversal or meter-swap carry-over). Billed ₹ updates after you save." />
+      <FlatTable preview={p.preview} cols={[{ key: 'recharge_total', label: 'Billed ₹', money: true }]} />
+
+      {totalCash > 0 ? (
+        <View style={styles.cashBox}>
+          <Text style={[styles.badgeInline, pending > 0 ? styles.badText : styles.okText]}>
+            {pending > 0
+              ? `⚠ ${pending} of ${totalCash} cash recharge(s) need your confirmation`
+              : `✓ all ${totalCash} cash recharge(s) confirmed`}
+          </Text>
+          {flats.map((f) => (
+            <View key={f} style={styles.cashFlat}>
+              <Text style={styles.cashFlatHead}>{f}</Text>
+              {(cash[f] ?? []).map((t) => {
+                const v = decide[f]?.[String(t.sl)];
+                return (
+                  <View key={t.sl} style={styles.cashRow}>
+                    <Text style={styles.cashAmt}>
+                      ₹{fmt(t.amount)}{t.date ? ` · ${t.date}` : ''}{t.recovered ? ' · recovered' : ''}
+                    </Text>
+                    {!p.locked ? (
+                      <View style={styles.toggle}>
+                        <Pressable onPress={() => set(f, t.sl, 'consider')}
+                          style={[styles.toggleBtn, v === 'consider' && styles.toggleOn]}>
+                          <Text style={[styles.toggleTxt, v === 'consider' && styles.toggleTxtOn]}>Consider</Text>
+                        </Pressable>
+                        <Pressable onPress={() => set(f, t.sl, 'exclude')}
+                          style={[styles.toggleBtn, v === 'exclude' && styles.toggleOnBad]}>
+                          <Text style={[styles.toggleTxt, v === 'exclude' && styles.toggleTxtOn]}>Exclude</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Text style={styles.cashState}>{v ?? '—'}</Text>
+                    )}
+                  </View>
+                );
+              })}
+              <TextInput
+                value={remarks[f] ?? ''}
+                onChangeText={(x) => setRemarks((r) => ({ ...r, [f]: x }))}
+                editable={!p.locked}
+                style={styles.remarkInput}
+                placeholder="Remark (e.g. meter changed, old balance ₹2350 carried over)"
+                placeholderTextColor={colors.textMuted}
+              />
+            </View>
+          ))}
+          {!p.locked ? <Button title="Save cash decisions" variant="ghost" onPress={save} loading={p.busy} /> : null}
+        </View>
+      ) : (
+        <Text style={styles.stepHint}>No cash recharges this month — nothing to confirm.</Text>
+      )}
+
       <View style={styles.actions}><Button title="Continue →" onPress={p.goNext} /></View>
     </Card>
   );
@@ -347,9 +462,16 @@ function BalancesStep(p: StepProps) {
   );
 }
 
-// ---- Step 5: Recon + occupancy remarks ----
+// ---- Step 5: Recon + exceptions ----
+const SEV_RANK: Record<string, number> = { integrity: 0, money: 1, occupancy: 2 };
+const worstSev = (f: UtilitiesFlatRow) =>
+  Math.min(9, ...(f.exceptions ?? []).map((e) => SEV_RANK[e.severity] ?? 9));
+
 function ReconStep(p: StepProps) {
-  const lowFlats = (p.preview?.flats ?? []).filter((f) => f.low_eb);
+  const flagged = (p.preview?.flats ?? [])
+    .filter((f) => (f.exceptions?.length ?? 0) > 0)
+    .sort((a, b) => worstSev(a) - worstSev(b));
+  const hardCount = flagged.filter((f) => worstSev(f) < 2).length;
   const existing = (p.period?.inputs?.occupancy_remarks ?? {}) as Record<string, string>;
   const [draft, setDraft] = useState<Record<string, string>>(existing);
   const gap = p.preview?.crosschecks?.recon_gap_total;
@@ -372,12 +494,27 @@ function ReconStep(p: StepProps) {
         { key: 'charge', label: 'Charge ₹', money: true },
         { key: 'gap', label: 'Gap ₹', money: true },
       ]} />
-      <Text style={styles.subSection}>Low-EB flats (&lt;100 units) — add an occupancy note</Text>
-      {lowFlats.length === 0 ? <Text style={styles.stepHint}>None flagged.</Text> : lowFlats.map((f) => (
-        <View key={f.flat} style={styles.remarkRow}>
-          <Text style={styles.remarkFlat}>{f.flat} · {fmt(f.eb_units)} u</Text>
+      <Text style={styles.subSection}>Exceptions — review &amp; note ({flagged.length})</Text>
+      <Text style={styles.stepHint}>
+        {hardCount > 0
+          ? `⚠ ${hardCount} integrity/wallet flag(s) — data or ₹ errors to fix. Occupancy flags just need a note.`
+          : 'Integrity & wallet flags are data/₹ errors; occupancy flags just need a note.'}
+      </Text>
+      {flagged.length === 0 ? <Text style={styles.stepHint}>None flagged.</Text> : flagged.map((f) => (
+        <View key={f.flat} style={styles.excFlat}>
+          <View style={styles.excHead}>
+            <Text style={styles.remarkFlat}>{f.flat} · {fmt(f.eb_units)} u</Text>
+            <View style={styles.excChips}>
+              {f.exceptions.map((e) => (
+                <Text key={e.code} style={[styles.excChip, e.severity === 'occupancy' ? styles.excChipSoft : styles.excChipHard]}>
+                  {e.code.replace(/_/g, ' ')}
+                </Text>
+              ))}
+            </View>
+          </View>
+          {f.exceptions.map((e) => <Text key={e.code} style={styles.excDetail}>• {e.detail}</Text>)}
           <TextInput
-            style={styles.remarkInput} placeholder="e.g. vacant / tenant moved out"
+            style={styles.remarkInput} placeholder="Note (e.g. vacant / meter faulty — ticket raised)"
             placeholderTextColor={colors.textMuted} editable={!p.locked}
             value={draft[f.flat] ?? ''}
             onChangeText={(t) => setDraft((d) => ({ ...d, [f.flat]: t }))}
@@ -675,7 +812,9 @@ const styles = StyleSheet.create({
   summaryBox: { backgroundColor: colors.inputBg, borderRadius: radius.md, padding: spacing(1.5), marginTop: spacing(1) },
   summaryText: { fontSize: 12, color: colors.textSecondary },
   warnText: { fontSize: 12, color: colors.warning, marginTop: 4 },
-  tableScroll: { maxHeight: 460, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md },
+  tableScrollX: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md },
+  tableBody: { flexDirection: 'column' },
+  tableCount: { fontSize: 12, color: colors.textMuted, marginBottom: 4 },
   tr: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },
   trHead: { backgroundColor: colors.panelElevated, position: 'relative' },
   th: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, padding: 6 },
@@ -699,4 +838,23 @@ const styles = StyleSheet.create({
   checkDot: { fontSize: 15, fontWeight: '800', width: 18 },
   checkLabel: { fontSize: 13, color: colors.textPrimary, flex: 1 },
   checkVal: { fontSize: 13, color: colors.textSecondary },
+  cashBox: { marginTop: spacing(1), borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing(1) },
+  cashFlat: { backgroundColor: colors.inputBg, borderRadius: radius.md, padding: spacing(1.5), marginTop: spacing(1), gap: 6 },
+  cashFlatHead: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
+  cashRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(2), flexWrap: 'wrap' },
+  cashAmt: { fontSize: 13, color: colors.textSecondary, flex: 1, minWidth: 180 },
+  cashState: { fontSize: 13, color: colors.textMuted, fontWeight: '700' },
+  toggle: { flexDirection: 'row', gap: 6 },
+  toggleBtn: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 6 },
+  toggleOn: { backgroundColor: '#13351f', borderColor: colors.positive },
+  toggleOnBad: { backgroundColor: '#3a1f24', borderColor: colors.negative },
+  toggleTxt: { fontSize: 12, color: colors.textSecondary, fontWeight: '700' },
+  toggleTxtOn: { color: colors.textPrimary },
+  excFlat: { backgroundColor: colors.inputBg, borderRadius: radius.md, padding: spacing(1.5), marginTop: spacing(1), gap: 4 },
+  excHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing(1), flexWrap: 'wrap' },
+  excChips: { flexDirection: 'row', gap: 4, flexWrap: 'wrap' },
+  excChip: { fontSize: 10, fontWeight: '800', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
+  excChipHard: { backgroundColor: '#3a1f24', color: colors.negative },
+  excChipSoft: { backgroundColor: colors.panelElevated, color: colors.textSecondary },
+  excDetail: { fontSize: 12, color: colors.textMuted },
 });

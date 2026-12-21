@@ -76,6 +76,7 @@ class FlatRow:
     gap: float | None = None                     # charge − monthly_consumption
     eb_remark: str = ""
     low_eb: bool = False
+    exceptions: list[dict] = field(default_factory=list)  # [{code, severity, detail}]
 
 
 @dataclass
@@ -160,6 +161,96 @@ def compute_flat_rows(
             low_eb=(cls == "flat" and eb < low_eb_threshold),
         )
         rows.append(row)
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Per-flat EB/DG exceptions (Step 5 — reconciliation flags)
+# ---------------------------------------------------------------------------
+# Deterministic, no inference. severity "integrity" (meter/data error) and
+# "money" are hard (surface a cross-check that gates a silent finalize);
+# "occupancy" is soft (prompts an FM remark, like today's EB<100).
+EXC_GAP_TOL = 20.0        # ₹ |charge − wallet-derived consumption| beyond this
+EXC_LOW_EB = 100.0        # units — low draw (occupancy), today's only flag
+EXC_ZERO_PRIOR = 50.0     # a flat that drew > this before and now reads 0 is suspicious
+EXC_SPIKE_PCT = 200.0     # EB jumped ≥ this % vs last month
+EXC_DROP_PCT = 60.0       # EB fell ≥ this % vs last month (non-zero)
+
+_SEV_RANK = {"integrity": 0, "money": 1, "occupancy": 2}
+
+
+def compute_flat_exceptions(
+    rows: list[FlatRow],
+    *,
+    prior_eb: dict[str, float] | None = None,     # last month's EB units per flat
+    prior_eb_2: dict[str, float] | None = None,   # two months ago
+    gap_tol: float = EXC_GAP_TOL,
+    low_eb: float = EXC_LOW_EB,
+) -> list[FlatRow]:
+    """Attach a deterministic exception list to each FLAT row (in place + returned).
+
+    Integrity/money flags are data or ₹ errors; occupancy flags prompt an FM
+    remark. Month-on-month flags (spike / drop / stuck-at-zero) are only emitted
+    when prior-month EB is available (from the carried-forward history).
+    """
+    prior_eb = prior_eb or {}
+    prior_eb_2 = prior_eb_2 or {}
+    for r in rows:
+        if r.classification != "flat":
+            continue
+        exc: list[dict] = []
+        eb, dg = r.eb_units, r.dg_units
+        pe = prior_eb.get(r.flat)
+        pe2 = prior_eb_2.get(r.flat)
+
+        # --- integrity (hard) ---
+        if eb is not None and eb < 0:
+            exc.append({"code": "eb_reversed", "severity": "integrity",
+                        "detail": "EB meter went backwards — reset/rollover/swap"})
+        if dg is not None and dg < 0:
+            exc.append({"code": "dg_reversed", "severity": "integrity",
+                        "detail": "DG meter went backwards — reset/rollover/swap"})
+        if r.gap is not None and abs(r.gap) > gap_tol:
+            exc.append({"code": "recon_gap", "severity": "integrity",
+                        "detail": f"Charge vs wallet mismatch ₹{r.gap:.0f} (> ₹{gap_tol:.0f})"})
+
+        # stuck / faulty meter: was drawing, now flat-zero (and stayed zero)
+        stuck = False
+        if eb == 0 and pe is not None:
+            if pe == 0 and pe2 is not None and pe2 > EXC_ZERO_PRIOR:
+                exc.append({"code": "stuck_zero", "severity": "integrity",
+                            "detail": "Zero a 2nd month after real use — likely meter fault"})
+                stuck = True
+            elif pe > EXC_ZERO_PRIOR:
+                exc.append({"code": "dropped_to_zero", "severity": "integrity",
+                            "detail": f"Dropped to 0 from {pe:.0f}u last month — check meter"})
+                stuck = True
+
+        # --- money (hard) ---
+        if r.closing_balance is not None and r.closing_balance < 0:
+            exc.append({"code": "wallet_overdrawn", "severity": "money",
+                        "detail": f"Closing wallet ₹{r.closing_balance:.0f} (below 0)"})
+
+        # --- occupancy (soft) ---
+        if eb == 0 and not stuck:
+            exc.append({"code": "zero_draw", "severity": "occupancy",
+                        "detail": "No EB consumption this month"})
+        elif eb is not None and 0 < eb < low_eb:
+            exc.append({"code": "low_draw", "severity": "occupancy",
+                        "detail": f"EB {eb:.0f}u (< {low_eb:.0f})"})
+
+        # month-on-month swing (needs history, non-zero base, non-zero now)
+        if eb is not None and pe is not None and pe > 0 and eb > 0:
+            pct = (eb - pe) / pe * 100.0
+            if pct >= EXC_SPIKE_PCT:
+                exc.append({"code": "mom_spike", "severity": "occupancy",
+                            "detail": f"EB up {pct:.0f}% vs last month ({pe:.0f}→{eb:.0f}u)"})
+            elif pct <= -EXC_DROP_PCT:
+                exc.append({"code": "mom_drop", "severity": "occupancy",
+                            "detail": f"EB down {abs(pct):.0f}% vs last month ({pe:.0f}→{eb:.0f}u)"})
+
+        exc.sort(key=lambda e: _SEV_RANK.get(e["severity"], 9))
+        r.exceptions = exc
     return rows
 
 

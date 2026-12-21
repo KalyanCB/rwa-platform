@@ -110,13 +110,15 @@ def build_book(
     ws = sheet("Recon",
                ["Flat / Meter", "Class", f"EB Units ({mono})", f"DG Units ({mono})",
                 "Opening \u20b9", "Closing \u20b9", "Recharge \u20b9",
-                "Monthly Consumption \u20b9", "Charge \u20b9", "Gap \u20b9", "Remark"],
-               [16, 11, 13, 13, 12, 12, 12, 18, 16, 11, 30])
+                "Monthly Consumption \u20b9", "Charge \u20b9", "Gap \u20b9", "Remark", "Flags"],
+               [16, 11, 13, 13, 12, 12, 12, 18, 16, 11, 30, 34])
     for i, fr in enumerate(flats_sorted):
         r = i + 2
+        exc = getattr(fr, "exceptions", None) or []
+        hard = any(e.get("severity") in ("integrity", "money") for e in exc)
         txt(ws, r, 1, fr.flat, b=True)
         txt(ws, r, 2, fr.classification)
-        val(ws, r, 3, fr.eb_units, fill=_WARN if fr.low_eb else None)
+        val(ws, r, 3, fr.eb_units, fill=_WARN if (fr.low_eb or exc) else None)
         val(ws, r, 4, fr.dg_units)
         val(ws, r, 5, fr.opening_balance, _MONEY)
         val(ws, r, 6, fr.closing_balance, _MONEY)
@@ -126,6 +128,7 @@ def build_book(
         formula(ws, r, 10, f"=I{r}-H{r}", _MONEY)                 # gap = charge - monthly
         txt(ws, r, 11, fr.eb_remark or fr.recharge_remark
             or ("LOW EB \u2014 occupancy?" if fr.low_eb else ""))
+        txt(ws, r, 12, ("\u26a0 " if hard else "") + "; ".join(e.get("code", "") for e in exc))
     recon_last = len(flats_sorted) + 1
 
     # ---- EB Mthly / DG Mthly — SUMIF subtotals ----
