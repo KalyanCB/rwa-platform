@@ -25,8 +25,6 @@ def upgrade() -> None:
     op.execute("UPDATE issue_items SET status = 'new' WHERE status = 'not_started'")
     op.execute("UPDATE issue_items SET status = 'job_done' WHERE status = 'awaiting_mc_approval'")
     op.execute("UPDATE issue_items SET status = 'verified' WHERE status = 'completed'")
-    op.execute("UPDATE issue_items SET status_from = 'new' WHERE status_from = 'not_started'")
-    op.execute("UPDATE issue_items SET status_to = 'new' WHERE status_to = 'not_started'")
     op.execute("UPDATE issue_item_events SET status_from = 'new' WHERE status_from = 'not_started'")
     op.execute("UPDATE issue_item_events SET status_to = 'new' WHERE status_to = 'not_started'")
     op.execute("UPDATE issue_item_events SET status_from = 'job_done' WHERE status_from = 'awaiting_mc_approval'")
