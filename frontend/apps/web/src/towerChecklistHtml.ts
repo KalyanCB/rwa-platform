@@ -1,8 +1,9 @@
 import { LE_LOGO_DATA_URI } from './brandLogo';
 
 // Self-contained, branded end-of-day checklist report for a whole tower / the common area.
-// Opens in its own tab as plain HTML (independent of the app's RN-Web styles) so it prints
-// cleanly to A4 and shares well on WhatsApp. HK Supervisor / AFM+ take this at day's end.
+// Opens in its own tab as plain HTML (independent of the app's RN-Web styles). Tuned to print
+// to A4 compactly — a dense floor table + a photo grid — so a whole tower fits ~2 pages
+// (duplex/back-to-back). HK Supervisor / AFM+ take this at day's end.
 
 const esc = (s: string) =>
   String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -17,6 +18,7 @@ export interface TowerChecklistFloor {
   obs: number;
   photos: number;
   remarks: { task: string; status: string; remark?: string | null; photos: number }[];
+  photoUris?: string[];      // embedded evidence photos (data URIs) for this floor
 }
 
 export interface TowerChecklistData {
@@ -44,29 +46,36 @@ export function towerChecklistHtml(d: TowerChecklistData): string {
   const pct = d.total > 0 ? Math.round((d.covered / d.total) * 100) : 0;
   const title = `${d.groupName} — Checklist`;
 
-  const floorBlock = (f: TowerChecklistFloor) => {
+  // One compact table row per floor: status, tasks done, who, and a condensed notes/flags cell.
+  const floorRow = (f: TowerChecklistFloor) => {
     const exc = f.remarks.filter((r) => r.status !== 'completed' || (r.remark && r.remark.trim()) || r.photos > 0);
-    const chips = [
-      `${f.done}/${f.total} done`,
-      f.performer ? esc(f.performer) : '',
-      f.obs > 0 ? `${f.obs} open fix${f.obs > 1 ? 'es' : ''}` : '',
-      f.photos > 0 ? `${f.photos} photo${f.photos > 1 ? 's' : ''}` : '',
-    ].filter(Boolean).map((c) => `<span class="chip">${c}</span>`).join('');
-    const remarks = exc.length
-      ? `<ul class="rmk">${exc.map((r) =>
-          `<li><b>${esc(r.task)}</b>${r.status !== 'completed' ? ` <i>(${esc(STATUS_WORD[r.status] ?? r.status)})</i>` : ''}` +
-          `${r.remark && r.remark.trim() ? ` — “${esc(r.remark)}”` : ''}${r.photos > 0 ? ` 📷×${r.photos}` : ''}</li>`,
-        ).join('')}</ul>`
-      : '<div class="allok">✓ All tasks done, nothing flagged</div>';
+    const flags: string[] = [];
+    if (f.note && f.note.trim()) flags.push(`<b>Note:</b> ${esc(f.note)}`);
+    for (const r of exc) {
+      flags.push(
+        `${esc(r.task)}${r.status !== 'completed' ? ` <i>(${esc(STATUS_WORD[r.status] ?? r.status)})</i>` : ''}` +
+        `${r.remark && r.remark.trim() ? ` — “${esc(r.remark)}”` : ''}${r.photos > 0 ? ` 📷×${r.photos}` : ''}`,
+      );
+    }
+    if (f.obs > 0) flags.push(`<span class="warn">${f.obs} open fix${f.obs > 1 ? 'es' : ''}</span>`);
+    const cell = flags.length
+      ? flags.join('<span class="sep"> · </span>')
+      : '<span class="ok">✓ all done</span>';
     return (
-      `<div class="floor">` +
-      `<div class="fhead"><span class="fname">${esc(f.name)}</span><span class="fstatus s-${esc(f.status)}">${esc(STATUS_WORD[f.status] ?? f.status)}</span></div>` +
-      `<div class="chips">${chips}</div>` +
-      (f.note && f.note.trim() ? `<div class="note"><b>Round note:</b> ${esc(f.note)}</div>` : '') +
-      remarks +
-      `</div>`
+      `<tr>` +
+      `<td class="fn">${esc(f.name)}</td>` +
+      `<td><span class="st s-${esc(f.status)}">${esc(STATUS_WORD[f.status] ?? f.status)}</span></td>` +
+      `<td class="num">${f.done}/${f.total}</td>` +
+      `<td class="by">${esc(f.performer ?? '—')}</td>` +
+      `<td class="fl">${cell}</td>` +
+      `</tr>`
     );
   };
+
+  // Photo gallery: every embedded photo, captioned with its floor, small so many fit per row.
+  const gallery = d.floors.flatMap((f) =>
+    (f.photoUris ?? []).map((uri) => `<figure class="ph"><img src="${uri}" alt=""/><figcaption>${esc(f.name)}</figcaption></figure>`),
+  ).join('');
 
   const coverageList = (label: string, names: string[], cls: string) =>
     names.length ? `<div class="cov ${cls}"><b>${esc(label)}:</b> ${names.map(esc).join(', ')}</div>` : '';
@@ -80,42 +89,56 @@ export function towerChecklistHtml(d: TowerChecklistData): string {
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>${esc(title)} · ${esc(d.day)}</title>
 <style>
-  :root{ --ink:#172031; --muted:#5b6b82; --line:#e4e8ef; --accent:#0E8A6E; --warn:#C0392B; }
+  :root{ --ink:#172031; --muted:#5b6b82; --line:#d7deea; --accent:#0E8A6E; --warn:#C0392B; }
   *{ box-sizing:border-box; }
-  body{ margin:0; background:#eef1f5; color:#172031; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; }
-  .sheet{ max-width:440px; margin:0 auto; background:#fff; padding:18px 18px 28px; }
-  header{ display:flex; align-items:center; gap:12px; border-bottom:2px solid var(--accent); padding-bottom:12px; }
-  header img{ width:46px; height:46px; border-radius:8px; }
-  .htxt h1{ margin:0; font-size:18px; }
-  .htxt .sub{ color:#5b6b82; font-size:12px; margin-top:2px; }
-  .bar{ display:flex; gap:8px; margin:14px 0; }
-  .stat{ flex:1; border:1px solid var(--line); border-radius:10px; padding:10px; text-align:center; }
-  .stat .v{ font-size:20px; font-weight:800; color:var(--accent); }
-  .stat .l{ font-size:11px; color:#5b6b82; margin-top:2px; }
-  .signoff{ border-radius:8px; padding:9px 12px; font-size:13px; font-weight:700; margin-bottom:14px; }
+  html,body{ margin:0; }
+  body{ background:#eef1f5; color:#172031; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:12px; }
+  .sheet{ max-width:900px; margin:0 auto; background:#fff; padding:16px 20px 24px; }
+  header{ display:flex; align-items:center; gap:12px; border-bottom:2px solid var(--accent); padding-bottom:10px; }
+  header img{ width:40px; height:40px; border-radius:7px; }
+  .htxt h1{ margin:0; font-size:17px; }
+  .htxt .sub{ color:var(--muted); font-size:11.5px; margin-top:2px; }
+  .bar{ display:flex; gap:8px; margin:10px 0; }
+  .stat{ flex:1; border:1px solid var(--line); border-radius:8px; padding:7px; text-align:center; }
+  .stat .v{ font-size:16px; font-weight:800; color:var(--accent); }
+  .stat .l{ font-size:10px; color:var(--muted); margin-top:1px; }
+  .signoff{ border-radius:7px; padding:7px 10px; font-size:12px; font-weight:700; margin-bottom:10px; }
   .signoff.ok{ background:#e7f6f0; color:#0E7A5F; border:1px solid #0E8A6E55; }
   .signoff.pend{ background:#fff4e5; color:#9a6a1e; border:1px solid #d9a24a66; }
-  .floor{ border:1px solid var(--line); border-radius:10px; padding:11px 12px; margin-bottom:10px; }
-  .fhead{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
-  .fname{ font-weight:800; font-size:15px; }
-  .fstatus{ font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:#eef1f5; color:#5b6b82; }
-  .fstatus.s-completed,.fstatus.s-verified{ background:#e7f6f0; color:#0E7A5F; }
-  .fstatus.s-in_progress,.fstatus.s-live,.fstatus.s-open{ background:#eaf3fb; color:#1C6EA4; }
-  .chips{ margin:7px 0; display:flex; flex-wrap:wrap; gap:5px; }
-  .chip{ font-size:11px; background:#f3f5f8; border:1px solid var(--line); color:#415067; border-radius:6px; padding:2px 7px; }
-  .note{ font-size:12.5px; background:#f7f9fb; border-radius:6px; padding:7px 9px; margin:6px 0; }
-  ul.rmk{ margin:6px 0 0; padding-left:18px; }
-  ul.rmk li{ font-size:12.5px; margin-bottom:3px; }
-  .allok{ font-size:12.5px; color:#0E7A5F; margin-top:4px; }
-  .cov{ font-size:12.5px; margin:4px 0; }
+  .sechead{ font-size:12px; font-weight:800; margin:12px 0 6px; color:#415067; text-transform:uppercase; letter-spacing:.3px; }
+  table.ftab{ width:100%; border-collapse:collapse; }
+  table.ftab th{ text-align:left; font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; border-bottom:1px solid var(--line); padding:4px 6px; }
+  table.ftab td{ font-size:11.5px; border-bottom:1px solid #eef1f5; padding:4px 6px; vertical-align:top; }
+  table.ftab tr{ break-inside:avoid; }
+  td.fn{ font-weight:700; white-space:nowrap; }
+  td.num{ text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  td.by{ color:#415067; white-space:nowrap; }
+  td.fl{ color:#2a3647; }
+  .st{ font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px; background:#eef1f5; color:var(--muted); white-space:nowrap; }
+  .st.s-completed,.st.s-verified{ background:#e7f6f0; color:#0E7A5F; }
+  .st.s-in_progress,.st.s-live,.st.s-open{ background:#eaf3fb; color:#1C6EA4; }
+  .ok{ color:#0E7A5F; }
+  .warn{ color:var(--warn); font-weight:700; }
+  .sep{ color:#aab4c2; }
+  .cov{ font-size:11.5px; margin:3px 0; }
   .cov.miss{ color:var(--warn); }
-  .sechead{ font-size:13px; font-weight:800; margin:16px 0 8px; color:#415067; }
+  .gal{ display:flex; flex-wrap:wrap; gap:7px; }
+  figure.ph{ margin:0; width:92px; break-inside:avoid; }
+  figure.ph img{ width:92px; height:92px; object-fit:cover; border-radius:6px; border:1px solid var(--line); display:block; }
+  figure.ph figcaption{ font-size:9px; color:var(--muted); margin-top:2px; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .btns{ position:sticky; bottom:0; display:flex; gap:10px; padding:12px 0 0; background:linear-gradient(180deg,transparent,#fff 30%); }
-  .btn{ flex:1; border:0; border-radius:10px; padding:12px; font-size:14px; font-weight:800; cursor:pointer; }
+  .btn{ flex:1; border:0; border-radius:10px; padding:11px; font-size:14px; font-weight:800; cursor:pointer; }
   .btn.print{ background:#172031; color:#fff; }
   .btn.share{ background:var(--accent); color:#fff; }
-  .foot{ color:#8a97a8; font-size:10.5px; text-align:center; margin-top:16px; }
-  @media print{ body{ background:#fff; } .sheet{ max-width:none; } .btns{ display:none; } }
+  .foot{ color:#8a97a8; font-size:10px; text-align:center; margin-top:12px; }
+  @page{ size:A4; margin:9mm; }
+  @media print{
+    body{ background:#fff; font-size:11px; }
+    .sheet{ max-width:none; width:100%; padding:0; }
+    .btns{ display:none; }
+    .sechead{ margin:9px 0 5px; }
+    figure.ph{ width:84px; } figure.ph img{ width:84px; height:84px; }
+  }
 </style></head>
 <body><div class="sheet">
   <header>
@@ -128,10 +151,15 @@ export function towerChecklistHtml(d: TowerChecklistData): string {
     <div class="stat"><div class="v">${d.floors.length}</div><div class="l">With a round</div></div>
   </div>
   ${signoff}
-  ${d.floors.length ? `<div class="sechead">Rounds taken</div>${d.floors.map(floorBlock).join('')}` : '<div class="note">No rounds taken yet.</div>'}
+  ${d.floors.length
+    ? `<div class="sechead">Rounds taken</div>` +
+      `<table class="ftab"><thead><tr><th>Area / floor</th><th>Status</th><th>Tasks</th><th>By</th><th>Notes &amp; flags</th></tr></thead>` +
+      `<tbody>${d.floors.map(floorRow).join('')}</tbody></table>`
+    : '<div class="cov">No rounds taken yet.</div>'}
   ${(d.confirmed.length || d.missing.length) ? '<div class="sechead">Coverage</div>' : ''}
   ${coverageList('Confirmed with staff (no round)', d.confirmed, 'conf')}
   ${coverageList('Not visited', d.missing, 'miss')}
+  ${gallery ? `<div class="sechead">Photos</div><div class="gal">${gallery}</div>` : ''}
   <div class="btns">
     <button class="btn print" onclick="window.print()">🖨 Print / Save PDF</button>
     <button class="btn share" onclick="shareIt()">↗ Share</button>

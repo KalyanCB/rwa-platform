@@ -37,6 +37,14 @@ function PhotoThumb({ societyId, photoKey, onOpen }: { societyId: string; photoK
 const isException = (e: ChecklistEntryOut): boolean =>
   e.status !== 'completed' || !!(e.remarks && e.remarks.trim()) || (e.photos?.length ?? 0) > 0;
 
+const blobToDataUrl = (b: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onloadend = () => resolve(r.result as string);
+    r.onerror = reject;
+    r.readAsDataURL(b);
+  });
+
 export default function TowerReview() {
   const router = useRouter();
   const { id, key } = useLocalSearchParams<{ id: string; key: string }>();
@@ -56,6 +64,7 @@ export default function TowerReview() {
   const [error, setError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);   // enlarged photo uri
   const [day, setDay] = useState<string>('');
+  const [printing, setPrinting] = useState(false);
 
   const isCommon = key === 'common';
 
@@ -104,32 +113,53 @@ export default function TowerReview() {
   };
 
   // End-of-day printable / shareable checklist for the whole tower (or common area).
-  const printReport = () => {
-    if (!group) return;
-    const floors: TowerChecklistFloor[] = group.floors
-      .filter((f) => f.has_round && f.submission_id && details[f.submission_id as string])
-      .map((f) => {
-        const sub = details[f.submission_id as string] as ChecklistSubmissionDetail;
-        return {
-          name: f.name, status: sub.status, performer: sub.performer,
-          done: sub.completed_count, total: sub.entry_count, note: sub.notes,
-          obs: f.observations_open, photos: sub.photos?.length ?? 0,
-          remarks: sub.entries.map((e) => ({
-            task: e.task_text ?? 'Task', status: e.status, remark: e.remarks, photos: e.photos?.length ?? 0,
-          })),
-        };
-      });
-    const nv = group.floors.filter((f) => !f.has_round);
-    openChecklistReport(towerChecklistHtml({
-      societyName: society?.name ?? 'Society', groupName: group.name, day,
-      covered: group.covered, total: group.total, roundsDone: group.rounds_done,
-      verified: group.verify_status === 'verified', verifiedBy: group.verified_by,
-      verifiedAt: group.verified_at ? dtIST(group.verified_at) : null,
-      floors,
-      confirmed: nv.filter((f) => f.confirmed).map((f) => f.name),
-      missing: nv.filter((f) => !f.confirmed).map((f) => f.name),
-      takenBy: me?.name ?? null,
-    }));
+  // Photos are fetched and embedded as data URIs so the standalone report tab shows them
+  // (a bare <img> to the authed upload endpoint would 401). Deduped per floor.
+  const printReport = async () => {
+    if (!group || printing) return;
+    setPrinting(true); setError(null);
+    try {
+      const withRound = group.floors.filter(
+        (f) => f.has_round && f.submission_id && details[f.submission_id as string],
+      );
+      const floors: TowerChecklistFloor[] = await Promise.all(
+        withRound.map(async (f) => {
+          const sub = details[f.submission_id as string] as ChecklistSubmissionDetail;
+          const keys = Array.from(new Set<string>([
+            ...(sub.photos ?? []),
+            ...sub.entries.flatMap((e) => e.photos ?? []),
+          ]));
+          const photoUris = (await Promise.all(
+            keys.map((k) =>
+              api.admin.fetchReadingPhoto(id as string, k).then(blobToDataUrl).catch(() => null)),
+          )).filter((u): u is string => !!u);
+          return {
+            name: f.name, status: sub.status, performer: sub.performer,
+            done: sub.completed_count, total: sub.entry_count, note: sub.notes,
+            obs: f.observations_open, photos: sub.photos?.length ?? 0,
+            remarks: sub.entries.map((e) => ({
+              task: e.task_text ?? 'Task', status: e.status, remark: e.remarks, photos: e.photos?.length ?? 0,
+            })),
+            photoUris,
+          };
+        }),
+      );
+      const nv = group.floors.filter((f) => !f.has_round);
+      openChecklistReport(towerChecklistHtml({
+        societyName: society?.name ?? 'Society', groupName: group.name, day,
+        covered: group.covered, total: group.total, roundsDone: group.rounds_done,
+        verified: group.verify_status === 'verified', verifiedBy: group.verified_by,
+        verifiedAt: group.verified_at ? dtIST(group.verified_at) : null,
+        floors,
+        confirmed: nv.filter((f) => f.confirmed).map((f) => f.name),
+        missing: nv.filter((f) => !f.confirmed).map((f) => f.name),
+        takenBy: me?.name ?? null,
+      }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not build the report');
+    } finally {
+      setPrinting(false);
+    }
   };
 
   if (loading) {
@@ -183,8 +213,8 @@ export default function TowerReview() {
       ]} />
       <View style={styles.titleRow}>
         <Text style={styles.title}>{group.name}</Text>
-        <Pressable onPress={printReport} style={styles.printBtn}>
-          <Text style={styles.printTx}>🖨 Print / Share</Text>
+        <Pressable onPress={printReport} disabled={printing} style={styles.printBtn}>
+          <Text style={styles.printTx}>{printing ? '… building' : '🖨 Print / Share'}</Text>
         </Pressable>
       </View>
       <Text style={styles.subtitle}>
