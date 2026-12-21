@@ -159,6 +159,9 @@ export default function IssueTracker() {
             <View style={[styles.roleChip, { backgroundColor: ROLE_COLOR[it.owner_role] ?? colors.border }]}>
               <Text style={styles.roleChipTx}>{it.owner_role}</Text>
             </View>
+            {it.source === 'round' ? (
+              <View style={styles.roundChip}><Text style={styles.roundChipTx}>⟳ ROUNDS</Text></View>
+            ) : null}
             {it.assignee ? <Text style={styles.assignee}>→ {it.assignee}</Text> : null}
           </View>
           <View style={styles.cardTopRight}>
@@ -430,6 +433,9 @@ function DetailModal({ societyId, item, members, canManage, onClose, onChanged, 
         <View style={[styles.roleChip, { backgroundColor: ROLE_COLOR[item.owner_role] ?? colors.border }]}><Text style={styles.roleChipTx}>{item.owner_role}</Text></View>
         <Text style={styles.metaTx}>{statusLabel(item.status)}</Text>
         {item.category ? <Text style={styles.metaTx}>· {item.category}</Text> : null}
+        {item.source === 'round' ? (
+          <View style={styles.roundChip}><Text style={styles.roundChipTx}>⟳ ROUNDS/CHECKLIST</Text></View>
+        ) : null}
         {item.assignee ? <Text style={styles.metaTx}>· {item.assignee}</Text> : null}
         <Text style={styles.metaTx}>· {item.priority}</Text>
         {item.due_date ? <Text style={styles.metaTx}>· due {fmtISTDate(item.due_date)}</Text> : null}
@@ -586,6 +592,8 @@ const styles = StyleSheet.create({
   ageBadgeTx: { color: '#0b1016', fontSize: 10, fontWeight: '800' },
   roleChip: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },
   roleChipTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
+  roundChip: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1, backgroundColor: 'rgba(221,107,32,0.18)', borderWidth: 1, borderColor: '#dd6b20' },
+  roundChipTx: { color: '#f6a35c', fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
   prioDot: { width: 10, height: 10, borderRadius: 5 },
   catTag: { color: colors.textMuted, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
   cardTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },

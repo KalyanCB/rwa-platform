@@ -1902,6 +1902,8 @@ export interface IssueItemOut {
   raised_by: string | null;
   display_order: number;
   category: string | null;
+  source: string | null;         // "round" = raised during a checklist/round, else manual
+  round_location: string | null; // the round's location (tower/floor) when source="round"
   status_since: string | null;
   last_update: string | null;
   last_update_by: string | null;
@@ -1923,6 +1925,9 @@ export interface IssueItemCreate {
   priority?: string;
   due_date?: string | null;
   status?: string;
+  source?: string | null;             // "round" marks a checklist/round-raised issue
+  round_location?: string | null;
+  round_submission_id?: string | null;
 }
 export interface IssueItemEdit {
   title?: string;

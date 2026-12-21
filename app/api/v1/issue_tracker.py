@@ -75,6 +75,8 @@ def _item_out(it: IssueItem) -> IssueItemOut:
         owner_role=it.owner_role, assignee=it.assignee, assignee_person_id=it.assignee_person_id,
         priority=it.priority, due_date=it.due_date, raised_by=it.raised_by,
         display_order=it.display_order, category=(it.attrs or {}).get("category"),
+        source=(it.attrs or {}).get("source"),
+        round_location=(it.attrs or {}).get("round_location"),
         status_since=it.status_since,
         last_update=it.last_update, last_update_by=it.last_update_by,
         last_update_at=it.last_update_at, completed_at=it.completed_at, completed_by=it.completed_by,
@@ -192,18 +194,28 @@ def create_item(society_id: UUID, payload: IssueItemCreate,
     _validate_owner(payload.owner_role)
     with tenant_session(society_id) as db:
         actor = _actor(db, principal)
+        attrs: dict = {}
+        if payload.category:
+            attrs["category"] = payload.category
+        if payload.source:
+            attrs["source"] = payload.source          # "round" = raised during a checklist/round
+        if payload.round_location:
+            attrs["round_location"] = payload.round_location
+        if payload.round_submission_id:
+            attrs["round_submission_id"] = str(payload.round_submission_id)
         it = IssueItem(
             society_id=society_id, title=payload.title, description=payload.description,
             status=payload.status, owner_role=payload.owner_role, assignee=payload.assignee,
             assignee_person_id=payload.assignee_person_id, priority=payload.priority,
             due_date=payload.due_date, raised_by=actor,
             status_since=datetime.now(timezone.utc),
-            attrs={"category": payload.category} if payload.category else {},
+            attrs=attrs,
         )
         _enforce_mc_lane(it)  # awaiting-MC items must be owned by MC
         db.add(it)
         db.flush()
-        _log(db, society_id, it, actor, kind="created", note=f"Raised by {actor}",
+        note = f"Raised by {actor}" + (f" during {payload.round_location} round" if payload.source == "round" and payload.round_location else (" from a checklist round" if payload.source == "round" else ""))
+        _log(db, society_id, it, actor, kind="created", note=note,
              status_to=it.status, owner_to=it.owner_role)
         db.flush()
         return _detail(db, it)

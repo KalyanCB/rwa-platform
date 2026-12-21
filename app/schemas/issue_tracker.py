@@ -18,6 +18,11 @@ class IssueItemCreate(BaseModel):
     priority: str = "med"
     due_date: date | None = None
     status: str = "not_started"
+    # Origin — how the issue was raised. source="round" marks a checklist/round-raised
+    # issue (vs manual); round_location + round_submission_id link it back to the round.
+    source: str | None = None
+    round_location: str | None = None
+    round_submission_id: UUID | None = None
 
 
 class IssueItemUpdate(BaseModel):
@@ -76,6 +81,8 @@ class IssueItemOut(BaseModel):
     raised_by: str | None
     display_order: int
     category: str | None
+    source: str | None            # "round" = raised during a checklist/round, else manual
+    round_location: str | None    # the round's location (tower/floor) when source="round"
     status_since: datetime | None
     last_update: str | None
     last_update_by: str | None

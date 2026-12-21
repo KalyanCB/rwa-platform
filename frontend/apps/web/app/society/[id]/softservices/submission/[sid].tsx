@@ -53,6 +53,7 @@ export default function SubmissionDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [obsText, setObsText] = useState('');
   const [obsSev, setObsSev] = useState('normal');
+  const [obsKind, setObsKind] = useState<'observation' | 'issue'>('observation');
   const [obsBusy, setObsBusy] = useState(false);
   const [obsMsg, setObsMsg] = useState<string | null>(null);
 
@@ -75,18 +76,37 @@ export default function SubmissionDetailScreen() {
     finally { setBusy(false); }
   };
 
+  // Severity → issue priority
+  const SEV_TO_PRIO: Record<string, string> = { low: 'low', normal: 'med', high: 'high' };
+
   const raiseObservation = async () => {
     if (!id || !sub || !obsText.trim()) return;
     setObsBusy(true); setError(null); setObsMsg(null);
     try {
-      await api.admin.createChecklistObservation(id, {
-        text: obsText.trim(), severity: obsSev,
-        cluster_id: sub.cluster_id, sub_cluster_id: sub.sub_cluster_id, section_id: sub.section_id,
-        submission_id: sub.id, location_label: sub.location_label,
-        raised_by: me?.name ?? null, assigned_to: sub.performer ?? null,
-      });
-      setObsText(''); setObsSev('normal');
-      setObsMsg('Observation raised — added to the HK fix-list.');
+      if (obsKind === 'issue') {
+        // Promote to the Issue Tracker, tagged as raised in a round/checklist.
+        const loc = sub.location_label ?? sub.template_name ?? null;
+        await api.admin.createIssueItem(id, {
+          title: obsText.trim(),
+          owner_role: 'FM',
+          priority: SEV_TO_PRIO[obsSev] ?? 'med',
+          category: loc,
+          source: 'round',
+          round_location: loc,
+          round_submission_id: sub.id,
+        });
+        setObsText(''); setObsSev('normal');
+        setObsMsg('Issue raised — tracked in the Issue Tracker (Rounds/Checklist).');
+      } else {
+        await api.admin.createChecklistObservation(id, {
+          text: obsText.trim(), severity: obsSev,
+          cluster_id: sub.cluster_id, sub_cluster_id: sub.sub_cluster_id, section_id: sub.section_id,
+          submission_id: sub.id, location_label: sub.location_label,
+          raised_by: me?.name ?? null, assigned_to: sub.performer ?? null,
+        });
+        setObsText(''); setObsSev('normal');
+        setObsMsg('Observation raised — added to the HK fix-list.');
+      }
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to raise'); }
     finally { setObsBusy(false); }
   };
@@ -174,14 +194,23 @@ export default function SubmissionDetailScreen() {
 
       {canVerify && (
         <Card style={{ marginBottom: spacing(2) }}>
-          <Text style={styles.notesLabel}>Raise observation → HK fix-list</Text>
-          <Field label="" value={obsText} onChangeText={(t) => { setObsText(t); setObsMsg(null); }} placeholder="e.g. Brass lamp not polished; redo exit gate sweep" multiline />
+          <Text style={styles.notesLabel}>Raise from this round</Text>
+          <View style={styles.kindRow}>
+            <Button title="Observation" variant={obsKind === 'observation' ? 'primary' : 'ghost'} onPress={() => { setObsKind('observation'); setObsMsg(null); }} />
+            <Button title="Issue" variant={obsKind === 'issue' ? 'primary' : 'ghost'} onPress={() => { setObsKind('issue'); setObsMsg(null); }} />
+          </View>
+          <Text style={styles.kindHint}>
+            {obsKind === 'issue'
+              ? 'Issue → tracked in the Issue Tracker (tagged Rounds/Checklist), managed to closure by FM/CRM/MC.'
+              : 'Observation → added to the HK fix-list for the housekeeping round.'}
+          </Text>
+          <Field label="" value={obsText} onChangeText={(t) => { setObsText(t); setObsMsg(null); }} placeholder={obsKind === 'issue' ? 'e.g. Lift 3 door sensor intermittent' : 'e.g. Brass lamp not polished; redo exit gate sweep'} multiline />
           <View style={styles.sevRow}>
             {(['low', 'normal', 'high'] as const).map((s) => (
               <Button key={s} title={s} variant={obsSev === s ? 'primary' : 'ghost'} onPress={() => setObsSev(s)} />
             ))}
           </View>
-          <Button title={obsBusy ? 'Raising…' : 'Raise observation'} onPress={raiseObservation} loading={obsBusy} disabled={obsBusy || !obsText.trim()} />
+          <Button title={obsBusy ? 'Raising…' : obsKind === 'issue' ? 'Raise issue' : 'Raise observation'} onPress={raiseObservation} loading={obsBusy} disabled={obsBusy || !obsText.trim()} />
           {obsMsg ? <Text style={styles.obsOk}>{obsMsg}</Text> : null}
         </Card>
       )}
@@ -228,6 +257,8 @@ const styles = StyleSheet.create({
   stOpen: { backgroundColor: colors.warning },
   stVerified: { backgroundColor: colors.positive },
   sevRow: { flexDirection: 'row', gap: spacing(1), marginVertical: spacing(1) },
+  kindRow: { flexDirection: 'row', gap: spacing(1), marginTop: spacing(1) },
+  kindHint: { color: colors.textMuted, fontSize: 12, marginTop: spacing(0.75), marginBottom: spacing(0.5), fontStyle: 'italic' },
   obsOk: { color: colors.positive, fontSize: 13, marginTop: spacing(1) },
   statusTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
   photoRow: { flexDirection: 'row', gap: spacing(1), flexWrap: 'wrap', marginTop: spacing(1) },
