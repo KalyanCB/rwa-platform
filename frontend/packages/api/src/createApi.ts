@@ -11,6 +11,7 @@ import type {
   InventoryReceiptCreate,
   InventoryReceiptOut,
   InventoryDecisionIn,
+  InventoryInsightsOut,
   InventorySummaryOut,
   AdminLoginRequest,
   AdminMe,
@@ -391,6 +392,7 @@ export interface RwaApi {
     // Store & Inventory (department store: HK now, MEP next)
     inventory: {
       summary: (societyId: string, department?: string) => Promise<InventorySummaryOut>;
+      insights: (societyId: string, params?: { department?: string; window?: number }) => Promise<InventoryInsightsOut>;
       listItems: (societyId: string, params?: { department?: string; active?: boolean; low?: boolean }) => Promise<InventoryItemOut[]>;
       createItem: (societyId: string, body: InventoryItemCreate) => Promise<InventoryItemOut>;
       editItem: (societyId: string, itemId: string, body: InventoryItemUpdate) => Promise<InventoryItemOut>;
@@ -785,6 +787,13 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
       inventory: {
         summary: (societyId, department) =>
           client.get<InventorySummaryOut>(`${s(societyId)}/inventory-summary${department ? `?department=${encodeURIComponent(department)}` : ''}`),
+        insights: (societyId, params) => {
+          const q = new URLSearchParams();
+          if (params?.department) q.set('department', params.department);
+          if (params?.window) q.set('window', String(params.window));
+          const qs = q.toString();
+          return client.get<InventoryInsightsOut>(`${s(societyId)}/inventory-insights${qs ? `?${qs}` : ''}`);
+        },
         listItems: (societyId, params) => {
           const q = new URLSearchParams();
           if (params?.department) q.set('department', params.department);

@@ -28,6 +28,8 @@ export type {
   InventoryReceiptCreate,
   InventoryReceiptOut,
   InventorySummaryOut,
+  InventoryInsightItemOut,
+  InventoryInsightsOut,
 } from './types';
 export type {
   AdminContact,

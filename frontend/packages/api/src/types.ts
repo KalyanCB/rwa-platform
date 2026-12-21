@@ -2187,3 +2187,28 @@ export interface InventorySummaryOut {
   open_indents: number;
   pending_receipts: number;
 }
+
+export interface InventoryInsightItemOut {
+  item_id: string;
+  name: string;
+  category: string | null;
+  subcategory: string | null;
+  unit: string;
+  on_hand: number;
+  consumed_30d: number;
+  consumed_prev_30d: number;
+  consumed_90d: number;
+  avg_daily: number;
+  days_cover: number | null;
+  trend: 'accelerating' | 'steady' | 'slowing' | 'idle';
+  status: 'out' | 'depleting' | 'watch' | 'ok';
+}
+
+export interface InventoryInsightsOut {
+  window_days: number;
+  generated_at: string;
+  items: InventoryInsightItemOut[];
+  out_count: number;
+  depleting_count: number;
+  fast_burn_count: number;
+}

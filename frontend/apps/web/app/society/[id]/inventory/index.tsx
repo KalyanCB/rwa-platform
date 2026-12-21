@@ -3,8 +3,8 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type {
-  InventoryIndentOut, InventoryItemOut, InventoryReceiptOut, InventorySummaryOut,
-  InventoryWithdrawalOut, SocietyResponse,
+  InventoryIndentOut, InventoryInsightsOut, InventoryItemOut, InventoryReceiptOut,
+  InventorySummaryOut, InventoryWithdrawalOut, SocietyResponse,
 } from '@rwa/api';
 
 import { api } from '../../../../src/api';
@@ -14,7 +14,8 @@ import { dtIST } from '../../../../src/datetime';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 
-type Tab = 'stock' | 'withdrawals' | 'indents' | 'arrivals';
+type Tab = 'stock' | 'insights' | 'withdrawals' | 'indents' | 'arrivals';
+type StockFilter = 'all' | 'low' | 'out';
 type CartMode = 'withdraw' | 'indent' | 'receipt';
 
 const STATUS_COLOR: Record<string, string> = {
@@ -22,6 +23,18 @@ const STATUS_COLOR: Record<string, string> = {
   open: colors.accent, received: colors.positive, closed: colors.textMuted, cancelled: colors.textMuted,
 };
 const fmtQty = (q: number) => (Number.isInteger(q) ? String(q) : q.toFixed(2));
+
+const INSIGHT_STATUS: Record<string, { color: string; label: string }> = {
+  out: { color: colors.negative, label: 'Out of stock' },
+  depleting: { color: colors.negative, label: 'Depleting' },
+  watch: { color: colors.warning, label: 'Watch' },
+  ok: { color: colors.textMuted, label: 'OK' },
+};
+const TREND_GLYPH: Record<string, string> = {
+  accelerating: '▲ rising', steady: '→ steady', slowing: '▼ easing', idle: '· idle',
+};
+const coverLabel = (d: number | null) =>
+  d == null ? 'no recent use' : d >= 999 ? '>2y cover' : `${fmtQty(d)}d cover`;
 
 // ── Cart modal: pick items + qty for a withdrawal / indent / receipt ────────────
 function CartModal({ items, mode, onClose, onSubmit }: {
@@ -100,7 +113,10 @@ export default function InventoryHome() {
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
   const role = me?.role ?? '';
-  const canWithdraw = privileged || ['HK Supervisor', 'AFM', 'FM', 'CRM'].includes(role);
+  // MEP disciplines draw from their own store the way HK Supervisor draws from HK's
+  // (mirrors INVENTORY_WITHDRAW_ROLES / _MEP_STORE_ROLES on the backend).
+  const MEP_STORE_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'STP Operator', 'Gas Operator', 'Fire Operator'];
+  const canWithdraw = privileged || ['HK Supervisor', 'AFM', 'FM', 'CRM', ...MEP_STORE_ROLES].includes(role);
   const canApprove = privileged || ['AFM', 'FM', 'CRM'].includes(role);
   const canIndent = privileged || ['AFM', 'FM'].includes(role);
   const canReceipt = privileged || ['AFM', 'FM', 'CRM'].includes(role);
@@ -108,7 +124,6 @@ export default function InventoryHome() {
 
   // Which department store(s) this user sees. MEP disciplines → their own MEP store;
   // HK staff → HK; the ops chain (FM/AFM/CRM/MC/SO) + privileged → both (a toggle).
-  const MEP_STORE_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'STP Operator', 'Gas Operator', 'Fire Operator'];
   const seesBoth = privileged || ['AFM', 'FM', 'CRM', 'MC', 'Security Officer'].includes(role);
   const depts: string[] = seesBoth ? ['HK', 'MEP'] : MEP_STORE_ROLES.includes(role) ? ['MEP'] : ['HK'];
   const [dept, setDept] = useState<string>(depts[0] as string);
@@ -124,6 +139,9 @@ export default function InventoryHome() {
   const [busy, setBusy] = useState<string | null>(null);
   const [cart, setCart] = useState<CartMode | null>(null);
   const [itemSearch, setItemSearch] = useState('');
+  const [catFilter, setCatFilter] = useState<string>('all');
+  const [stockFilter, setStockFilter] = useState<StockFilter>('all');
+  const [insights, setInsights] = useState<InventoryInsightsOut | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -136,9 +154,11 @@ export default function InventoryHome() {
       api.admin.inventory.listWithdrawals(id, { department: dept }),
       api.admin.inventory.listIndents(id, { department: dept }),
       api.admin.inventory.listReceipts(id, { department: dept }),
+      api.admin.inventory.insights(id, { department: dept }),
     ])
-      .then(([soc, sm, its, wds, inds, rcs]) => {
-        setSociety(soc); setSummary(sm); setItems(its); setWithdrawals(wds); setIndents(inds); setReceipts(rcs);
+      .then(([soc, sm, its, wds, inds, rcs, ins]) => {
+        setSociety(soc); setSummary(sm); setItems(its); setWithdrawals(wds);
+        setIndents(inds); setReceipts(rcs); setInsights(ins);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
@@ -158,8 +178,10 @@ export default function InventoryHome() {
     try { await fn(); load(); } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); } finally { setBusy(null); }
   };
 
+  const alertCount = (insights?.out_count ?? 0) + (insights?.depleting_count ?? 0);
   const tabs: { key: Tab; label: string; badge?: number }[] = [
     { key: 'stock', label: 'Stock' },
+    { key: 'insights', label: 'Insights', badge: alertCount },
     { key: 'withdrawals', label: 'Withdrawals', badge: summary?.pending_withdrawals },
     { key: 'indents', label: 'Indents', badge: summary?.open_indents },
     { key: 'arrivals', label: 'Arrivals', badge: summary?.pending_receipts },
@@ -168,7 +190,13 @@ export default function InventoryHome() {
   const lineList = (lines: { item_name: string; qty: number; unit: string }[]) =>
     lines.map((l, i) => `${l.item_name} ×${fmtQty(l.qty)}${l.unit ? ` ${l.unit}` : ''}`).join(' · ');
 
-  const stockItems = items.filter((it) => it.name.toLowerCase().includes(itemSearch.toLowerCase()));
+  const categories = Array.from(new Set(items.map((it) => it.category).filter(Boolean))) as string[];
+  const stockItems = items.filter((it) =>
+    it.name.toLowerCase().includes(itemSearch.toLowerCase())
+    && (catFilter === 'all' || it.category === catFilter)
+    && (stockFilter === 'all'
+      || (stockFilter === 'out' && it.on_hand <= 0)
+      || (stockFilter === 'low' && it.low)));
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -187,7 +215,7 @@ export default function InventoryHome() {
       {depts.length > 1 && (
         <View style={styles.deptRow}>
           {depts.map((dp) => (
-            <Pressable key={dp} onPress={() => { setDept(dp); setTab('stock'); setItemSearch(''); }}
+            <Pressable key={dp} onPress={() => { setDept(dp); setTab('stock'); setItemSearch(''); setCatFilter('all'); setStockFilter('all'); }}
               style={[styles.deptBtn, dept === dp && styles.deptBtnOn]}>
               <Text style={[styles.deptTx, dept === dp && styles.deptTxOn]}>{dp} store</Text>
             </Pressable>
@@ -223,6 +251,26 @@ export default function InventoryHome() {
               </View>
               <TextInput style={styles.search} placeholder="Search items…" placeholderTextColor={colors.textMuted}
                 value={itemSearch} onChangeText={setItemSearch} />
+              <View style={styles.filterRow}>
+                {([['all', 'All'], ['low', 'Low'], ['out', 'Out']] as [StockFilter, string][]).map(([k, lbl]) => (
+                  <Pressable key={k} onPress={() => setStockFilter(k)} style={[styles.chip, stockFilter === k && styles.chipOn]}>
+                    <Text style={[styles.chipTx, stockFilter === k && styles.chipTxOn]}>{lbl}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              {categories.length > 1 && (
+                <View style={styles.filterRow}>
+                  <Pressable onPress={() => setCatFilter('all')} style={[styles.chip, catFilter === 'all' && styles.chipOn]}>
+                    <Text style={[styles.chipTx, catFilter === 'all' && styles.chipTxOn]}>All categories</Text>
+                  </Pressable>
+                  {categories.map((c) => (
+                    <Pressable key={c} onPress={() => setCatFilter(c)} style={[styles.chip, catFilter === c && styles.chipOn]}>
+                      <Text style={[styles.chipTx, catFilter === c && styles.chipTxOn]}>{c}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              <Text style={styles.countLine}>{stockItems.length} of {items.length} items</Text>
               <Card>
                 {stockItems.map((it, i) => {
                   const showHeader = !!it.category && it.category !== stockItems[i - 1]?.category;
@@ -242,6 +290,56 @@ export default function InventoryHome() {
                   );
                 })}
                 {stockItems.length === 0 && <Text style={styles.muted}>No items.</Text>}
+              </Card>
+            </>
+          )}
+
+          {/* INSIGHTS — burn rate + depletion alerts */}
+          {tab === 'insights' && insights && (
+            <>
+              <View style={styles.alertRow}>
+                <View style={[styles.alertTile, { borderColor: colors.negative }]}>
+                  <Text style={[styles.alertN, { color: colors.negative }]}>{insights.out_count}</Text>
+                  <Text style={styles.alertL}>Out of stock</Text>
+                </View>
+                <View style={[styles.alertTile, { borderColor: colors.negative }]}>
+                  <Text style={[styles.alertN, { color: colors.negative }]}>{insights.depleting_count}</Text>
+                  <Text style={styles.alertL}>Depleting (&lt;14d)</Text>
+                </View>
+                <View style={[styles.alertTile, { borderColor: colors.accent }]}>
+                  <Text style={[styles.alertN, { color: colors.accent }]}>{insights.fast_burn_count}</Text>
+                  <Text style={styles.alertL}>Burn rising</Text>
+                </View>
+              </View>
+              <Text style={styles.countLine}>
+                Days-of-cover = stock ÷ recent daily use, over the last {insights.window_days} days. Rank: most urgent first.
+              </Text>
+              <Card>
+                {insights.items.filter((r) => r.status !== 'ok' || r.consumed_30d > 0).map((r, i) => {
+                  const st = INSIGHT_STATUS[r.status] ?? { color: colors.textMuted, label: r.status };
+                  return (
+                    <View key={r.item_id} style={[styles.insRow, i > 0 && styles.itemRowBorder]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.itemName}>{r.name}</Text>
+                        <Text style={styles.itemCat}>
+                          {r.category ? `${r.category} · ` : ''}{coverLabel(r.days_cover)} · {TREND_GLYPH[r.trend]}
+                        </Text>
+                        <Text style={styles.insBurn}>
+                          this month {fmtQty(r.consumed_30d)} {r.unit} · prev {fmtQty(r.consumed_prev_30d)} {r.unit}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <View style={[styles.badge, { borderColor: st.color }]}>
+                          <Text style={[styles.badgeTx, { color: st.color }]}>{st.label}</Text>
+                        </View>
+                        <Text style={[styles.insOnHand, r.on_hand <= 0 && { color: colors.negative }]}>{fmtQty(r.on_hand)} {r.unit}</Text>
+                      </View>
+                    </View>
+                  );
+                })}
+                {insights.items.filter((r) => r.status !== 'ok' || r.consumed_30d > 0).length === 0 && (
+                  <Text style={styles.muted}>No usage yet — alerts appear as withdrawals are recorded.</Text>
+                )}
               </Card>
             </>
           )}
@@ -370,6 +468,19 @@ const styles = StyleSheet.create({
   itemName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   itemCat: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
   catHeader: { color: colors.accent, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: spacing(1.5), marginBottom: spacing(0.5), paddingTop: spacing(1), borderTopWidth: 1, borderTopColor: colors.border },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(0.75), marginBottom: spacing(1) },
+  chip: { paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.6), borderRadius: 999, borderWidth: 1, borderColor: colors.border },
+  chipOn: { backgroundColor: colors.panelElevated, borderColor: colors.accent },
+  chipTx: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  chipTxOn: { color: colors.accent },
+  countLine: { color: colors.textMuted, fontSize: 11, marginBottom: spacing(1) },
+  alertRow: { flexDirection: 'row', gap: spacing(1), marginBottom: spacing(1.5) },
+  alertTile: { flex: 1, borderWidth: 1, borderRadius: radius.md, padding: spacing(1.25), alignItems: 'center' },
+  alertN: { fontSize: 22, fontWeight: '800' },
+  alertL: { color: colors.textMuted, fontSize: 10.5, marginTop: 2, textAlign: 'center' },
+  insRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: spacing(1.25), gap: spacing(1) },
+  insBurn: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+  insOnHand: { color: colors.textPrimary, fontSize: 14, fontWeight: '800', marginTop: spacing(0.5) },
   itemQty: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', minWidth: 38, textAlign: 'right' },
   itemUnit: { color: colors.textMuted, fontSize: 12, minWidth: 34 },
   lowPill: { borderWidth: 1, borderColor: colors.warning, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },

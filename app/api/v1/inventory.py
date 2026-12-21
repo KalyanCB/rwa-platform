@@ -12,7 +12,7 @@ a denormalized on_hand is kept on the item for cheap reads. Two chains move stoc
 Everything is society-scoped (RLS) and department-tagged.
 """
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
 
@@ -50,6 +50,8 @@ from app.schemas.inventory import (
     DecisionIn,
     IndentCreate,
     IndentOut,
+    InsightItemOut,
+    InventoryInsightsOut,
     InventorySummaryOut,
     ItemCreate,
     ItemOut,
@@ -624,4 +626,84 @@ def summary(society_id: UUID, department: str | None = None) -> InventorySummary
         return InventorySummaryOut(
             items=len(items), low_stock=low, pending_withdrawals=pend_w,
             open_indents=open_i, pending_receipts=pend_r,
+        )
+
+
+# ── Insights (burn rate + depletion alerts from the ledger) ───────────────────
+@router.get("/societies/{society_id}/inventory-insights", response_model=InventoryInsightsOut,
+            dependencies=[Depends(require_inventory_view)])
+def insights(society_id: UUID, department: str | None = None,
+             window: int = Query(90, ge=30, le=365)) -> InventoryInsightsOut:
+    """Per-item burn rate, days-of-cover and a month-over-month trend, from the
+    approved-withdrawal ledger. Drives the depleting / out / fast-burn alerts."""
+    now = datetime.now(timezone.utc)
+    w30, w60, wwin = now - timedelta(days=30), now - timedelta(days=60), now - timedelta(days=window)
+    with tenant_session(society_id) as db:
+        itq = select(InventoryItem).where(InventoryItem.active.is_(True))
+        if department:
+            itq = itq.where(InventoryItem.department == department)
+        items = db.execute(itq.order_by(InventoryItem.display_order)).scalars().all()
+
+        # Sum consumption (withdrawals are stored as negative deltas) per item per window.
+        def _consumed(since: datetime, until: datetime | None = None):
+            q = (
+                select(InventoryStockTxn.item_id, func.coalesce(func.sum(-InventoryStockTxn.delta), 0))
+                .where(InventoryStockTxn.kind == "withdrawal", InventoryStockTxn.at >= since)
+            )
+            if until is not None:
+                q = q.where(InventoryStockTxn.at < until)
+            q = q.group_by(InventoryStockTxn.item_id)
+            return {r[0]: float(r[1]) for r in db.execute(q).all()}
+
+        c30 = _consumed(w30)
+        cprev = _consumed(w60, w30)          # the 30 days before the last 30
+        cwin = _consumed(wwin)
+        days = max((now - wwin).days, 1)
+
+        rows: list[InsightItemOut] = []
+        out_n = dep_n = fast_n = 0
+        for it in items:
+            on_hand = _f(it.on_hand)
+            burn30 = c30.get(it.id, 0.0)
+            burnprev = cprev.get(it.id, 0.0)
+            burnwin = cwin.get(it.id, 0.0)
+            avg_daily = burnwin / days
+            days_cover = (on_hand / avg_daily) if avg_daily > 0 else None
+
+            if burn30 == 0 and burnprev == 0:
+                trend = "idle"
+            elif burn30 > burnprev * 1.3:
+                trend = "accelerating"
+            elif burn30 < burnprev * 0.7:
+                trend = "slowing"
+            else:
+                trend = "steady"
+
+            if on_hand <= 0:
+                status = "out"; out_n += 1
+            elif days_cover is not None and days_cover < 14:
+                status = "depleting"; dep_n += 1
+            elif days_cover is not None and days_cover < 30:
+                status = "watch"
+            else:
+                status = "ok"
+            if burn30 > 0 and trend == "accelerating":
+                fast_n += 1
+
+            rows.append(InsightItemOut(
+                item_id=it.id, name=it.name, category=it.category, subcategory=it.subcategory,
+                unit=it.unit, on_hand=on_hand, consumed_30d=burn30, consumed_prev_30d=burnprev,
+                consumed_90d=burnwin, avg_daily=round(avg_daily, 3),
+                days_cover=round(days_cover, 1) if days_cover is not None else None,
+                trend=trend, status=status,
+            ))
+
+        # Most urgent first: out, then fewest days of cover, then biggest recent burn.
+        _rank = {"out": 0, "depleting": 1, "watch": 2, "ok": 3}
+        rows.sort(key=lambda r: (_rank[r.status],
+                                 r.days_cover if r.days_cover is not None else 1e9,
+                                 -r.consumed_30d))
+        return InventoryInsightsOut(
+            window_days=window, generated_at=now, items=rows,
+            out_count=out_n, depleting_count=dep_n, fast_burn_count=fast_n,
         )

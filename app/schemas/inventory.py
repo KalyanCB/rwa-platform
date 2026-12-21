@@ -159,3 +159,29 @@ class InventorySummaryOut(BaseModel):
     pending_withdrawals: int
     open_indents: int
     pending_receipts: int
+
+
+# ── Insights (burn rate / depletion alerts) ──────────────────────────────────
+class InsightItemOut(BaseModel):
+    item_id: UUID
+    name: str
+    category: str | None
+    subcategory: str | None
+    unit: str
+    on_hand: float
+    consumed_30d: float          # units withdrawn in the last 30 days
+    consumed_prev_30d: float     # the 30 days before that (for the trend)
+    consumed_90d: float
+    avg_daily: float             # mean daily burn over the window
+    days_cover: float | None     # on_hand / avg_daily; None when there is no burn
+    trend: str                   # accelerating | steady | slowing | idle
+    status: str                  # out | depleting | watch | ok
+
+
+class InventoryInsightsOut(BaseModel):
+    window_days: int
+    generated_at: datetime
+    items: list[InsightItemOut]
+    out_count: int
+    depleting_count: int
+    fast_burn_count: int
