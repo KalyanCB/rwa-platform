@@ -106,6 +106,13 @@ export default function InventoryHome() {
   const canReceipt = privileged || ['AFM', 'FM', 'CRM'].includes(role);
   const canReceiptApprove = privileged; // MC / committee / admin
 
+  // Which department store(s) this user sees. MEP disciplines → their own MEP store;
+  // HK staff → HK; the ops chain (FM/AFM/CRM/MC/SO) + privileged → both (a toggle).
+  const MEP_STORE_ROLES = ['MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'STP Operator', 'Gas Operator', 'Fire Operator'];
+  const seesBoth = privileged || ['AFM', 'FM', 'CRM', 'MC', 'Security Officer'].includes(role);
+  const depts: string[] = seesBoth ? ['HK', 'MEP'] : MEP_STORE_ROLES.includes(role) ? ['MEP'] : ['HK'];
+  const [dept, setDept] = useState<string>(depts[0] as string);
+
   const [society, setSociety] = useState<SocietyResponse | null>(null);
   const [tab, setTab] = useState<Tab>('stock');
   const [summary, setSummary] = useState<InventorySummaryOut | null>(null);
@@ -123,22 +130,26 @@ export default function InventoryHome() {
     if (!id) return;
     setLoading(true);
     Promise.all([
-      api.admin.getSociety(id), api.admin.inventory.summary(id), api.admin.inventory.listItems(id),
-      api.admin.inventory.listWithdrawals(id), api.admin.inventory.listIndents(id), api.admin.inventory.listReceipts(id),
+      api.admin.getSociety(id),
+      api.admin.inventory.summary(id, dept),
+      api.admin.inventory.listItems(id, { department: dept }),
+      api.admin.inventory.listWithdrawals(id, { department: dept }),
+      api.admin.inventory.listIndents(id, { department: dept }),
+      api.admin.inventory.listReceipts(id, { department: dept }),
     ])
       .then(([soc, sm, its, wds, inds, rcs]) => {
         setSociety(soc); setSummary(sm); setItems(its); setWithdrawals(wds); setIndents(inds); setReceipts(rcs);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, dept]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const submitCart = async (lines: { item_id: string; qty: number }[], meta: { purpose?: string; vendor?: string }) => {
     if (!id || !cart) return;
-    if (cart === 'withdraw') await api.admin.inventory.createWithdrawal(id, { purpose: meta.purpose, lines });
-    else if (cart === 'indent') await api.admin.inventory.createIndent(id, { vendor: meta.vendor, lines });
-    else await api.admin.inventory.createReceipt(id, { vendor: meta.vendor, lines });
+    if (cart === 'withdraw') await api.admin.inventory.createWithdrawal(id, { department: dept, purpose: meta.purpose, lines });
+    else if (cart === 'indent') await api.admin.inventory.createIndent(id, { department: dept, vendor: meta.vendor, lines });
+    else await api.admin.inventory.createReceipt(id, { department: dept, vendor: meta.vendor, lines });
     load();
   };
 
@@ -168,10 +179,21 @@ export default function InventoryHome() {
       <View style={styles.headRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Store & Inventory</Text>
-          <Text style={styles.subtitle}>HK material stock · withdrawals · procurement</Text>
+          <Text style={styles.subtitle}>{dept === 'MEP' ? 'MEP' : 'HK'} material stock · withdrawals · procurement</Text>
         </View>
         <Pressable onPress={load}><Text style={styles.refresh}>↻</Text></Pressable>
       </View>
+
+      {depts.length > 1 && (
+        <View style={styles.deptRow}>
+          {depts.map((dp) => (
+            <Pressable key={dp} onPress={() => { setDept(dp); setTab('stock'); setItemSearch(''); }}
+              style={[styles.deptBtn, dept === dp && styles.deptBtnOn]}>
+              <Text style={[styles.deptTx, dept === dp && styles.deptTxOn]}>{dp} store</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       <ErrorText>{error}</ErrorText>
 
       {summary && (
@@ -325,6 +347,11 @@ const styles = StyleSheet.create({
   stat: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing(1.25), alignItems: 'center' },
   statV: { color: colors.textPrimary, fontSize: 20, fontWeight: '800' },
   statL: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+  deptRow: { flexDirection: 'row', gap: spacing(0.75), marginTop: spacing(1), marginBottom: spacing(0.5) },
+  deptBtn: { flex: 1, paddingVertical: spacing(1), borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
+  deptBtnOn: { backgroundColor: colors.panelElevated, borderColor: colors.accent },
+  deptTx: { color: colors.textSecondary, fontSize: 14, fontWeight: '800' },
+  deptTxOn: { color: colors.accent },
   tabs: { flexDirection: 'row', gap: spacing(0.5), marginBottom: spacing(1.5), flexWrap: 'wrap' },
   tab: { paddingHorizontal: spacing(1.5), paddingVertical: spacing(0.75), borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border },
   tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },

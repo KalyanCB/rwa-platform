@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-UNITS = ("nos", "ltr", "kg", "packet", "set", "box", "roll", "pair")
+UNITS = ("nos", "ltr", "kg", "packet", "set", "box", "roll", "pair", "mtr", "feet", "ml")
 
 
 # ── Items ────────────────────────────────────────────────────────────────────

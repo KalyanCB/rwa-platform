@@ -36,8 +36,10 @@ const STAFF_ROLES = ['FM', 'AFM', 'Security Officer', 'CRM', 'MC'];
 const FINANCE_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant', 'Security Officer'];
 // Monthly Utilities Book gate: the FM/Accountant chain who build & sign the book.
 const UTILITIES_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant'];
-// Store & Inventory gate: HK Supervisor (draws materials) + the ops chain who approve/procure.
-const INVENTORY_ROLES = ['HK Supervisor', 'AFM', 'FM', 'CRM', 'MC', 'Security Officer'];
+// Store & Inventory gate: HK Supervisor + MEP disciplines (draw from their own dept store)
+// + the ops chain who approve/procure.
+const INVENTORY_ROLES = ['HK Supervisor', 'AFM', 'FM', 'CRM', 'MC', 'Security Officer',
+  'MEP', 'MEP Supervisor', 'Plumber', 'Electrician', 'STP Operator', 'Gas Operator', 'Fire Operator'];
 
 // One glyph per section — shared between the console tiles and the hamburger menu.
 const SECTION_ICONS: Record<string, IconName> = {

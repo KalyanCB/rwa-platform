@@ -452,8 +452,10 @@ def require_issue_raise(request: Request, principal: Principal = Depends(get_pri
 # approved by AFM/FM/CRM. Indents (procurement) are raised by AFM/FM and flow through
 # the material finance workflow. Receipts (GRN) are logged by AFM/FM/CRM and approved
 # (stock added) by MC / committee. Item registry edits are AFM/FM (+committee).
-INVENTORY_VIEW_ROLES = {"HK Supervisor", "AFM", "FM", "CRM", "MC", "Security Officer"}
-INVENTORY_WITHDRAW_ROLES = {"HK Supervisor", "AFM", "FM", "CRM"}
+# MEP discipline roles use their own (department='MEP') store the same way HK Supervisor uses HK's.
+_MEP_STORE_ROLES = {"MEP", "MEP Supervisor", "Plumber", "Electrician", "STP Operator", "Gas Operator", "Fire Operator"}
+INVENTORY_VIEW_ROLES = {"HK Supervisor", "AFM", "FM", "CRM", "MC", "Security Officer"} | _MEP_STORE_ROLES
+INVENTORY_WITHDRAW_ROLES = {"HK Supervisor", "AFM", "FM", "CRM"} | _MEP_STORE_ROLES
 INVENTORY_APPROVE_ROLES = {"AFM", "FM", "CRM"}
 INVENTORY_INDENT_ROLES = {"AFM", "FM"}
 INVENTORY_RECEIPT_ROLES = {"AFM", "FM", "CRM"}
