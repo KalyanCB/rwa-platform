@@ -220,6 +220,7 @@ export type {
   ChecklistCoverageTower,
   ChecklistCoverageCell,
   ConsolidatedFloor,
+  ConsolidatedRound,
   ConsolidatedGroup,
   ConsolidatedOut,
   DayPlanItemOut,

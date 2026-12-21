@@ -4,8 +4,9 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-STATUSES = ("not_started", "in_progress", "awaiting_mc_approval", "completed")
+STATUSES = ("new", "in_progress", "job_done", "verified")
 OWNER_ROLES = ("AFM", "FM", "CRM", "MC")
+DEPARTMENTS = ("Fire", "MEP", "Security", "Admin")
 
 
 class IssueItemCreate(BaseModel):
@@ -15,9 +16,11 @@ class IssueItemCreate(BaseModel):
     assignee: str | None = None
     assignee_person_id: UUID | None = None
     category: str | None = None
+    department: str | None = None
+    photos: list[str] = []
     priority: str = "med"
     due_date: date | None = None
-    status: str = "not_started"
+    status: str = "new"
     # Origin — how the issue was raised. source="round" marks a checklist/round-raised
     # issue (vs manual); round_location + round_submission_id link it back to the round.
     source: str | None = None
@@ -31,6 +34,8 @@ class IssueItemUpdate(BaseModel):
     priority: str | None = None
     due_date: date | None = None
     category: str | None = None
+    department: str | None = None
+    photos: list[str] | None = None
     assignee: str | None = None
     assignee_person_id: UUID | None = None
 
@@ -81,6 +86,8 @@ class IssueItemOut(BaseModel):
     raised_by: str | None
     display_order: int
     category: str | None
+    department: str | None
+    photos: list[str] = []
     source: str | None            # "round" = raised during a checklist/round, else manual
     round_location: str | None    # the round's location (tower/floor) when source="round"
     status_since: datetime | None

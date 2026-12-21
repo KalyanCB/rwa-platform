@@ -22,8 +22,12 @@ class IssueItem(Base, UUIDPrimaryKeyMixin, TimestampMixin, SocietyScopedMixin):
 
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # not_started | in_progress | awaiting_mc_approval | completed
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="not_started")
+    # new | in_progress | job_done | verified
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="new")
+    # responsible department: Fire | MEP | Security | Admin (null = unspecified)
+    department: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # photos attached when the issue was raised / updated — list of reading-upload storage keys
+    photos: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     # who holds it now: AFM | FM | CRM | MC
     owner_role: Mapped[str] = mapped_column(String(16), nullable=False, default="FM")
     assignee: Mapped[str | None] = mapped_column(String(120), nullable=True)      # person name/label

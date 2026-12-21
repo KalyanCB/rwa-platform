@@ -405,6 +405,18 @@ class StaffInsightsOut(BaseModel):
 
 
 # ── Daily Consolidated Checklist (per tower + common area) ──────────────────────
+class ConsolidatedRound(BaseModel):
+    """One HK round on a floor/spot today. A floor can have several (a re-clean after
+    sign-off); they are preserved and appended rather than overwriting each other."""
+    submission_id: UUID
+    status: str = "live"               # open|live|verified
+    completed: int = 0
+    total: int = 0
+    performer: str | None = None
+    performer_role: str | None = None
+    performed_at: datetime | None = None
+
+
 class ConsolidatedFloor(BaseModel):
     """A floor (tower) or spot (common). If it had an HK round, carries that round's data;
     otherwise it offers a 'Confirmed with staff' toggle."""
@@ -413,13 +425,18 @@ class ConsolidatedFloor(BaseModel):
     name: str
     level_index: int = 0
     has_round: bool = False
-    status: str = "none"               # none|open|live|verified
+    status: str = "none"               # none|open|live|verified — the LATEST round's state
     submission_id: UUID | None = None
     completed: int = 0
     total: int = 0
     performer: str | None = None
     performer_role: str | None = None  # HK Supervisor | AFM | FM | CRM | …
     observations_open: int = 0
+    # every round today, oldest→newest — a later round is appended, not overwritten; an
+    # earlier verified round is preserved here even after a fresh round reopens the floor.
+    rounds: list[ConsolidatedRound] = []
+    rounds_count: int = 0
+    prior_verified: bool = False       # an earlier round today was already verified
     # confirm toggle (floors without a round)
     confirmed: bool = False
     confirmed_by: str | None = None

@@ -11,20 +11,24 @@ import { api } from '../../../../src/api';
 import { Breadcrumb } from '../../../../src/Breadcrumb';
 import { Button, Card, DateField, ErrorText } from '../../../../src/components';
 import { fmtIST, fmtISTDate } from '../../../../src/datetime';
+import { PhotoThumb } from '../../../../src/PhotoThumb';
+import { pickImages } from '../../../../src/pickImages';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 import { DragItem, DropZone } from '../../../../src/WebDnd';
 
 const COLUMNS = [
-  { key: 'not_started', label: 'Not Started' },
+  { key: 'new', label: 'New' },
   { key: 'in_progress', label: 'In Progress' },
-  { key: 'awaiting_mc_approval', label: 'Awaiting MC Approval' },
-  { key: 'completed', label: 'Completed' },
+  { key: 'job_done', label: 'Job Done' },
+  { key: 'verified', label: 'Verified' },
 ] as const;
 const ROLES = ['AFM', 'FM', 'CRM', 'MC'] as const;
+const DEPARTMENTS = ['Fire', 'MEP', 'Security', 'Admin'] as const;
 const PRIORITIES = ['low', 'med', 'high'] as const;
 
 const ROLE_COLOR: Record<string, string> = { AFM: '#6c7a89', FM: '#3d8fd1', CRM: '#9b59b6', MC: '#3dba7a' };
+const DEPT_COLOR: Record<string, string> = { Fire: '#e05252', MEP: '#3d8fd1', Security: '#9b59b6', Admin: '#6c7a89' };
 const PRIO_COLOR: Record<string, string> = { low: '#5c6d82', med: '#d4a017', high: '#e05252' };
 const statusLabel = (k: string) => COLUMNS.find((c) => c.key === k)?.label ?? k;
 
@@ -70,7 +74,7 @@ export default function IssueTracker() {
   const [members, setMembers] = useState<MemberOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<string>('not_started');
+  const [tab, setTab] = useState<string>('new');
   const [view, setView] = useState<'board' | 'inbox' | 'completed'>('board');
   const [detail, setDetail] = useState<IssueItemDetail | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -129,7 +133,7 @@ export default function IssueTracker() {
   // Completed, newest-completed first — the column shows the latest 5, the rest live in the table
   const completedSorted = useMemo(() => {
     const ts = (it: IssueItemOut) => new Date(it.completed_at ?? it.created_at).getTime();
-    return (byStatus['completed'] ?? []).slice().sort((a, b) => ts(b) - ts(a));
+    return (byStatus['verified'] ?? []).slice().sort((a, b) => ts(b) - ts(a));
   }, [byStatus]);
   const COMPLETED_ON_BOARD = 5;
 
@@ -159,6 +163,11 @@ export default function IssueTracker() {
             <View style={[styles.roleChip, { backgroundColor: ROLE_COLOR[it.owner_role] ?? colors.border }]}>
               <Text style={styles.roleChipTx}>{it.owner_role}</Text>
             </View>
+            {it.department ? (
+              <View style={[styles.deptChip, { backgroundColor: (DEPT_COLOR[it.department] ?? colors.border) + '22', borderColor: DEPT_COLOR[it.department] ?? colors.border }]}>
+                <Text style={[styles.deptChipTx, { color: DEPT_COLOR[it.department] ?? colors.textPrimary }]}>{it.department}</Text>
+              </View>
+            ) : null}
             {it.source === 'round' ? (
               <View style={styles.roundChip}><Text style={styles.roundChipTx}>⟳ ROUNDS</Text></View>
             ) : null}
@@ -179,13 +188,14 @@ export default function IssueTracker() {
           </Text>
         ) : null}
         {it.due_date ? <Text style={styles.cardDue}>Due {fmtISTDate(it.due_date)}</Text> : null}
+        {it.photos && it.photos.length > 0 ? <Text style={styles.catTag}>📷 {it.photos.length}</Text> : null}
       </Pressable>
     </DragItem>
     );
   };
 
   const column = (c: (typeof COLUMNS)[number]) => {
-    const isCompleted = c.key === 'completed';
+    const isCompleted = c.key === 'verified';
     const full = isCompleted ? completedSorted : (byStatus[c.key] ?? []);
     const list = isCompleted ? full.slice(0, COMPLETED_ON_BOARD) : full;
     const hidden = full.length - list.length;
@@ -200,7 +210,7 @@ export default function IssueTracker() {
           {list.map(card)}
           {isCompleted && (
             <Pressable onPress={() => setView('completed')} style={styles.viewAll}>
-              <Text style={styles.viewAllTx}>{hidden > 0 ? `View all ${full.length} completed →` : 'View completed list →'}</Text>
+              <Text style={styles.viewAllTx}>{hidden > 0 ? `View all ${full.length} verified →` : 'View verified list →'}</Text>
             </Pressable>
           )}
         </View>
@@ -291,9 +301,9 @@ export default function IssueTracker() {
       ) : view === 'completed' ? (
         <View style={styles.tableWrap}>
           <Pressable onPress={() => setView('board')} style={styles.backLink}><Text style={styles.backLinkTx}>← Back to board</Text></Pressable>
-          <Text style={styles.inboxHint}>All completed items ({completedSorted.length}).</Text>
+          <Text style={styles.inboxHint}>All verified issues ({completedSorted.length}).</Text>
           {completedSorted.length === 0 ? (
-            <Card><Text style={styles.empty}>Nothing completed yet.</Text></Card>
+            <Card><Text style={styles.empty}>Nothing verified yet.</Text></Card>
           ) : (
             <View style={styles.table}>
               <View style={[styles.tr, styles.trHead]}>
@@ -356,10 +366,27 @@ function CreateModal({ societyId, members, onClose, onCreated }: { societyId: st
   const [owner, setOwner] = useState<string>('FM');
   const [assignee, setAssignee] = useState<MemberOut | null>(null);
   const [category, setCategory] = useState('');
+  const [dept, setDept] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<{ key: string; preview: string }[]>([]);
   const [priority, setPriority] = useState<string>('med');
   const [due, setDue] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const addPhotos = async (camera: boolean) => {
+    setErr(null); setUploading(true);
+    try {
+      const files = await pickImages({ camera });
+      const got: { key: string; preview: string }[] = [];
+      for (const f of files.slice(0, 4)) {
+        const { key } = await api.admin.uploadReadingPhoto(societyId, f);
+        got.push({ key, preview: URL.createObjectURL(f) });
+      }
+      setPhotos((p) => [...p, ...got].slice(0, 4));
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Upload failed'); }
+    finally { setUploading(false); }
+  };
 
   const submit = async () => {
     if (!title.trim()) { setErr('Title is required'); return; }
@@ -368,7 +395,8 @@ function CreateModal({ societyId, members, onClose, onCreated }: { societyId: st
       await api.admin.createIssueItem(societyId, {
         title: title.trim(), description: desc.trim() || null, owner_role: owner,
         assignee: assignee?.name ?? null, assignee_person_id: assignee?.person_id ?? null,
-        category: category.trim() || null,
+        category: category.trim() || null, department: dept,
+        photos: photos.map((p) => p.key),
         priority, due_date: due.trim() || null,
       });
       onCreated();
@@ -380,12 +408,37 @@ function CreateModal({ societyId, members, onClose, onCreated }: { societyId: st
       <Labeled label="Title"><TextInput value={title} onChangeText={setTitle} placeholder="e.g. Lift AMC renewal" placeholderTextColor={colors.textMuted} style={styles.input} /></Labeled>
       <Labeled label="Description"><TextInput value={desc} onChangeText={setDesc} placeholder="Optional" placeholderTextColor={colors.textMuted} style={[styles.input, { height: 64 }]} multiline /></Labeled>
       <Labeled label="Owner role"><ChipRow options={ROLES} value={owner} onPick={setOwner} colorMap={ROLE_COLOR} /></Labeled>
-      <Labeled label={owner === 'MC' ? 'Assign to office bearer' : 'Assign to (optional)'}>
-        <PersonPicker members={members} ownerRole={owner} value={assignee} onPick={setAssignee} />
+      <Labeled label="Assign to staff (optional)">
+        <PersonPicker members={members} value={assignee} onPick={setAssignee} />
+      </Labeled>
+      <Labeled label="Department">
+        <ChipRow options={DEPARTMENTS} value={dept} onPick={(v) => setDept(dept === v ? null : v)} colorMap={DEPT_COLOR} />
       </Labeled>
       <Labeled label="Category / area"><TextInput value={category} onChangeText={setCategory} placeholder="e.g. Electrical, Fire, Swimming Pool" placeholderTextColor={colors.textMuted} style={styles.input} /></Labeled>
       <Labeled label="Priority"><ChipRow options={PRIORITIES} value={priority} onPick={setPriority} colorMap={PRIO_COLOR} /></Labeled>
       <DateField label="Due date (optional)" value={due} onChange={setDue} />
+      <Labeled label="Photos (optional)">
+        <View style={styles.photoRow}>
+          {photos.map((p) => (
+            <View key={p.key} style={styles.thumbWrap}>
+              <PhotoThumb societyId={societyId} photoKey={p.key} size={64} />
+              <Pressable style={styles.thumbX} onPress={() => setPhotos((ps) => ps.filter((x) => x.key !== p.key))}>
+                <Text style={styles.thumbXTx}>✕</Text>
+              </Pressable>
+            </View>
+          ))}
+          {photos.length < 4 && (
+            <>
+              <Pressable style={styles.photoBtn} disabled={uploading} onPress={() => addPhotos(true)}>
+                <Text style={styles.photoBtnTx}>{uploading ? '…' : '📷 Camera'}</Text>
+              </Pressable>
+              <Pressable style={styles.photoBtn} disabled={uploading} onPress={() => addPhotos(false)}>
+                <Text style={styles.photoBtnTx}>🖼 Gallery</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      </Labeled>
       <ErrorText>{err}</ErrorText>
       <View style={styles.modalActions}>
         <Button title="Cancel" variant="ghost" onPress={onClose} />
@@ -432,6 +485,7 @@ function DetailModal({ societyId, item, members, canManage, onClose, onChanged, 
       <View style={styles.detailMeta}>
         <View style={[styles.roleChip, { backgroundColor: ROLE_COLOR[item.owner_role] ?? colors.border }]}><Text style={styles.roleChipTx}>{item.owner_role}</Text></View>
         <Text style={styles.metaTx}>{statusLabel(item.status)}</Text>
+        {item.department ? <View style={[styles.deptChip, { backgroundColor: (DEPT_COLOR[item.department] ?? colors.border) + '22', borderColor: DEPT_COLOR[item.department] ?? colors.border }]}><Text style={[styles.deptChipTx, { color: DEPT_COLOR[item.department] ?? colors.textPrimary }]}>{item.department}</Text></View> : null}
         {item.category ? <Text style={styles.metaTx}>· {item.category}</Text> : null}
         {item.source === 'round' ? (
           <View style={styles.roundChip}><Text style={styles.roundChipTx}>⟳ ROUNDS/CHECKLIST</Text></View>
@@ -441,6 +495,11 @@ function DetailModal({ societyId, item, members, canManage, onClose, onChanged, 
         {item.due_date ? <Text style={styles.metaTx}>· due {fmtISTDate(item.due_date)}</Text> : null}
       </View>
       {item.description ? <Text style={styles.detailDesc}>{item.description}</Text> : null}
+      {item.photos && item.photos.length > 0 ? (
+        <View style={styles.photoRow}>
+          {item.photos.map((k) => <PhotoThumb key={k} societyId={societyId} photoKey={k} size={72} />)}
+        </View>
+      ) : null}
 
       <Text style={styles.sectionLabel}>Timeline</Text>
       <View style={styles.timeline}>
@@ -461,13 +520,13 @@ function DetailModal({ societyId, item, members, canManage, onClose, onChanged, 
       <TextInput value={note} onChangeText={setNote} placeholder="e.g. Working on gathering quotes" placeholderTextColor={colors.textMuted} style={[styles.input, { height: 60 }]} multiline />
       <Text style={styles.miniLabel}>Reassign to role (optional)</Text>
       <ChipRow options={ROLES} value={owner} onPick={(v) => setOwner(owner === v ? null : v)} colorMap={ROLE_COLOR} />
-      <Text style={styles.miniLabel}>{(owner ?? item.owner_role) === 'MC' ? 'Assign to office bearer (optional)' : 'Assign to person (optional)'}</Text>
-      <PersonPicker members={members} ownerRole={owner ?? item.owner_role} value={assignee} onPick={(m) => setAssignee(assignee?.person_id === m.person_id ? null : m)} />
+      <Text style={styles.miniLabel}>Assign to staff (optional)</Text>
+      <PersonPicker members={members} value={assignee} onPick={(m) => setAssignee(assignee?.person_id === m.person_id ? null : m)} />
       <Text style={styles.miniLabel}>Move to (optional)</Text>
       <ChipRow options={COLUMNS.map((c) => c.key)} value={status}
-        onPick={(v) => { const next = status === v ? null : v; setStatus(next); if (next === 'awaiting_mc_approval') setOwner('MC'); }}
+        onPick={(v) => { const next = status === v ? null : v; setStatus(next); }}
         labelMap={Object.fromEntries(COLUMNS.map((c) => [c.key, c.label]))} />
-      {status === 'awaiting_mc_approval' ? <Text style={styles.ruleHint}>Awaiting MC Approval is owned by MC — pick the office bearer above.</Text> : null}
+      {status === 'verified' ? <Text style={styles.ruleHint}>Verified closes the issue — mark it only after the job is checked.</Text> : null}
       <ErrorText>{err}</ErrorText>
       <View style={styles.modalActions}>
         {canManage ? <Button title="Delete" variant="ghost" onPress={remove} /> : <View />}
@@ -500,11 +559,11 @@ function Overlay({ title, children, onClose }: { title: string; children: React.
 function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
   return <View style={{ marginBottom: spacing(1.5) }}><Text style={styles.miniLabel}>{label}</Text>{children}</View>;
 }
-function PersonPicker({ members, ownerRole, value, onPick }: {
-  members: MemberOut[]; ownerRole: string; value: MemberOut | null; onPick: (m: MemberOut) => void;
+function PersonPicker({ members, value, onPick }: {
+  members: MemberOut[]; value: MemberOut | null; onPick: (m: MemberOut) => void;
 }) {
-  const list = members.filter((m) => m.status === 'active' && (ownerRole === 'MC' ? m.category === 'committee' : true));
-  if (list.length === 0) return <Text style={styles.pickerEmpty}>No members available to assign.</Text>;
+  const list = members.filter((m) => m.status === 'active');
+  if (list.length === 0) return <Text style={styles.pickerEmpty}>No staff available to assign.</Text>;
   return (
     <ScrollView style={styles.picker} nestedScrollEnabled showsVerticalScrollIndicator>
       {list.map((m) => {
@@ -594,6 +653,16 @@ const styles = StyleSheet.create({
   roleChipTx: { color: '#0b1016', fontSize: 11, fontWeight: '800' },
   roundChip: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1, backgroundColor: 'rgba(221,107,32,0.18)', borderWidth: 1, borderColor: '#dd6b20' },
   roundChipTx: { color: '#f6a35c', fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+  deptChip: { borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1, borderWidth: 1 },
+  deptChipTx: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+  cardDeptChip: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: spacing(0.75), paddingVertical: 1, borderWidth: 1, marginTop: 2 },
+  cardDeptTx: { fontSize: 9, fontWeight: '800', letterSpacing: 0.3 },
+  photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1), marginTop: spacing(1) },
+  thumbWrap: { position: 'relative', padding: 5 },
+  thumbX: { position: 'absolute', top: 0, right: 0, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center', zIndex: 2, elevation: 2 },
+  thumbXTx: { color: '#fff', fontSize: 11, fontWeight: '700', lineHeight: 13 },
+  photoBtn: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1.5), paddingVertical: spacing(1), justifyContent: 'center' },
+  photoBtnTx: { color: colors.textPrimary, fontSize: 12, fontWeight: '600' },
   prioDot: { width: 10, height: 10, borderRadius: 5 },
   catTag: { color: colors.textMuted, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
   cardTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },

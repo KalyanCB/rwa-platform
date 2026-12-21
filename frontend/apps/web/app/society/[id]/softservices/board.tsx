@@ -115,11 +115,19 @@ export default function LiveBoard() {
           <View style={{ flex: 1 }}>
             <Text style={styles.floorName}>{f.name}</Text>
             {f.has_round ? (
-              <Text style={styles.floorSub}>
-                {STATUS_LABEL[f.status]} · {f.completed}/{f.total}
-                {f.performer_role ? ` · ${roleTag(f.performer_role)} visited` : f.performer ? ` · ${f.performer}` : ''}
-                {f.observations_open > 0 ? ` · 🛠 ${f.observations_open}` : ''}
-              </Text>
+              <>
+                <Text style={styles.floorSub}>
+                  {STATUS_LABEL[f.status]} · {f.completed}/{f.total}
+                  {f.performer_role ? ` · ${roleTag(f.performer_role)} visited` : f.performer ? ` · ${f.performer}` : ''}
+                  {f.observations_open > 0 ? ` · 🛠 ${f.observations_open}` : ''}
+                </Text>
+                {f.rounds_count > 1 ? (
+                  <Text style={styles.roundsNote}>
+                    Round {f.rounds_count}
+                    {f.prior_verified ? ' · earlier round ✓ verified — re-cleaned' : ` · ${f.rounds_count} rounds today`}
+                  </Text>
+                ) : null}
+              </>
             ) : (
               <Text style={styles.floorSub}>
                 {f.confirmed
@@ -286,6 +294,7 @@ const styles = StyleSheet.create({
   floorMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
   floorName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   floorSub: { color: colors.textSecondary, fontSize: 12, marginTop: 1 },
+  roundsNote: { color: '#b7791f', fontSize: 11, marginTop: 2, fontWeight: '600' },
   statusDot: { width: 14, height: 14, borderRadius: 7 },
   chevRow: { color: colors.textMuted, fontSize: 20, fontWeight: '400' },
   confirmToggle: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing(1.25), paddingVertical: spacing(0.6) },

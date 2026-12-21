@@ -14,7 +14,26 @@ import { colors, radius, spacing } from '../../../../../src/theme';
 const RED = '#e5484d';
 const GREEN = '#30a46c';
 
-type BlockState = { status: 'normal' | 'activated'; floor: string; flat: string };
+type AlarmType = '' | 'false_alarm' | 'sensor' | 'drill';
+type Impact = '' | 'none' | 'evacuation' | 'disruption';
+type BlockState = {
+  status: 'normal' | 'activated';
+  floor: string; flat: string;
+  alarmType: AlarmType; impact: Impact; impactNote: string;
+};
+
+const ALARM_TYPES: { key: AlarmType; label: string }[] = [
+  { key: 'false_alarm', label: 'False alarm' },
+  { key: 'sensor', label: 'Sensor detected' },
+  { key: 'drill', label: 'Drill / Test' },
+];
+const IMPACTS: { key: Impact; label: string }[] = [
+  { key: 'none', label: 'No impact' },
+  { key: 'evacuation', label: 'Evacuation' },
+  { key: 'disruption', label: 'Disruption' },
+];
+const ALARM_LABEL: Record<string, string> = { false_alarm: 'False alarm', sensor: 'Sensor detected', drill: 'Drill / Test' };
+const IMPACT_LABEL: Record<string, string> = { none: 'No impact', evacuation: 'Evacuation', disruption: 'Disruption' };
 
 export default function FireCapture() {
   const { id, tid } = useLocalSearchParams<{ id: string; tid: string }>();
@@ -36,7 +55,7 @@ export default function FireCapture() {
         setSociety(s);
         setTpl(detail);
         // default every block to Normal; MEP flips only the exceptions
-        setSt(Object.fromEntries(detail.items.map((i) => [i.id, { status: 'normal', floor: '', flat: '' } as BlockState])));
+        setSt(Object.fromEntries(detail.items.map((i) => [i.id, { status: 'normal', floor: '', flat: '', alarmType: '', impact: '', impactNote: '' } as BlockState])));
       } catch (e: any) {
         setErr(e?.message ?? 'Failed to load');
       } finally {
@@ -59,10 +78,16 @@ export default function FireCapture() {
       const entries = tpl.items.map((i) => {
         const b = st[i.id]!;
         const on = b.status === 'activated';
-        const note = on
-          ? `Floor ${b.floor.trim() || '?'}, Flat ${b.flat.trim() || '?'}`
-          : null;
-        return { template_item_id: i.id, value: on ? 1 : 0, notes: note };
+        if (!on) return { template_item_id: i.id, value: 0, notes: null, attrs: {} };
+        const where = `Floor ${b.floor.trim() || '?'}, Flat ${b.flat.trim() || '?'}`;
+        const parts = [where];
+        if (b.alarmType) parts.push(ALARM_LABEL[b.alarmType]!);
+        if (b.impact) parts.push(`Impact: ${IMPACT_LABEL[b.impact]}${b.impactNote.trim() ? ` — ${b.impactNote.trim()}` : ''}`);
+        const attrs: Record<string, string> = { floor: b.floor.trim(), flat: b.flat.trim() };
+        if (b.alarmType) attrs.alarm_type = b.alarmType;   // false_alarm | sensor | drill
+        if (b.impact) attrs.impact = b.impact;             // none | evacuation | disruption
+        if (b.impactNote.trim()) attrs.impact_note = b.impactNote.trim();
+        return { template_item_id: i.id, value: 1, notes: parts.join(' · '), attrs };
       });
       await api.admin.submitReadingLog(id, tid, { taken_at: istLocalToIso(takenAt), reader: reader.trim() || null, entries });
       router.replace(`/society/${id}/fire` as never);
@@ -119,10 +144,41 @@ export default function FireCapture() {
                     <Toggle itemId={it.id} />
                   </View>
                   {on && (
-                    <View style={styles.whereRow}>
-                      <View style={{ flex: 1 }}><Field label="Floor" value={b?.floor ?? ''} keyboardType="numeric" placeholder="e.g. 5" onChangeText={(t) => set(it.id, { floor: t })} /></View>
-                      <View style={{ flex: 1 }}><Field label="Flat no." value={b?.flat ?? ''} placeholder="e.g. 503" onChangeText={(t) => set(it.id, { flat: t })} /></View>
-                    </View>
+                    <>
+                      <View style={styles.whereRow}>
+                        <View style={{ flex: 1 }}><Field label="Floor" value={b?.floor ?? ''} keyboardType="numeric" placeholder="e.g. 5" onChangeText={(t) => set(it.id, { floor: t })} /></View>
+                        <View style={{ flex: 1 }}><Field label="Flat no." value={b?.flat ?? ''} placeholder="e.g. 503" onChangeText={(t) => set(it.id, { flat: t })} /></View>
+                      </View>
+                      <Text style={styles.miniLabel}>What triggered it?</Text>
+                      <View style={styles.chipWrap}>
+                        {ALARM_TYPES.map((a) => {
+                          const sel = b?.alarmType === a.key;
+                          return (
+                            <Pressable key={a.key} onPress={() => set(it.id, { alarmType: sel ? '' : a.key })}
+                              style={[styles.pick, sel && { backgroundColor: RED, borderColor: RED }]}>
+                              <Text style={[styles.pickTx, sel && styles.pickTxOn]}>{a.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      <Text style={styles.miniLabel}>Impact for residents</Text>
+                      <View style={styles.chipWrap}>
+                        {IMPACTS.map((im) => {
+                          const sel = b?.impact === im.key;
+                          const c = im.key === 'none' ? GREEN : RED;
+                          return (
+                            <Pressable key={im.key} onPress={() => set(it.id, { impact: sel ? '' : im.key })}
+                              style={[styles.pick, sel && { backgroundColor: c, borderColor: c }]}>
+                              <Text style={[styles.pickTx, sel && styles.pickTxOn]}>{im.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      {(b?.impact === 'evacuation' || b?.impact === 'disruption') && (
+                        <Field label="Impact note (optional)" value={b?.impactNote ?? ''} placeholder="e.g. 5th floor evacuated, smoke in lobby"
+                          onChangeText={(t) => set(it.id, { impactNote: t })} />
+                      )}
+                    </>
                   )}
                 </View>
               );
@@ -153,5 +209,10 @@ const styles = StyleSheet.create({
   segTxt: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
   segTxtOn: { color: '#ffffff' },
   whereRow: { flexDirection: 'row', gap: spacing(1.5) },
+  miniLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '700', marginTop: spacing(0.5) },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pick: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
+  pickTx: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  pickTxOn: { color: '#ffffff' },
   submitRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: spacing(1) },
 });

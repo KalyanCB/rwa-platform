@@ -22,6 +22,8 @@ const dayLabel = (iso: string) =>
 const RED = '#e5484d';
 const GREEN = '#30a46c';
 const GREY = '#8b8d98';
+const ALARM_LABEL: Record<string, string> = { false_alarm: 'False alarm', sensor: 'Sensor detected', drill: 'Drill / Test' };
+const IMPACT_LABEL: Record<string, string> = { none: 'No resident impact', evacuation: 'Evacuation', disruption: 'Disruption' };
 
 export default function FireDashboard() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -90,6 +92,22 @@ export default function FireDashboard() {
                 <View key={b.block} style={styles.actRow}>
                   <Text style={styles.actBlock}>{b.name}</Text>
                   <Text style={styles.actWhere}>{b.note || 'location not recorded'}</Text>
+                  <View style={styles.actTags}>
+                    {b.alarm_type ? (
+                      <View style={[styles.actTag, { borderColor: b.alarm_type === 'sensor' ? RED : GREY }]}>
+                        <Text style={[styles.actTagTx, { color: b.alarm_type === 'sensor' ? RED : colors.textSecondary }]}>
+                          {ALARM_LABEL[b.alarm_type] ?? b.alarm_type}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {b.impact ? (
+                      <View style={[styles.actTag, { borderColor: b.impact === 'none' ? GREEN : RED }]}>
+                        <Text style={[styles.actTagTx, { color: b.impact === 'none' ? GREEN : RED }]}>
+                          {IMPACT_LABEL[b.impact] ?? b.impact}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
               ))}
             </Card>
@@ -128,9 +146,12 @@ const styles = StyleSheet.create({
   bannerTitle: { fontSize: 18, fontWeight: '800' },
   bannerSub: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
   cardH: { color: colors.textPrimary, fontSize: 15, fontWeight: '700', marginBottom: spacing(1) },
-  actRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing(1), paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border },
+  actRow: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing(1), paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border },
   actBlock: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
   actWhere: { color: RED, fontSize: 14, fontWeight: '600', textAlign: 'right', flex: 1 },
+  actTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flexBasis: '100%' },
+  actTag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 2 },
+  actTagTx: { fontSize: 11, fontWeight: '800', letterSpacing: 0.3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing(1) },
   chip: { borderWidth: 1, borderLeftWidth: 4, borderRadius: radius.sm, paddingVertical: 8, paddingHorizontal: 12, minWidth: 120, backgroundColor: colors.panel },
   chipBlock: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },

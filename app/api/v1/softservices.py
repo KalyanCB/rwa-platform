@@ -47,6 +47,7 @@ from app.schemas.softservices import (
     ConsolidatedFloor,
     ConsolidatedGroup,
     ConsolidatedOut,
+    ConsolidatedRound,
     DayPlanFreezeIn,
     DayPlanItemOut,
     DayPlanOut,
@@ -851,17 +852,15 @@ def get_consolidated(society_id: UUID, day: date | None = None) -> ConsolidatedO
             ):
                 tot[row[0]] = row[1]
                 don[row[0]] = row[2]
-        by_floor: dict[UUID, ChecklistSubmission] = {}
-        by_section: dict[UUID, ChecklistSubmission] = {}
-        for s in subs:
+        # Keep EVERY round per floor/spot (oldest→newest), not just the latest — a re-clean
+        # after sign-off is appended and an earlier verified round is preserved, not wiped.
+        rounds_by_floor: dict[UUID, list[ChecklistSubmission]] = {}
+        rounds_by_section: dict[UUID, list[ChecklistSubmission]] = {}
+        for s in sorted(subs, key=lambda x: x.created_at):
             if s.sub_cluster_id:
-                cur = by_floor.get(s.sub_cluster_id)
-                if cur is None or s.created_at > cur.created_at:
-                    by_floor[s.sub_cluster_id] = s
+                rounds_by_floor.setdefault(s.sub_cluster_id, []).append(s)
             elif s.section_id:
-                cur = by_section.get(s.section_id)
-                if cur is None or s.created_at > cur.created_at:
-                    by_section[s.section_id] = s
+                rounds_by_section.setdefault(s.section_id, []).append(s)
         obs_floor: dict[UUID, int] = {}
         obs_section: dict[UUID, int] = {}
         for row in db.execute(
@@ -880,17 +879,26 @@ def get_consolidated(society_id: UUID, day: date | None = None) -> ConsolidatedO
         ).scalars()}
 
         def _floor(name, level, *, sub_cluster_id=None, section_id=None, confirms: dict) -> ConsolidatedFloor:
-            sub = by_floor.get(sub_cluster_id) if sub_cluster_id else by_section.get(section_id)
+            rounds = (rounds_by_floor.get(sub_cluster_id, []) if sub_cluster_id
+                      else rounds_by_section.get(section_id, []))
             obs = obs_floor.get(sub_cluster_id, 0) if sub_cluster_id else obs_section.get(section_id, 0)
             key = str(sub_cluster_id or section_id)
             cf = confirms.get(key) or {}
-            if sub is not None:
+            if rounds:
+                latest = rounds[-1]   # newest round = current state; a fresh round reopens the floor
+                round_outs = [ConsolidatedRound(
+                    submission_id=s.id, status=s.status,
+                    completed=don.get(s.id, 0), total=tot.get(s.id, 0),
+                    performer=s.performer, performer_role=(s.attrs or {}).get("performer_role"),
+                    performed_at=s.performed_at,
+                ) for s in rounds]
                 return ConsolidatedFloor(
                     sub_cluster_id=sub_cluster_id, section_id=section_id, name=name, level_index=level,
-                    has_round=True, status=sub.status, submission_id=sub.id,
-                    completed=don.get(sub.id, 0), total=tot.get(sub.id, 0),
-                    performer=sub.performer, performer_role=(sub.attrs or {}).get("performer_role"),
-                    observations_open=obs,
+                    has_round=True, status=latest.status, submission_id=latest.id,
+                    completed=don.get(latest.id, 0), total=tot.get(latest.id, 0),
+                    performer=latest.performer, performer_role=(latest.attrs or {}).get("performer_role"),
+                    observations_open=obs, rounds=round_outs, rounds_count=len(round_outs),
+                    prior_verified=any(s.status == "verified" for s in rounds[:-1]),
                 )
             return ConsolidatedFloor(
                 sub_cluster_id=sub_cluster_id, section_id=section_id, name=name, level_index=level,

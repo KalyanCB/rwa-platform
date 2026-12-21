@@ -1,7 +1,7 @@
 """Issue Tracker (Issue Board) API — a Kanban of community issue items.
 
-Items move across status columns (not_started → in_progress → awaiting_mc_approval →
-completed) and are owned by a role (AFM<FM<CRM<MC) at any time. Every change — a
+Items move across status columns (new → in_progress → job_done → verified) and are
+owned by a role (AFM<FM<CRM<MC) at any time. Every change — a
 comment, a status move, a reassignment — appends an issue_item_event, giving each
 item one clear timeline; the latest update is denormalized onto the item for the card.
 Flat permissions: any AFM/FM/CRM/MC can create/move/reassign/comment (anyone can close);
@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.auth.deps import (
     Principal,
@@ -76,6 +76,7 @@ def _item_out(it: IssueItem) -> IssueItemOut:
         owner_role=it.owner_role, assignee=it.assignee, assignee_person_id=it.assignee_person_id,
         priority=it.priority, due_date=it.due_date, raised_by=it.raised_by,
         display_order=it.display_order, category=(it.attrs or {}).get("category"),
+        department=it.department, photos=list(it.photos or []),
         source=(it.attrs or {}).get("source"),
         round_location=(it.attrs or {}).get("round_location"),
         status_since=it.status_since,
@@ -114,32 +115,22 @@ def _log(db, society_id: UUID, it: IssueItem, actor: str, *, kind: str, note=Non
         it.last_update_at = datetime.now(timezone.utc)
 
 
-AWAITING_MC = "awaiting_mc_approval"
-
-
-def _enforce_mc_lane(it: IssueItem) -> str | None:
-    """The 'Awaiting MC Approval' column can only hold items owned by MC. If an item
-    lands there under any other role, escalate it to MC. Returns the prior owner_role
-    when an escalation happened (so the caller can record it on the timeline), else None."""
-    if it.status == AWAITING_MC and it.owner_role != "MC":
-        prev = it.owner_role
-        it.owner_role = "MC"
-        return prev
-    return None
-
-
 # ── Board ─────────────────────────────────────────────────────────────────────
 @router.get("/societies/{society_id}/issue-assignees", response_model=list[MemberOut],
             dependencies=[Depends(require_issue_view)])
 def list_assignees(society_id: UUID) -> list[MemberOut]:
-    """People an issue item can be assigned to — the society's committee (office bearers:
-    President, Secretaries, VP, Treasurers, ECs), management (AFM/FM/CRM) and staff. Gated
-    by issue-view (not the members directory permission) so FM/CRM can pick an assignee."""
+    """People an issue item can be assigned to — the people who actually work issues on the
+    ground: all staff (MEP, HK, Security Officer/ASO, STP/Gas/Fire operators, …) plus the
+    FM and AFM. Committee office-bearers and CRM are owners, not assignees, so they are
+    left out. Gated by issue-view (not the members directory permission) so FM can pick."""
     with admin_session() as db:
         rows = db.execute(
             select(Membership, Person)
             .join(Person, Person.id == Membership.person_id)
-            .where(Membership.society_id == society_id, Membership.status == "active")
+            .where(
+                Membership.society_id == society_id, Membership.status == "active",
+                or_(Membership.tier == "staff", Membership.role.in_(("FM", "AFM"))),
+            )
         ).all()
         rows.sort(key=lambda r: (_CAT_RANK.get(r[0].tier, 3), (r[1].display_name or "").lower()))
         return [
@@ -169,7 +160,7 @@ def list_items(society_id: UUID, status: str | None = None, owner_role: str | No
         if inbox and principal.person_id:
             q = q.where(
                 IssueItem.assignee_person_id == principal.person_id,
-                IssueItem.status != "completed",
+                IssueItem.status != "verified",
             )
         elif mine and principal.role:
             q = q.where(IssueItem.owner_role == principal.role)
@@ -209,10 +200,10 @@ def create_item(society_id: UUID, payload: IssueItemCreate,
             status=payload.status, owner_role=payload.owner_role, assignee=payload.assignee,
             assignee_person_id=payload.assignee_person_id, priority=payload.priority,
             due_date=payload.due_date, raised_by=actor,
+            department=payload.department, photos=list(payload.photos or []),
             status_since=datetime.now(timezone.utc),
             attrs=attrs,
         )
-        _enforce_mc_lane(it)  # awaiting-MC items must be owned by MC
         db.add(it)
         db.flush()
         note = f"Raised by {actor}" + (f" during {payload.round_location} round" if payload.source == "round" and payload.round_location else (" from a checklist round" if payload.source == "round" else ""))
@@ -255,13 +246,12 @@ def move_item(society_id: UUID, item_id: UUID, payload: MovePayload,
         if payload.status != old_status:
             it.status = payload.status
             it.status_since = datetime.now(timezone.utc)
-            if payload.status == "completed":
+            if payload.status == "verified":
                 it.completed_at = datetime.now(timezone.utc)
                 it.completed_by = actor
             else:
                 it.completed_at = None
                 it.completed_by = None
-            _enforce_mc_lane(it)  # dropping into Awaiting MC Approval escalates owner to MC
             _log(db, society_id, it, actor, kind="status", note=payload.note,
                  status_from=old_status, status_to=it.status,
                  owner_from=old_owner if it.owner_role != old_owner else None,
@@ -286,7 +276,6 @@ def assign_item(society_id: UUID, item_id: UUID, payload: AssignPayload,
             it.assignee = payload.assignee
         if payload.assignee_person_id is not None:
             it.assignee_person_id = payload.assignee_person_id
-        _enforce_mc_lane(it)  # can't reassign an awaiting-MC item away from MC
         _log(db, society_id, it, actor, kind="reassign", note=payload.note,
              owner_from=old_owner, owner_to=it.owner_role)
         db.flush()
@@ -309,7 +298,7 @@ def post_update(society_id: UUID, item_id: UUID, payload: UpdatePayload,
         if payload.status and payload.status != old_status:
             it.status = payload.status
             it.status_since = datetime.now(timezone.utc)
-            if payload.status == "completed":
+            if payload.status == "verified":
                 it.completed_at, it.completed_by = datetime.now(timezone.utc), actor
             else:
                 it.completed_at, it.completed_by = None, None
@@ -319,7 +308,6 @@ def post_update(society_id: UUID, item_id: UUID, payload: UpdatePayload,
             it.assignee = payload.assignee
         if payload.assignee_person_id is not None:
             it.assignee_person_id = payload.assignee_person_id
-        _enforce_mc_lane(it)  # awaiting-MC items must stay with MC
         _log(
             db, society_id, it, actor, kind="update", note=payload.note,
             status_from=old_status if it.status != old_status else None,

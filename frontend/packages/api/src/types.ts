@@ -1002,6 +1002,9 @@ export interface FireBlockOut {
   name: string;
   status: 'normal' | 'activated' | 'unknown';
   note: string | null;          // floor/flat detail when activated
+  alarm_type: string | null;    // false_alarm | sensor | drill
+  impact: string | null;        // none | evacuation | disruption
+  impact_note: string | null;
   taken_at: string | null;
 }
 export interface FireDashboardOut {
@@ -1697,19 +1700,31 @@ export interface ChecklistCoverageOut {
 }
 
 // ── Daily Consolidated Checklist (per tower + common area) ─────────────────────
+export interface ConsolidatedRound {
+  submission_id: string;
+  status: string;               // open|live|verified
+  completed: number;
+  total: number;
+  performer: string | null;
+  performer_role: string | null;
+  performed_at: string | null;
+}
 export interface ConsolidatedFloor {
   sub_cluster_id: string | null;
   section_id: string | null;
   name: string;
   level_index: number;
   has_round: boolean;
-  status: string;               // none|open|live|verified
+  status: string;               // none|open|live|verified — the latest round's state
   submission_id: string | null;
   completed: number;
   total: number;
   performer: string | null;
   performer_role: string | null;
   observations_open: number;
+  rounds: ConsolidatedRound[];
+  rounds_count: number;
+  prior_verified: boolean;
   confirmed: boolean;
   confirmed_by: string | null;
   confirmed_by_role: string | null;
@@ -1893,7 +1908,7 @@ export interface IssueItemOut {
   id: string;
   title: string;
   description: string | null;
-  status: string;               // not_started|in_progress|awaiting_mc_approval|completed
+  status: string;               // new|in_progress|job_done|verified
   owner_role: string;           // AFM|FM|CRM|MC
   assignee: string | null;
   assignee_person_id: string | null;
@@ -1902,6 +1917,8 @@ export interface IssueItemOut {
   raised_by: string | null;
   display_order: number;
   category: string | null;
+  department: string | null;     // Fire|MEP|Security|Admin
+  photos: string[];              // reading-upload storage keys
   source: string | null;         // "round" = raised during a checklist/round, else manual
   round_location: string | null; // the round's location (tower/floor) when source="round"
   status_since: string | null;
@@ -1922,6 +1939,8 @@ export interface IssueItemCreate {
   assignee?: string | null;
   assignee_person_id?: string | null;
   category?: string | null;
+  department?: string | null;         // Fire|MEP|Security|Admin
+  photos?: string[];                  // reading-upload storage keys
   priority?: string;
   due_date?: string | null;
   status?: string;
@@ -1934,6 +1953,9 @@ export interface IssueItemEdit {
   description?: string | null;
   priority?: string;
   due_date?: string | null;
+  category?: string | null;
+  department?: string | null;
+  photos?: string[] | null;
   assignee?: string | null;
 }
 export interface IssueMovePayload {
