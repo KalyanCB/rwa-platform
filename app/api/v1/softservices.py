@@ -682,18 +682,39 @@ def update_observation(society_id: UUID, obs_id: UUID, payload: ObservationUpdat
 def _daily_common_tpl(db) -> "ChecklistTemplate | None":
     """The common-area template for the HK daily round / consolidation.
 
-    Several templates can carry area='common_area' (e.g. a quarterly MEP equipment-PM
-    sheet also lives here). The daily soft-services consolidation must use the HK round,
-    not an MEP one — so skip any template marked department=MEP and take the first
-    remaining by display order.
+    Many templates carry area='common_area': the HK daily living round, HK weekly/monthly
+    scheduled sheets (B1 Monthly Dusting, Gate 3, Solar Panels…), MEP equipment PMs, and the
+    daily deployment sheets. The consolidation must use the *HK daily living round* — the one
+    HK supervisors log their micro-location rounds against (Temple, Basements, Podium…).
+
+    Signal: that round is department=HK with NO cadence (it runs continuously); the scheduled
+    HK sheets all carry a cadence, MEP templates carry department=MEP, and the deployment
+    sheets carry no department. We take the first such template by display order, with
+    defensive fallbacks so a mis-tagged tenant still gets a non-MEP, non-scheduled template.
     """
     tpls = db.execute(
         select(ChecklistTemplate).where(ChecklistTemplate.area == "common_area",
                                         ChecklistTemplate.active.is_(True))
         .order_by(ChecklistTemplate.display_order)
     ).scalars().all()
+
+    def _dept(t) -> str | None:
+        return (t.attrs or {}).get("department")
+
+    def _cadence(t) -> str:
+        return str((t.attrs or {}).get("cadence") or "").strip()
+
+    # 1. the HK daily living round: department=HK, no cadence (not a scheduled weekly/monthly sheet)
     for t in tpls:
-        if (t.attrs or {}).get("department") != "MEP":
+        if _dept(t) == "HK" and not _cadence(t):
+            return t
+    # 2. any non-MEP living (no-cadence) round
+    for t in tpls:
+        if _dept(t) != "MEP" and not _cadence(t):
+            return t
+    # 3. last resort: first non-MEP template
+    for t in tpls:
+        if _dept(t) != "MEP":
             return t
     return None
 
