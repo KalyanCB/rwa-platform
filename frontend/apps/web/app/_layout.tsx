@@ -63,7 +63,7 @@ export default function RootLayout() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       {!isLogin && status === 'authenticated' && (
         <View style={styles.topbar}>
           <View style={styles.left}>

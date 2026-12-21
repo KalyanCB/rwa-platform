@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
   trendCard: { marginTop: spacing(3), padding: spacing(2) },
   trendHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' },
   trendMeta: { color: colors.textSecondary, fontSize: 12 },
-  notice: { fontSize: 13, color: colors.positive, backgroundColor: '#12301f', paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), borderRadius: radius.sm, marginTop: spacing(1) },
+  notice: { fontSize: 13, color: colors.positive, backgroundColor: '#e4f6ec', paddingVertical: spacing(1), paddingHorizontal: spacing(1.5), borderRadius: radius.sm, marginTop: spacing(1) },
 
   // charts
   chartCard: { padding: spacing(2.5), marginBottom: spacing(2) },
@@ -558,8 +558,8 @@ const styles = StyleSheet.create({
   tdMuted: { fontSize: 14, color: colors.textSecondary },
   tdStrong: { fontSize: 15, color: colors.textPrimary, fontWeight: '800' },
   badge: { fontSize: 11, fontWeight: '700', paddingVertical: 2, paddingHorizontal: 8, borderRadius: radius.sm, overflow: 'hidden' },
-  badgeOk: { color: colors.positive, backgroundColor: '#12301f' },
-  badgeWarn: { color: colors.warning, backgroundColor: '#2e2410' },
+  badgeOk: { color: colors.positive, backgroundColor: '#e4f6ec' },
+  badgeWarn: { color: colors.warning, backgroundColor: '#fbf0da' },
 
   note: { fontSize: 12, color: colors.textMuted, marginTop: spacing(2), lineHeight: 18 },
 });
