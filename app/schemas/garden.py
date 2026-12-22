@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 # 3-step plantation layers + common categories (from the MMR form rating guide)
-LAYERS = ("tall", "medium", "low", "planter_box")
+LAYERS = ("tall", "rear", "step5", "climber", "medium", "low", "planter_box")
 PLANT_CATEGORIES = ("tree", "shrub", "ground cover", "flowering", "climber", "grass", "hedge", "other")
 
 

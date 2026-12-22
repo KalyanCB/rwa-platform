@@ -17,6 +17,9 @@ const LAYERS: { key: string; label: string }[] = [
   { key: 'low', label: 'Step 1 · Front (low)' },
   { key: 'medium', label: 'Step 2 · Mid height' },
   { key: 'tall', label: 'Step 3 · Back (tall)' },
+  { key: 'rear', label: 'Step 4 · Rear' },
+  { key: 'step5', label: 'Step 5 · Backdrop (tallest)' },
+  { key: 'climber', label: 'Creepers / Climbers' },
   { key: 'planter_box', label: 'Planter box' },
 ];
 const LAYER_LABEL = (k: string | null) => LAYERS.find((l) => l.key === k)?.label ?? '—';

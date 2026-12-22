@@ -67,6 +67,26 @@ BEDS = [
             ("low",    "grass",     "Lawn",                     "Cynodon dactylon",           2000, 200, "W 10 ft · 2,000 sq ft"),
         ],
     },
+    {
+        "loc": "E-E",
+        "plants": [
+            ("low",    "ground cover", "Wandering Jew (Tradescantia)", "Tradescantia zebrina", 0, 74, None),
+            ("medium", "shrub",        "Fukien Tea (umbrella topiary)", "Carmona retusa",       4, None, "umbrella topiary ×4"),
+            ("medium", "flowering",    "Pentas (pink)",                 "Pentas lanceolata",    0, 17, None),
+            ("medium", "flowering",    "Parrot Heliconia (orange)",     "Heliconia psittacorum", 0, 25, None),
+            ("tall",   "flowering",    "Pink Kopsia (Shrub Vinca)",     "Kopsia fruticosa",     0, 40, None),
+            ("tall",   "flowering",    "Heliconia (orange, broad-leaf)", "Heliconia sp.",       0, 15, None),
+            ("rear",   "flowering",    "Red Ginger",                    "Alpinia purpurata",    0, 17, None),
+            ("rear",   "tree",         "Weeping Bottlebrush",           "Callistemon viminalis", 2, None, "red flowers; same as E-N"),
+            ("rear",   "shrub",        "Narrow-leaf shrub (red flush) — to confirm", "",       15, None, None),
+            ("rear",   "tree",         "Foxtail Palm",                  "Wodyetia bifurcata",    6, None, None),
+            ("step5",  "other",        "Giant Taro (Elephant Ear)",     "Alocasia macrorrhizos", 17, None, None),
+            ("low",    "ground cover", "Arrowhead Plant (Syngonium)",   "Syngonium podophyllum", 0, 70, None),
+            ("climber", "climber",     "Creeper 1 (Betel Vine)",        "Piper betle",           1, None, "climbing palm trunk"),
+            ("medium", "flowering",    "Firebush",                      "Hamelia patens",        0, 85, None),
+            ("low",    "grass",        "Lawn",                          "Cynodon dactylon",    225, 15, "W 15 ft · 225 sq ft"),
+        ],
+    },
     # ── append more beds below ──
 ]
 
