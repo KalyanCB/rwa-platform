@@ -122,6 +122,22 @@ BEDS = [
             ("rear",        "flowering",    "Crinum Lily (rear stretch 2)", "Crinum asiaticum",   0, 60, None),
             ("tall",        "tree",         "Ruffled Fan Palm",         "Licuala grandis",        4, None, None),
             ("rear",        "tree",         "Lady Palm (stretch 2)",    "Rhapis excelsa",         0, 15, None),
+            (None,          "grass",        "Lawn",                     "",                       0, 120, "120 ft × 8 ft (~960 sq ft)"),
+        ],
+    },
+    {
+        "loc": "C-N",
+        "plants": [
+            ("low",    "ground cover", "Variegated groundcover (Swedish Ivy?) — to confirm", "", 0, 60, None),
+            ("medium", "shrub",        "Purple False Eranthemum (black foliage)", "Pseuderanthemum atropurpureum", 0, 60, None),
+            ("tall",   "shrub",        "Variegated Weeping Fig",   "Ficus benjamina 'Variegata'", 0, 57, None),
+            ("rear",   "shrub",        "Cigar Calathea — to confirm", "Calathea lutea",          0, 10, None),
+            ("rear",   "tree",         "Ruffled Fan Palm",         "Licuala grandis",        7, None, None),
+            ("low",    "ground cover", "Variegated groundcover (Swedish Ivy?) #2 — to confirm", "", 0, 55, "second stretch"),
+            ("medium", "shrub",        "Purple False Eranthemum (black foliage) #2", "Pseuderanthemum atropurpureum", 0, 55, "second stretch"),
+            ("tall",   "shrub",        "Variegated Weeping Fig #2", "Ficus benjamina 'Variegata'", 0, 55, "second stretch"),
+            ("rear",   "tree",         "Ruffled Fan Palm #2",      "Licuala grandis",        6, None, "second cluster"),
+            (None,     "grass",        "Lawn",                     "",                       0, 120, "120 ft × 8 ft (~960 sq ft)"),
         ],
     },
     # ── append more beds below ──
