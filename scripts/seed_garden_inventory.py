@@ -69,6 +69,7 @@ BEDS = [
     },
     {
         "loc": "E-E",
+        "remove": ["Lawn"],  # split into two named lawns below
         "plants": [
             ("low",    "ground cover", "Wandering Jew (Tradescantia)", "Tradescantia zebrina", 0, 74, None),
             ("medium", "shrub",        "Fukien Tea (umbrella topiary)", "Carmona retusa",       4, None, "umbrella topiary ×4"),
@@ -84,7 +85,8 @@ BEDS = [
             ("low",    "ground cover", "Arrowhead Plant (Syngonium)",   "Syngonium podophyllum", 0, 70, None),
             ("climber", "climber",     "Creeper 1 (Betel Vine)",        "Piper betle",           1, None, "climbing palm trunk"),
             ("medium", "flowering",    "Firebush",                      "Hamelia patens",        0, 85, None),
-            ("low",    "grass",        "Lawn",                          "Cynodon dactylon",    225, 15, "W 15 ft · 225 sq ft"),
+            ("low",    "grass",        "Lawn (15×15 ft)",               "Cynodon dactylon",    225, 15, "15 × 15 ft · 225 sq ft"),
+            ("low",    "grass",        "Lawn (150×15 ft)",              "Cynodon dactylon",   2250, 150, "150 × 15 ft · 2,250 sq ft"),
         ],
     },
     # ── append more beds below ──
