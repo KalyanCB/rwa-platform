@@ -22,6 +22,7 @@ export type MenuItem = {
   exec?: boolean; // Executive Dashboard — committee (MC) + management
   finance?: boolean; // Payments & Procurement — FM / AFM / CRM / Accountant / MC (+ privileged)
   utilities?: boolean; // Monthly Utilities Book — FM / AFM / CRM / Accountant / MC (+ privileged)
+  garden?: boolean; // Garden & Landscaping — Garden Supervisor / AFM / FM / CRM / MC (+ privileged)
 };
 
 // Soft Services menu gate: HK fillers + ASO + the ops chain. MEP moved to its own MEP tile.
@@ -36,6 +37,8 @@ const STAFF_ROLES = ['FM', 'AFM', 'Security Officer', 'CRM', 'MC'];
 const FINANCE_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant', 'Security Officer'];
 // Monthly Utilities Book gate: the FM/Accountant chain who build & sign the book.
 const UTILITIES_ROLES = ['FM', 'AFM', 'CRM', 'MC', 'Accountant'];
+// Garden & Landscaping gate: the Garden Supervisor + the ops chain who plan/verify it.
+const GARDEN_ROLES = ['Garden Supervisor', 'AFM', 'FM', 'CRM', 'MC'];
 // Store & Inventory gate: HK Supervisor + MEP disciplines (draw from their own dept store)
 // + the ops chain who approve/procure.
 const INVENTORY_ROLES = ['HK Supervisor', 'AFM', 'FM', 'CRM', 'MC', 'Security Officer',
@@ -45,7 +48,7 @@ const INVENTORY_ROLES = ['HK Supervisor', 'AFM', 'FM', 'CRM', 'MC', 'Security Of
 const SECTION_ICONS: Record<string, IconName> = {
   exec: 'trending-up', clusters: 'layers', amc: 'file-text', water: 'droplet',
   electricity: 'zap', stp: 'droplet', fire: 'flame', gas: 'tank', mep: 'tool', softservices: 'clipboard', staff: 'users', action: 'grid', issue: 'tool', inventory: 'layers', assets: 'settings', readings: 'activity',
-  utilities: 'book', members: 'users', access: 'lock', approvals: 'check-circle', leases: 'key',
+  utilities: 'book', garden: 'leaf', members: 'users', access: 'lock', approvals: 'check-circle', leases: 'key',
   compliance: 'shield', config: 'settings', payments: 'file-text',
 };
 
@@ -69,6 +72,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'staff', title: 'Staff', desc: 'Daily staff deployment headcount — FM/AFM/SO/CRM enter & verify', href: `/society/${id}/staff`, staff: true },
     { key: 'inventory', title: 'Store & Inventory', desc: 'HK material stock — withdrawals, procurement indents & arrivals', href: `/society/${id}/inventory`, inventory: true },
+    { key: 'garden', title: 'Garden & Landscaping', desc: 'Location structure, plant inventory & monthly maintenance (MMR)', href: `/society/${id}/garden`, garden: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
     { key: 'issue', title: 'Issue Tracker', desc: 'Track issues across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/issue-tracker`, issue: true },
     { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },
@@ -94,6 +98,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
     { key: 'softservices', title: 'Soft Services', desc: 'Housekeeping checklists — fill a round, FM/AFM verify', href: `/society/${id}/softservices`, hk: true },
     { key: 'staff', title: 'Staff', desc: 'Daily staff deployment headcount — FM/AFM/SO/CRM enter & verify', href: `/society/${id}/staff`, staff: true },
     { key: 'inventory', title: 'Store & Inventory', desc: 'HK material stock — withdrawals, procurement indents & arrivals', href: `/society/${id}/inventory`, inventory: true },
+    { key: 'garden', title: 'Garden & Landscaping', desc: 'Location structure, plant inventory & monthly maintenance (MMR)', href: `/society/${id}/garden`, garden: true },
     { key: 'action', title: 'Action Board', desc: 'Action items across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/action-tracker`, action: true },
     { key: 'issue', title: 'Issue Tracker', desc: 'Track issues across AFM · FM · CRM · MC — Kanban + timeline', href: `/society/${id}/issue-tracker`, issue: true },
     { key: 'payments', title: 'Payments & Procurement', desc: 'Invoices, materials, repairs, projects & statutory — approval to payment', href: `/society/${id}/payments`, finance: true },
@@ -117,6 +122,7 @@ export function buildConsoleMenu(id: string, me: Me | null): MenuItem[] {
       if (it.issue) return privileged || ISSUE_ROLES.includes(role);
       if (it.finance) return privileged || me?.tier === 'management' || FINANCE_ROLES.includes(role);
       if (it.utilities) return privileged || me?.tier === 'management' || UTILITIES_ROLES.includes(role);
+      if (it.garden) return privileged || me?.tier === 'management' || GARDEN_ROLES.includes(role);
       if (it.exec) return privileged || me?.tier === 'management';
       return can(it.perm);
     })

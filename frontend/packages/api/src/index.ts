@@ -30,6 +30,13 @@ export type {
   InventorySummaryOut,
   InventoryInsightItemOut,
   InventoryInsightsOut,
+  InventoryConsumptionItemOut,
+  InventoryConsumptionDeptOut,
+  InventoryConsumptionOut,
+  GardenLocationOut,
+  GardenPlantOut,
+  GardenPlantCreate,
+  GardenPlantUpdate,
 } from './types';
 export type {
   AdminContact,

@@ -3,6 +3,7 @@
 from app.models.access import ChangeRequest, Role, RolePermission
 from app.models.action_tracker import ActionItem, ActionItemEvent
 from app.models.assets import Asset, AssetAttribute, AssetType
+from app.models.garden import GardenLocation, GardenPlant
 from app.models.issue_tracker import IssueItem, IssueItemEvent
 from app.models.inventory import (
     InventoryIndent,
@@ -111,6 +112,8 @@ __all__ = [
     "ActionItemEvent",
     "IssueItem",
     "IssueItemEvent",
+    "GardenLocation",
+    "GardenPlant",
     "InventoryItem",
     "InventoryStockTxn",
     "InventoryWithdrawal",

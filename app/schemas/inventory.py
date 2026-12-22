@@ -185,3 +185,31 @@ class InventoryInsightsOut(BaseModel):
     out_count: int
     depleting_count: int
     fast_burn_count: int
+
+
+# ── Monthly consumption report (opening / added / consumed / closing) ──────────
+class ConsumptionItemOut(BaseModel):
+    item_id: UUID
+    code: str
+    name: str
+    unit: str
+    department: str
+    category: str | None
+    subcategory: str | None
+    opening: float      # balance at the start of the month
+    added: float        # Σ positive ledger movements in the month (receipts + positive adjustments)
+    consumed: float     # Σ negative ledger movements in the month (withdrawals + negative adjustments)
+    closing: float      # opening + added − consumed
+
+
+class ConsumptionDeptOut(BaseModel):
+    department: str
+    items: list[ConsumptionItemOut]
+    item_count: int
+
+
+class InventoryConsumptionOut(BaseModel):
+    month: str                       # "YYYY-MM"
+    generated_at: datetime
+    departments: list[ConsumptionDeptOut]
+    item_count: int

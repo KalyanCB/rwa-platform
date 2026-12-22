@@ -532,6 +532,31 @@ def require_inventory_manage(request: Request, principal: Principal = Depends(ge
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AFM / FM required")
 
 
+# ── Garden & Landscaping ─────────────────────────────────────────────────────────
+GARDEN_VIEW_ROLES = {"Garden Supervisor", "AFM", "FM", "CRM", "MC"}
+GARDEN_MANAGE_ROLES = {"Garden Supervisor", "AFM", "FM"}  # feed the plant-inventory registry
+
+
+def require_garden_view(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """See garden locations & plant inventory — App Admin, Committee/Mgmt, or Garden Supervisor/AFM/FM/CRM/MC."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier in ("committee", "management") or principal.role in GARDEN_VIEW_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="garden access required")
+
+
+def require_garden_manage(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
+    """Add/edit garden locations & plant-inventory lines — Garden Supervisor / AFM / FM (+committee/admin)."""
+    if principal.kind == "platform_admin":
+        return principal
+    _scope_society(principal, request)
+    if principal.tier in ("committee", "management") or principal.role in GARDEN_MANAGE_ROLES:
+        return principal
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Garden Supervisor / AFM / FM required")
+
+
 _METHOD_ACTION = {"GET": "view", "POST": "create", "PATCH": "edit", "PUT": "edit", "DELETE": "delete"}
 
 

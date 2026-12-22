@@ -43,6 +43,7 @@ class IssueItemUpdate(BaseModel):
 class MovePayload(BaseModel):
     status: str                      # target column
     note: str | None = None
+    photos: list[str] = []           # evidence photos to attach with the move (required for job_done)
 
 
 class AssignPayload(BaseModel):
@@ -59,6 +60,7 @@ class UpdatePayload(BaseModel):
     assignee: str | None = None
     assignee_person_id: UUID | None = None
     status: str | None = None
+    photos: list[str] = []           # evidence photos to attach with this update (required for job_done)
 
 
 class EventOut(BaseModel):

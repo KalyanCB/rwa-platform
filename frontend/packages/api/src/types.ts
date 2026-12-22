@@ -1964,6 +1964,7 @@ export interface IssueItemEdit {
 export interface IssueMovePayload {
   status: string;
   note?: string | null;
+  photos?: string[];
 }
 export interface IssueAssignPayload {
   owner_role?: string;
@@ -1977,6 +1978,7 @@ export interface IssueUpdatePayload {
   assignee?: string | null;
   assignee_person_id?: string | null;
   status?: string | null;
+  photos?: string[];
 }
 
 // ── Lifts — live status board (28 lifts) + breakdown (down) log ────────────────
@@ -2236,4 +2238,84 @@ export interface InventoryInsightsOut {
   out_count: number;
   depleting_count: number;
   fast_burn_count: number;
+}
+
+// ── Monthly consumption report (opening / added / consumed / closing) ──────────
+export interface InventoryConsumptionItemOut {
+  item_id: string;
+  code: string;
+  name: string;
+  unit: string;
+  department: string;
+  category: string | null;
+  subcategory: string | null;
+  opening: number;
+  added: number;
+  consumed: number;
+  closing: number;
+}
+export interface InventoryConsumptionDeptOut {
+  department: string;
+  items: InventoryConsumptionItemOut[];
+  item_count: number;
+}
+export interface InventoryConsumptionOut {
+  month: string;
+  generated_at: string;
+  departments: InventoryConsumptionDeptOut[];
+  item_count: number;
+}
+
+// ── Garden & Landscaping — locations + plant inventory registry ─────────────────
+export interface GardenLocationOut {
+  id: string;
+  cluster_id: string;
+  cluster_code: string | null;
+  cluster_name: string | null;
+  sub_cluster_id: string | null;
+  sub_cluster_name: string | null;
+  code: string;
+  name: string;
+  area_type: string | null;
+  approx_area_sqm: number | null;
+  planter_boxes: number;
+  display_order: number;
+  active: boolean;
+  plant_count: number;
+  design_total: number;
+}
+export interface GardenPlantOut {
+  id: string;
+  location_id: string;
+  layer: string | null;
+  category: string | null;
+  common_name: string;
+  botanical_name: string | null;
+  planter_box: string | null;
+  design_qty: number;
+  length_m: number | null;
+  photo_key: string | null;
+  display_order: number;
+  active: boolean;
+}
+export interface GardenPlantCreate {
+  layer?: string | null;
+  category?: string | null;
+  common_name: string;
+  botanical_name?: string | null;
+  planter_box?: string | null;
+  design_qty?: number;
+  length_m?: number | null;
+  photo_key?: string | null;
+}
+export interface GardenPlantUpdate {
+  layer?: string | null;
+  category?: string | null;
+  common_name?: string | null;
+  botanical_name?: string | null;
+  planter_box?: string | null;
+  design_qty?: number | null;
+  length_m?: number | null;
+  photo_key?: string | null;
+  active?: boolean | null;
 }

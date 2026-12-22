@@ -11,6 +11,11 @@ import type {
   InventoryReceiptCreate,
   InventoryReceiptOut,
   InventoryDecisionIn,
+  InventoryConsumptionOut,
+  GardenLocationOut,
+  GardenPlantOut,
+  GardenPlantCreate,
+  GardenPlantUpdate,
   InventoryInsightsOut,
   InventorySummaryOut,
   AdminLoginRequest,
@@ -393,6 +398,7 @@ export interface RwaApi {
     inventory: {
       summary: (societyId: string, department?: string) => Promise<InventorySummaryOut>;
       insights: (societyId: string, params?: { department?: string; window?: number }) => Promise<InventoryInsightsOut>;
+      consumption: (societyId: string, month: string, department?: string) => Promise<InventoryConsumptionOut>;
       listItems: (societyId: string, params?: { department?: string; active?: boolean; low?: boolean }) => Promise<InventoryItemOut[]>;
       createItem: (societyId: string, body: InventoryItemCreate) => Promise<InventoryItemOut>;
       editItem: (societyId: string, itemId: string, body: InventoryItemUpdate) => Promise<InventoryItemOut>;
@@ -409,6 +415,14 @@ export interface RwaApi {
       createReceipt: (societyId: string, body: InventoryReceiptCreate) => Promise<InventoryReceiptOut>;
       approveReceipt: (societyId: string, rid: string, body?: InventoryDecisionIn) => Promise<InventoryReceiptOut>;
       rejectReceipt: (societyId: string, rid: string, body?: InventoryDecisionIn) => Promise<InventoryReceiptOut>;
+    };
+    // Garden & Landscaping (location structure + plant inventory registry)
+    garden: {
+      listLocations: (societyId: string, params?: { clusterId?: string; active?: boolean }) => Promise<GardenLocationOut[]>;
+      listPlants: (societyId: string, locId: string) => Promise<GardenPlantOut[]>;
+      createPlant: (societyId: string, locId: string, body: GardenPlantCreate) => Promise<GardenPlantOut>;
+      editPlant: (societyId: string, plantId: string, body: GardenPlantUpdate) => Promise<GardenPlantOut>;
+      deletePlant: (societyId: string, plantId: string) => Promise<void>;
     };
     // Soft Services (housekeeping) checklists
     listChecklistTemplates: (societyId: string, area?: string, kind?: string, department?: string) => Promise<ChecklistTemplateOut[]>;
@@ -794,6 +808,11 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
           const qs = q.toString();
           return client.get<InventoryInsightsOut>(`${s(societyId)}/inventory-insights${qs ? `?${qs}` : ''}`);
         },
+        consumption: (societyId, month, department) => {
+          const q = new URLSearchParams({ month });
+          if (department) q.set('department', department);
+          return client.get<InventoryConsumptionOut>(`${s(societyId)}/inventory-consumption?${q.toString()}`);
+        },
         listItems: (societyId, params) => {
           const q = new URLSearchParams();
           if (params?.department) q.set('department', params.department);
@@ -850,6 +869,23 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
           client.post<InventoryReceiptOut>(`${s(societyId)}/inventory-receipts/${rid}/approve`, body ?? {}),
         rejectReceipt: (societyId, rid, body) =>
           client.post<InventoryReceiptOut>(`${s(societyId)}/inventory-receipts/${rid}/reject`, body ?? {}),
+      },
+      garden: {
+        listLocations: (societyId, params) => {
+          const q = new URLSearchParams();
+          if (params?.clusterId) q.set('cluster_id', params.clusterId);
+          if (params?.active !== undefined) q.set('active', String(params.active));
+          const qs = q.toString();
+          return client.get<GardenLocationOut[]>(`${s(societyId)}/garden-locations${qs ? `?${qs}` : ''}`);
+        },
+        listPlants: (societyId, locId) =>
+          client.get<GardenPlantOut[]>(`${s(societyId)}/garden-locations/${locId}/plants`),
+        createPlant: (societyId, locId, body) =>
+          client.post<GardenPlantOut>(`${s(societyId)}/garden-locations/${locId}/plants`, body),
+        editPlant: (societyId, plantId, body) =>
+          client.patch<GardenPlantOut>(`${s(societyId)}/garden-plants/${plantId}`, body),
+        deletePlant: (societyId, plantId) =>
+          client.del<void>(`${s(societyId)}/garden-plants/${plantId}`),
       },
       // Soft Services (housekeeping) checklists
       listChecklistTemplates: (societyId, area, kind, department) => {

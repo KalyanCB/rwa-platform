@@ -3,6 +3,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type {
+  InventoryConsumptionOut,
   InventoryIndentOut, InventoryInsightsOut, InventoryItemOut, InventoryReceiptOut,
   InventorySummaryOut, InventoryWithdrawalOut, SocietyResponse,
 } from '@rwa/api';
@@ -14,9 +15,24 @@ import { dtIST } from '../../../../src/datetime';
 import { useAuthStore } from '../../../../src/store';
 import { colors, radius, spacing } from '../../../../src/theme';
 
-type Tab = 'stock' | 'insights' | 'withdrawals' | 'indents' | 'arrivals';
+type Tab = 'stock' | 'insights' | 'report' | 'withdrawals' | 'indents' | 'arrivals';
 type StockFilter = 'all' | 'low' | 'out';
 type CartMode = 'withdraw' | 'indent' | 'receipt';
+
+const mkKey = (y: number, m0: number) => `${y}-${String(m0 + 1).padStart(2, '0')}`;  // m0 = 0-based month
+const parseMk = (mk: string): [number, number] => {
+  const y = Number(mk.slice(0, 4));
+  const m = Number(mk.slice(5, 7));
+  return [y, m - 1];  // 0-based month
+};
+const thisMonthKey = () => { const d = new Date(); return mkKey(d.getFullYear(), d.getMonth()); };
+const shiftMonth = (mk: string, delta: number) => {
+  const [y, m0] = parseMk(mk);
+  const d = new Date(y, m0 + delta, 1);
+  return mkKey(d.getFullYear(), d.getMonth());
+};
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthLabel = (mk: string) => { const [y, m0] = parseMk(mk); return `${MONTH_NAMES[m0]} ${y}`; };
 
 const STATUS_COLOR: Record<string, string> = {
   pending: colors.warning, approved: colors.positive, rejected: colors.negative,
@@ -142,7 +158,22 @@ export default function InventoryHome() {
   const [catFilter, setCatFilter] = useState<string>('all');
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [insights, setInsights] = useState<InventoryInsightsOut | null>(null);
+  const [month, setMonth] = useState<string>(thisMonthKey());
+  const [report, setReport] = useState<InventoryConsumptionOut | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Consumption report loads on demand (its own month filter, independent of the board data).
+  React.useEffect(() => {
+    if (tab !== 'report' || !id) return;
+    let alive = true;
+    setReportLoading(true); setReport(null);
+    api.admin.inventory.consumption(id, month, dept)
+      .then((r) => { if (alive) setReport(r); })
+      .catch((e) => { if (alive) setError(e instanceof Error ? e.message : 'Report failed'); })
+      .finally(() => { if (alive) setReportLoading(false); });
+    return () => { alive = false; };
+  }, [tab, id, month, dept]);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -182,6 +213,7 @@ export default function InventoryHome() {
   const tabs: { key: Tab; label: string; badge?: number }[] = [
     { key: 'stock', label: 'Stock' },
     { key: 'insights', label: 'Insights', badge: alertCount },
+    { key: 'report', label: 'Consumption' },
     { key: 'withdrawals', label: 'Withdrawals', badge: summary?.pending_withdrawals },
     { key: 'indents', label: 'Indents', badge: summary?.open_indents },
     { key: 'arrivals', label: 'Arrivals', badge: summary?.pending_receipts },
@@ -344,6 +376,51 @@ export default function InventoryHome() {
             </>
           )}
 
+          {/* CONSUMPTION REPORT — per department, per item, for a month */}
+          {tab === 'report' && (
+            <>
+              <View style={styles.monthRow}>
+                <Pressable onPress={() => setMonth((m) => shiftMonth(m, -1))} style={styles.monthBtn}><Text style={styles.monthBtnTx}>‹</Text></Pressable>
+                <Text style={styles.monthLabel}>{monthLabel(month)}</Text>
+                <Pressable
+                  onPress={() => { const n = shiftMonth(month, 1); if (n <= thisMonthKey()) setMonth(n); }}
+                  style={[styles.monthBtn, month >= thisMonthKey() && { opacity: 0.35 }]}
+                  disabled={month >= thisMonthKey()}><Text style={styles.monthBtnTx}>›</Text></Pressable>
+              </View>
+              <Text style={styles.countLine}>
+                Opening stock, added (receipts) and consumed (withdrawals) for the month — closing = opening + added − consumed. From the stock ledger.
+              </Text>
+              {reportLoading && <ActivityIndicator color={colors.accent} style={{ marginVertical: spacing(2) }} />}
+              {!reportLoading && report && report.departments.length === 0 && (
+                <Text style={styles.muted}>No stock movement or balances for {monthLabel(month)}.</Text>
+              )}
+              {!reportLoading && report && report.departments.map((d) => (
+                <Card key={d.department} style={{ marginBottom: spacing(2) }}>
+                  <Text style={styles.repDept}>{d.department} store · {d.item_count} item{d.item_count === 1 ? '' : 's'}</Text>
+                  <View style={[styles.repRow, styles.repHead]}>
+                    <Text style={[styles.repName, styles.repHeadTx]}>Item</Text>
+                    <Text style={[styles.repNum, styles.repHeadTx]}>Open</Text>
+                    <Text style={[styles.repNum, styles.repHeadTx]}>Added</Text>
+                    <Text style={[styles.repNum, styles.repHeadTx]}>Used</Text>
+                    <Text style={[styles.repNum, styles.repHeadTx]}>Close</Text>
+                  </View>
+                  {d.items.map((r, i) => (
+                    <View key={r.item_id} style={[styles.repRow, i > 0 && styles.itemRowBorder]}>
+                      <View style={styles.repName}>
+                        <Text style={styles.itemName} numberOfLines={1}>{r.name}</Text>
+                        <Text style={styles.itemCat}>{r.code}{r.category ? ` · ${r.category}` : ''} · {r.unit}</Text>
+                      </View>
+                      <Text style={styles.repNum}>{fmtQty(r.opening)}</Text>
+                      <Text style={[styles.repNum, r.added > 0 && { color: colors.positive }]}>{r.added > 0 ? `+${fmtQty(r.added)}` : '—'}</Text>
+                      <Text style={[styles.repNum, r.consumed > 0 && { color: colors.negative }]}>{r.consumed > 0 ? `−${fmtQty(r.consumed)}` : '—'}</Text>
+                      <Text style={[styles.repNum, styles.repClose]}>{fmtQty(r.closing)}</Text>
+                    </View>
+                  ))}
+                </Card>
+              ))}
+            </>
+          )}
+
           {/* WITHDRAWALS */}
           {tab === 'withdrawals' && (
             <>
@@ -496,6 +573,17 @@ const styles = StyleSheet.create({
   badgeTx: { fontSize: 11, fontWeight: '800' },
   awaitTx: { color: colors.textMuted, fontSize: 12, fontStyle: 'italic', marginTop: spacing(0.5) },
   muted: { color: colors.textMuted, fontSize: 13, paddingVertical: spacing(1) },
+  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing(2), marginBottom: spacing(1) },
+  monthBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel },
+  monthBtnTx: { color: colors.accent, fontSize: 20, fontWeight: '700', lineHeight: 22 },
+  monthLabel: { color: colors.textPrimary, fontSize: 16, fontWeight: '700', minWidth: 120, textAlign: 'center' },
+  repDept: { color: colors.accent, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: spacing(1) },
+  repRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing(1) },
+  repHead: { paddingBottom: spacing(0.5) },
+  repHeadTx: { color: colors.textMuted, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
+  repName: { flex: 1, paddingRight: spacing(1) },
+  repNum: { width: 52, textAlign: 'right', color: colors.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] },
+  repClose: { color: colors.textPrimary, fontWeight: '700' },
   modalWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   modalCard: { backgroundColor: colors.panel, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing(2), maxHeight: '88%' },
   modalTitle: { color: colors.textPrimary, fontSize: 17, fontWeight: '800', marginBottom: spacing(1) },

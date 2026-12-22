@@ -63,6 +63,26 @@ def _validate_owner(r: str | None) -> None:
         raise HTTPException(status_code=422, detail=f"invalid owner_role '{r}'")
 
 
+def _apply_photos_and_gate(it: IssueItem, new_photos: list[str] | None,
+                           *, moving_to: str | None, old_status: str) -> None:
+    """Append any new evidence photos, then enforce the Job Done photo rule.
+
+    Moving an item INTO the ``job_done`` column requires at least one photo as
+    evidence — either already on the item or supplied with this call.
+    """
+    if new_photos:
+        existing = list(it.photos or [])
+        for k in new_photos:
+            if k and k not in existing:
+                existing.append(k)
+        it.photos = existing
+    if moving_to == "job_done" and moving_to != old_status and not (it.photos or []):
+        raise HTTPException(
+            status_code=422,
+            detail="A photo is required as evidence to move an issue to Job Done.",
+        )
+
+
 def _get(db, aid: UUID) -> IssueItem:
     it = db.get(IssueItem, aid)
     if it is None:
@@ -184,6 +204,11 @@ def create_item(society_id: UUID, payload: IssueItemCreate,
                 principal: Principal = Depends(get_principal)) -> IssueItemDetail:
     _validate_status(payload.status)
     _validate_owner(payload.owner_role)
+    if payload.status == "job_done" and not (payload.photos or []):
+        raise HTTPException(
+            status_code=422,
+            detail="A photo is required as evidence to create an issue as Job Done.",
+        )
     with tenant_session(society_id) as db:
         actor = _actor(db, principal)
         attrs: dict = {}
@@ -243,6 +268,7 @@ def move_item(society_id: UUID, item_id: UUID, payload: MovePayload,
         it = _get(db, item_id)
         actor = _actor(db, principal)
         old_status, old_owner = it.status, it.owner_role
+        _apply_photos_and_gate(it, payload.photos, moving_to=payload.status, old_status=old_status)
         if payload.status != old_status:
             it.status = payload.status
             it.status_since = datetime.now(timezone.utc)
@@ -295,6 +321,7 @@ def post_update(society_id: UUID, item_id: UUID, payload: UpdatePayload,
         it = _get(db, item_id)
         actor = _actor(db, principal)
         old_status, old_owner = it.status, it.owner_role
+        _apply_photos_and_gate(it, payload.photos, moving_to=payload.status, old_status=old_status)
         if payload.status and payload.status != old_status:
             it.status = payload.status
             it.status_since = datetime.now(timezone.utc)

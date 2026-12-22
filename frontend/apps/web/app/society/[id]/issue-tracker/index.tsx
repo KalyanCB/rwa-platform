@@ -77,6 +77,7 @@ export default function IssueTracker() {
   const [tab, setTab] = useState<string>('new');
   const [view, setView] = useState<'board' | 'inbox' | 'completed'>('board');
   const [detail, setDetail] = useState<IssueItemDetail | null>(null);
+  const [detailInit, setDetailInit] = useState<string | null>(null);  // pre-selected "Move to" when opened from a drop
   const [showCreate, setShowCreate] = useState(false);
   const [fAssignee, setFAssignee] = useState<string | null>(null);  // person_id, UNASSIGNED, or null=all
   const [fAge, setFAge] = useState<AgeBand | 'all'>('all');
@@ -141,6 +142,14 @@ export default function IssueTracker() {
     if (!id) return;
     const it = items.find((x) => x.id === itemId);
     if (!it || it.status === status) return;
+    // Job Done needs a photo as evidence — if none on the item yet, open the detail
+    // composer so the mover can attach one, rather than letting the move go through.
+    if (status === 'job_done' && (it.photos?.length ?? 0) === 0) {
+      setError('Attach a photo as evidence to mark this Job Done.');
+      setDetailInit('job_done');
+      openDetail(itemId);
+      return;
+    }
     setItems((prev) => prev.map((x) => (x.id === itemId ? { ...x, status } : x)));  // optimistic
     try { await api.admin.moveIssueItem(id, itemId, { status }); load(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Move failed'); load(); }
@@ -350,9 +359,10 @@ export default function IssueTracker() {
       {detail && id && (
         <DetailModal
           societyId={id} item={detail} members={members} canManage={canManage}
-          onClose={() => setDetail(null)}
-          onChanged={() => { setDetail(null); load(); }}  /* update posted → close the popup */
-          onDeleted={() => { setDetail(null); load(); }}
+          initialStatus={detailInit}
+          onClose={() => { setDetail(null); setDetailInit(null); }}
+          onChanged={() => { setDetail(null); setDetailInit(null); load(); }}  /* update posted → close the popup */
+          onDeleted={() => { setDetail(null); setDetailInit(null); load(); }}
         />
       )}
     </ScrollView>
@@ -449,26 +459,51 @@ function CreateModal({ societyId, members, onClose, onCreated }: { societyId: st
 }
 
 // ── Detail + timeline + composer ───────────────────────────────────────────────
-function DetailModal({ societyId, item, members, canManage, onClose, onChanged, onDeleted }: {
+function DetailModal({ societyId, item, members, canManage, initialStatus, onClose, onChanged, onDeleted }: {
   societyId: string; item: IssueItemDetail; members: MemberOut[]; canManage: boolean;
+  initialStatus?: string | null;
   onClose: () => void; onChanged: (d: IssueItemDetail) => void; onDeleted: () => void;
 }) {
   const [note, setNote] = useState('');
   const [owner, setOwner] = useState<string | null>(null);
   const [assignee, setAssignee] = useState<MemberOut | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(
+    initialStatus && initialStatus !== item.status ? initialStatus : null,
+  );
+  const [photos, setPhotos] = useState<{ key: string; preview: string }[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  // Moving an issue into Job Done requires a photo as evidence — on the item already, or attached now.
+  const hasEvidence = (item.photos?.length ?? 0) > 0 || photos.length > 0;
+  const needsPhoto = status === 'job_done' && !hasEvidence;
+
+  const addPhotos = async (camera: boolean) => {
+    setErr(null); setUploading(true);
+    try {
+      const files = await pickImages({ camera });
+      const got: { key: string; preview: string }[] = [];
+      for (const f of files.slice(0, 4)) {
+        const { key } = await api.admin.uploadReadingPhoto(societyId, f);
+        got.push({ key, preview: URL.createObjectURL(f) });
+      }
+      setPhotos((p) => [...p, ...got].slice(0, 4));
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Upload failed'); }
+    finally { setUploading(false); }
+  };
+
   const post = async () => {
-    if (!note.trim() && !owner && !status && !assignee) { setErr('Add an update, reassign, or move it'); return; }
+    if (!note.trim() && !owner && !status && !assignee && photos.length === 0) { setErr('Add an update, reassign, or move it'); return; }
+    if (needsPhoto) { setErr('Attach a photo as evidence before marking this Job Done.'); return; }
     setBusy(true); setErr(null);
     try {
       const d = await api.admin.postIssueUpdate(societyId, item.id, {
         note: note.trim() || null, owner_role: owner, status,
         assignee: assignee?.name ?? undefined, assignee_person_id: assignee?.person_id ?? undefined,
+        photos: photos.map((p) => p.key),
       });
-      setNote(''); setOwner(null); setStatus(null); setAssignee(null);
+      setNote(''); setOwner(null); setStatus(null); setAssignee(null); setPhotos([]);
       onChanged(d);  // parent closes the popup and refreshes the board
     } catch (e) { setErr(e instanceof Error ? e.message : 'Update failed'); }
     finally { setBusy(false); }
@@ -527,10 +562,36 @@ function DetailModal({ societyId, item, members, canManage, onClose, onChanged, 
         onPick={(v) => { const next = status === v ? null : v; setStatus(next); }}
         labelMap={Object.fromEntries(COLUMNS.map((c) => [c.key, c.label]))} />
       {status === 'verified' ? <Text style={styles.ruleHint}>Verified closes the issue — mark it only after the job is checked.</Text> : null}
+      {status === 'job_done' ? (
+        <Text style={[styles.ruleHint, needsPhoto && { color: colors.negative }]}>
+          {needsPhoto ? '📷 A photo is required as evidence to mark Job Done.' : '✓ Evidence photo attached.'}
+        </Text>
+      ) : null}
+      <Text style={styles.miniLabel}>Attach photo{status === 'job_done' ? ' (evidence)' : ' (optional)'}</Text>
+      <View style={styles.photoRow}>
+        {photos.map((p) => (
+          <View key={p.key} style={styles.thumbWrap}>
+            <PhotoThumb societyId={societyId} photoKey={p.key} size={64} />
+            <Pressable style={styles.thumbX} onPress={() => setPhotos((ps) => ps.filter((x) => x.key !== p.key))}>
+              <Text style={styles.thumbXTx}>✕</Text>
+            </Pressable>
+          </View>
+        ))}
+        {photos.length < 4 && (
+          <>
+            <Pressable style={styles.photoBtn} disabled={uploading} onPress={() => addPhotos(true)}>
+              <Text style={styles.photoBtnTx}>{uploading ? '…' : '📷 Camera'}</Text>
+            </Pressable>
+            <Pressable style={styles.photoBtn} disabled={uploading} onPress={() => addPhotos(false)}>
+              <Text style={styles.photoBtnTx}>🖼 Gallery</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
       <ErrorText>{err}</ErrorText>
       <View style={styles.modalActions}>
         {canManage ? <Button title="Delete" variant="ghost" onPress={remove} /> : <View />}
-        <Button title={busy ? 'Posting…' : 'Post update'} onPress={post} loading={busy} disabled={busy} />
+        <Button title={busy ? 'Posting…' : 'Post update'} onPress={post} loading={busy} disabled={busy || uploading || needsPhoto} />
       </View>
     </Overlay>
   );

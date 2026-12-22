@@ -26,6 +26,7 @@ const PALETTE: Record<string, Grad> = {
   inventory: ['#7fd1c0', '#148f77'],
   payments: ['#8ea2c4', '#4f628a'],
   utilities: ['#7bd389', '#2f9e5e'],
+  garden: ['#8bc34a', '#4a7c2f'],
   exec: ['#5fd38a', '#16a34a'],
   clusters: ['#8ab4ff', '#4f74e3'],
   amc: ['#9aa7bd', '#5b6b86'],

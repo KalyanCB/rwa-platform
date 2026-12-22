@@ -13,11 +13,12 @@ Everything is society-scoped (RLS) and department-tagged.
 """
 import re
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from app.auth.deps import (
     Principal,
@@ -47,10 +48,13 @@ from app.models import (
     WorkflowStage,
 )
 from app.schemas.inventory import (
+    ConsumptionDeptOut,
+    ConsumptionItemOut,
     DecisionIn,
     IndentCreate,
     IndentOut,
     InsightItemOut,
+    InventoryConsumptionOut,
     InventoryInsightsOut,
     InventorySummaryOut,
     ItemCreate,
@@ -706,4 +710,77 @@ def insights(society_id: UUID, department: str | None = None,
         return InventoryInsightsOut(
             window_days=window, generated_at=now, items=rows,
             out_count=out_n, depleting_count=dep_n, fast_burn_count=fast_n,
+        )
+
+
+_IST = ZoneInfo("Asia/Kolkata")
+
+
+def _month_bounds_utc(month: str) -> tuple[datetime, datetime]:
+    """UTC [start, end) for a calendar month given as 'YYYY-MM', on IST boundaries."""
+    try:
+        y, m = (int(x) for x in month.split("-"))
+        start = datetime(y, m, 1, 0, 0, tzinfo=_IST)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="month must be 'YYYY-MM'") from exc
+    nxt = datetime(y + 1, 1, 1, tzinfo=_IST) if m == 12 else datetime(y, m + 1, 1, tzinfo=_IST)
+    return start.astimezone(timezone.utc), nxt.astimezone(timezone.utc)
+
+
+@router.get("/societies/{society_id}/inventory-consumption", response_model=InventoryConsumptionOut,
+            dependencies=[Depends(require_inventory_view)])
+def consumption(society_id: UUID, month: str = Query(..., description="YYYY-MM"),
+                department: str | None = None) -> InventoryConsumptionOut:
+    """Monthly consumption report from the stock ledger: per department and item,
+    opening balance, added (receipts/positive moves), consumed (withdrawals), and
+    closing balance. Everything is derived from the append-only ledger."""
+    m0, m1 = _month_bounds_utc(month)
+    with tenant_session(society_id) as db:
+        itq = select(InventoryItem)
+        if department:
+            itq = itq.where(InventoryItem.department == department)
+        items = db.execute(itq.order_by(InventoryItem.department, InventoryItem.display_order)).scalars().all()
+
+        # Opening balance = running sum of every ledger movement BEFORE the month.
+        opq = (
+            select(InventoryStockTxn.item_id, func.coalesce(func.sum(InventoryStockTxn.delta), 0))
+            .where(InventoryStockTxn.at < m0)
+            .group_by(InventoryStockTxn.item_id)
+        )
+        opening = {r[0]: _f(r[1]) for r in db.execute(opq).all()}
+
+        # In-month movement, split by sign: added (delta>0) vs consumed (-delta where delta<0).
+        pos = func.sum(case((InventoryStockTxn.delta > 0, InventoryStockTxn.delta), else_=0))
+        neg = func.sum(case((InventoryStockTxn.delta < 0, -InventoryStockTxn.delta), else_=0))
+        mvq = (
+            select(InventoryStockTxn.item_id, func.coalesce(pos, 0), func.coalesce(neg, 0))
+            .where(InventoryStockTxn.at >= m0, InventoryStockTxn.at < m1)
+            .group_by(InventoryStockTxn.item_id)
+        )
+        moved = {r[0]: (_f(r[1]), _f(r[2])) for r in db.execute(mvq).all()}
+
+        by_dept: dict[str, list[ConsumptionItemOut]] = {}
+        total = 0
+        for it in items:
+            op = opening.get(it.id, 0.0)
+            added, consumed = moved.get(it.id, (0.0, 0.0))
+            # Skip dormant items: nothing on hand at either end and no movement this month.
+            if op == 0 and added == 0 and consumed == 0:
+                continue
+            row = ConsumptionItemOut(
+                item_id=it.id, code=it.code, name=it.name, unit=it.unit,
+                department=it.department, category=it.category, subcategory=it.subcategory,
+                opening=round(op, 2), added=round(added, 2), consumed=round(consumed, 2),
+                closing=round(op + added - consumed, 2),
+            )
+            by_dept.setdefault(it.department, []).append(row)
+            total += 1
+
+        depts = [
+            ConsumptionDeptOut(department=d, items=rows, item_count=len(rows))
+            for d, rows in sorted(by_dept.items())
+        ]
+        return InventoryConsumptionOut(
+            month=month, generated_at=datetime.now(timezone.utc),
+            departments=depts, item_count=total,
         )

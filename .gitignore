@@ -28,6 +28,7 @@ frontend/**/dist/
 # evidence photo uploads (local dev)
 .uploads/
 frontend/apps/web/dist-prod/
+frontend/apps/web/dist-theme/
 
 # local dev env for web (never committed)
 frontend/apps/web/.env
