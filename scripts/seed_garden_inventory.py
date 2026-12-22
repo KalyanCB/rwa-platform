@@ -42,6 +42,14 @@ BEDS = [
             ("Bollard Light (pathway)", "electrical", 7),
         ],
     },
+    {
+        "loc": "E-W",
+        "plants": [
+            ("low",    "shrub",     "Joseph's Coat (Alternanthera)", "Alternanthera sp.",            0, 60, None),
+            ("medium", "shrub",     "Golden Duranta",                "Duranta erecta 'Gold Mound'",  0, 60, None),
+            ("tall",   "flowering", "Heliconia (large-leaf)",        "Heliconia sp.",                0, 60, None),
+        ],
+    },
     # ── append more beds below ──
 ]
 
@@ -65,7 +73,8 @@ def main() -> None:
             gl = db.execute(select(GardenLocation).where(
                 GardenLocation.society_id == sid, GardenLocation.code == bed["loc"])).scalar_one_or_none()
             if gl is None:
-                print(f"  !! garden location {bed['loc']!r} not found — skipping bed"); continue
+                print(f"  !! garden location {bed['loc']!r} NOT FOUND — skipping bed"); continue
+            bc = bu = 0
 
             existing = {p.common_name: p for p in db.execute(
                 select(GardenPlant).where(GardenPlant.location_id == gl.id)).scalars().all()}
@@ -81,11 +90,13 @@ def main() -> None:
                         common_name=common, botanical_name=botanical, planter_box=note,
                         design_qty=_dec(qty) or Decimal(0), length_m=_dec(length_ft),
                         display_order=maxord))
-                    plants_c += 1
+                    plants_c += 1; bc += 1
                 else:  # update mutable fields
                     p.layer, p.category, p.botanical_name, p.planter_box = layer, cat, botanical, note
                     p.design_qty, p.length_m = (_dec(qty) or Decimal(0)), _dec(length_ft)
-                    plants_u += 1
+                    plants_u += 1; bu += 1
+
+            print(f"  {bed['loc']}: plants +{bc}/~{bu}")
 
             if "drip" in bed:
                 attrs = dict(gl.attrs or {}); attrs["drip"] = bed["drip"]; gl.attrs = attrs
