@@ -212,6 +212,21 @@ BEDS = [
         ],
     },
     {
+        "loc": "B-E",
+        "plants": [
+            ("low", "flowering", "Agapanthus (African Lily) — to confirm", "Agapanthus africanus", 0, 75, "broad arching strap leaves in a border clump"),
+            ("low", "flowering", "Agapanthus (African Lily) — to confirm (stretch 2)", "Agapanthus africanus", 0, 10, "broad arching strap leaves, second stretch"),
+            ("tall", "tree", "Blackboard Tree / Saptaparni (Alstonia scholaris)", "Alstonia scholaris", 10, None, "whorled leaves, long slender paired pods"),
+            ("medium", "flowering", "Spiral Ginger (Costus) — to confirm", "Costus speciosus", 0, 50, "cane stems, red pinecone-bract inflorescences"),
+            ("tall", "tree", "Bamboo Palm (Chamaedorea seifrizii) — to confirm", "Chamaedorea seifrizii", 0, 40, "dense clumping cane palm, fine feathery fronds, screening hedge"),
+            ("tall", "foliage", "Giant Taro (Elephant Ear)", "Alocasia macrorrhizos", 0, 33, "large upright arrowhead leaves on thick trunk"),
+            ("rear", "foliage", "Snake Plant (Sansevieria)", "Sansevieria trifasciata", 0, 15, "thick upright sword leaves, mottled green banding"),
+            ("step5", "tree", "Lady Palm", "Rhapis excelsa", 0, 60, "dense fan-shaped segmented fronds"),
+            ("low", "foliage", "Philodendron Burle Marx", "Philodendron burle-marxii", 0, 22, "glossy arrow-shaped leaves, spreading low mass"),
+            ("medium", "flowering", "Bird of Paradise (Strelitzia reginae)", "Strelitzia reginae", 0, 15, "upright paddle-leaves on long stalks, boat-shaped spathe"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
