@@ -278,6 +278,18 @@ BEDS = [
         ],
     },
     {
+        "loc": "A-N",
+        "plants": [
+            ("low", "flowering", "Orange firecracker / Justicia (Mexican Honeysuckle?) — to confirm", "Justicia", 0, 65, "orange tubular flowers radiating from reddish bracts, ovate leaves"),
+            ("medium", "shrub", "Glossy-leaf shrub w/ lime new growth (Ixora/Pseuderanthemum?) — to confirm", "", 0, 67, "compact shrub, glossy ovate leaves, lime-yellow new growth"),
+            ("tall", "flowering", "Canna Lily (yellow)", "Canna x generalis", 0, 90, "tall canes, broad green paddle leaves, yellow flowers"),
+            ("rear", "flowering", "Red Ginger (Alpinia purpurata)", "Alpinia purpurata", 0, 45, "tall red waxy cone flower spikes above broad glossy lance leaves"),
+            ("rear", "flowering", "Ixora (large-leaf, 'Super King'?) — to confirm", "Ixora coccinea", 0, 10, "bushy shrub, broad leathery leaves, spent orange flower heads"),
+            ("rear", "tree", "Feathery bipinnate tree (Gulmohar/Jacaranda?) — to confirm", "", 1, None, "tall tree, fine feathery bipinnate fern-like foliage"),
+            ("rear", "foliage", "Giant Taro (Alocasia macrorrhizos)", "Alocasia macrorrhizos", 0, 15, "large heart/arrowhead leaves on thick upright stalks"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
