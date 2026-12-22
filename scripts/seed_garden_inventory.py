@@ -159,6 +159,19 @@ BEDS = [
             ("rear",   "tree",         "King Palm (Archontophoenix?) — to confirm", "",       5, None, None),
         ],
     },
+    {
+        "loc": "D-N",
+        "plants": [
+            ("low",    "grass",        "Broadleaf ornamental grass — to confirm", "",         0, 40, None),
+            ("low",    "grass",        "Hedge Bamboo",             "Bambusa multiplex",      0, 3, None),
+            ("low",    "grass",        "Hedge Bamboo #2",          "Bambusa multiplex",      0, 5, "second stretch"),
+            ("low",    "flowering",    "Heliconia — to confirm",   "Heliconia",              0, 25, "foliage clump, no flower seen"),
+            ("low",    "shrub",        "Small-leaf hedge shrub — to confirm", "",            0, 55, None),
+            ("medium", "flowering",    "Crinum Lily",              "Crinum asiaticum",       0, 45, None),
+            ("medium", "flowering",    "Variegated Canna Lily (Bengal Tiger)", "Canna 'Pretoria'", 0, 55, None),
+            ("tall",   "shrub",        "Red Lipstick (Syzygium)",  "Syzygium campanulatum",  0, 55, None),
+        ],
+    },
     # ── append more beds below ──
 ]
 
