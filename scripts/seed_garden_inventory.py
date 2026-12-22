@@ -270,6 +270,14 @@ BEDS = [
         ],
     },
     {
+        "loc": "A-E",
+        "plants": [
+            ("low", "flowering", "Agapanthus (African Lily) — to confirm", "Agapanthus africanus", 0, 81, "broad arching strap leaves in a dense clump"),
+            ("medium", "flowering", "Bougainvillea (red)", "Bougainvillea glabra", 0, 80, "sprawling woody shrub, bright red papery bracts, heart-shaped leaves"),
+            ("tall", "flowering", "Bird of Paradise (Strelitzia reginae)", "Strelitzia reginae", 0, 40, "large oblong banana-like paddle leaves on upright petioles"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
