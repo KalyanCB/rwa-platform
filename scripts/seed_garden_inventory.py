@@ -51,6 +51,18 @@ BEDS = [
             ("low",    "grass",     "Lawn",                          "Cynodon dactylon",          3196, 47, "W 68 ft · 3,196 sq ft"),
         ],
     },
+    {
+        "loc": "E-S",
+        "plants": [
+            ("low", "shrub", "Yellow Bells (Tecoma)", "Tecoma stans",                 0, 150, None),
+            ("low", "shrub", "Cordyline (Red Star)",  "Cordyline australis 'Red Star'", 0, 22, None),
+            ("low",    "grass",     "Lilyturf (green Mondo)",   "Ophiopogon jaburan",            0, 10, None),
+            ("medium", "flowering", "Variegated Shell Ginger",  "Alpinia zerumbet 'Variegata'",  0, 20, None),
+            ("medium", "tree",      "Screen tree (pinnate) — to confirm", "",                    0, 200, None),
+            ("tall",   "tree",      "Lady Palm",                "Rhapis excelsa",                0, 20, None),
+            ("tall",   "flowering", "Red Ginger",               "Alpinia purpurata",             0, 30, None),
+        ],
+    },
     # ── append more beds below ──
 ]
 
