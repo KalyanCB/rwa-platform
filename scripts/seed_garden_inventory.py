@@ -1,0 +1,131 @@
+"""Garden inventory loader for Lansum Etania — idempotent UPSERT of the whole
+plant/drip/fixture dataset. Safe to re-run any time; updates qty/length, never
+duplicates. Append beds to DATA as they are surveyed, then run:
+
+    docker compose -f rwa.compose.yml exec -T rwa-api python -  < scripts/seed_garden_inventory.py
+
+Conventions: Step 1 = Front(low), Step 2 = Mid(medium), Step 3 = Back(tall), planter_box.
+Lengths in FEET (stored in length_m column). Fixtures (lights/benches) become Assets
+under <Block> Podium – Landscape (a locations row on the bed's cluster + podium sub-cluster).
+"""
+from decimal import Decimal
+
+from sqlalchemy import func, select
+
+from app.db.session import admin_session
+from app.models import (
+    Asset, AssetType, GardenLocation, GardenPlant, Location, LocationType, Society,
+)
+
+SOCIETY = "Lansum Etania"
+
+# ── DATASET ──────────────────────────────────────────────────────────────────────
+# Each bed: garden_location code -> plants / drip / assets.
+#   plant row = (layer, category, common_name, botanical_name, qty, length_ft, note)
+#     layer: "low"=Step1(front) · "medium"=Step2(mid) · "tall"=Step3(back) · "planter_box"
+#     qty 0 + length  => run-length plant;  qty N  => counted (trees)
+#   asset = (asset_name, asset_type_code, qty)  -> placed at the bed's podium landscape location
+BEDS = [
+    {
+        "loc": "E-N",
+        "drip": {"status": "partial", "coverage_ft": 30},
+        "plants": [
+            ("low",         "ground cover", "Philodendron Burle Marx", "Philodendron 'Burle Marx'",               0, 50, None),
+            ("medium",      "flowering",    "Golden Torch Heliconia",  "Heliconia psittacorum 'Golden Torch'",    0, 50, None),
+            ("medium",      "tree",         "Ruffled Fan Palm",        "Licuala grandis",                         0, 10, None),
+            ("tall",        "tree",         "Fern Tree",               "Filicium decipiens",                      10, 30, None),
+            ("tall",        "tree",         "Syzygium (Red-tip)",      "Syzygium campanulatum (syn. myrtifolium)", 5, 30, None),
+            ("planter_box", "tree",         "Weeping Bottlebrush",     "Callistemon viminalis",                    1, None, "planter box"),
+            ("planter_box", "grass",        "Variegated Lily Turf",    "Ophiopogon jaburan 'Variegatus'",          0, None, "fills planter box"),
+        ],
+        "assets": [
+            ("Bollard Light (pathway)", "electrical", 7),
+        ],
+    },
+    # ── append more beds below ──
+]
+
+
+def _dec(v):
+    return Decimal(str(v)) if v is not None else None
+
+
+def main() -> None:
+    plants_c = plants_u = drip_c = assets_c = assets_u = locs_c = 0
+    with admin_session() as db:
+        soc = db.execute(select(Society).where(func.lower(Society.name) == SOCIETY.lower())).scalar_one_or_none()
+        if soc is None:
+            print(f"  skip: no society {SOCIETY!r}"); return
+        sid = soc.id
+        amenity = db.execute(select(LocationType).where(
+            LocationType.society_id == sid, LocationType.code == "amenity")).scalar_one_or_none()
+        atypes = {t.code: t for t in db.execute(select(AssetType).where(AssetType.society_id == sid)).scalars().all()}
+
+        for bed in BEDS:
+            gl = db.execute(select(GardenLocation).where(
+                GardenLocation.society_id == sid, GardenLocation.code == bed["loc"])).scalar_one_or_none()
+            if gl is None:
+                print(f"  !! garden location {bed['loc']!r} not found — skipping bed"); continue
+
+            existing = {p.common_name: p for p in db.execute(
+                select(GardenPlant).where(GardenPlant.location_id == gl.id)).scalars().all()}
+            maxord = db.execute(select(func.coalesce(func.max(GardenPlant.display_order), -1))
+                                .where(GardenPlant.location_id == gl.id)).scalar() or -1
+
+            for layer, cat, common, botanical, qty, length_ft, note in bed.get("plants", []):
+                p = existing.get(common)
+                if p is None:
+                    maxord += 1
+                    db.add(GardenPlant(
+                        society_id=sid, location_id=gl.id, layer=layer, category=cat,
+                        common_name=common, botanical_name=botanical, planter_box=note,
+                        design_qty=_dec(qty) or Decimal(0), length_m=_dec(length_ft),
+                        display_order=maxord))
+                    plants_c += 1
+                else:  # update mutable fields
+                    p.layer, p.category, p.botanical_name, p.planter_box = layer, cat, botanical, note
+                    p.design_qty, p.length_m = (_dec(qty) or Decimal(0)), _dec(length_ft)
+                    plants_u += 1
+
+            if "drip" in bed:
+                attrs = dict(gl.attrs or {}); attrs["drip"] = bed["drip"]; gl.attrs = attrs
+                drip_c += 1
+
+            # fixtures -> assets at "<Block> Podium – Landscape" (cluster+podium of this bed)
+            if bed.get("assets"):
+                letter = bed["loc"].split("-")[0]
+                fcode, fname = f"{letter}-POD-LAND", f"{letter} Block Podium – Landscape"
+                floc = db.execute(select(Location).where(
+                    Location.society_id == sid, Location.code == fcode)).scalar_one_or_none()
+                if floc is None:
+                    parent = db.execute(select(Location).where(
+                        Location.society_id == sid, Location.cluster_id == gl.cluster_id,
+                        Location.name.ilike(f"tower {letter}"))).scalar_one_or_none()
+                    floc = Location(
+                        society_id=sid, type_id=(amenity.id if amenity else None),
+                        parent_id=(parent.id if parent else None),
+                        cluster_id=gl.cluster_id, sub_cluster_id=gl.sub_cluster_id,
+                        code=fcode, name=fname, status="active")
+                    db.add(floc); db.flush(); locs_c += 1
+                for aname, atype_code, aqty in bed["assets"]:
+                    at = atypes.get(atype_code)
+                    if at is None:
+                        print(f"  !! asset_type {atype_code!r} missing — skipping {aname}"); continue
+                    a = db.execute(select(Asset).where(
+                        Asset.location_id == floc.id, Asset.name == aname)).scalar_one_or_none()
+                    if a is None:
+                        db.add(Asset(society_id=sid, location_id=floc.id, type_id=at.id, name=aname,
+                                     quantity=aqty, mobility=at.mobility, status="active",
+                                     significance="standard"))
+                        assets_c += 1
+                    elif a.quantity != aqty:
+                        a.quantity = aqty; assets_u += 1
+
+        db.commit()
+
+    print(f"done. plants +{plants_c}/~{plants_u} | drip {drip_c} | fixture-locs +{locs_c} | "
+          f"assets +{assets_c}/~{assets_u}")
+
+
+if __name__ == "__main__":
+    main()
