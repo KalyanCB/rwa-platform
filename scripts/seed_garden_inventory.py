@@ -290,6 +290,18 @@ BEDS = [
         ],
     },
     {
+        "loc": "G-S",
+        "plants": [
+            ("low", "foliage", "Crinum Lily (Crinum asiaticum) — to confirm", "Crinum asiaticum", 0, 110, "broad fleshy arching strap leaves in a dense clump"),
+            ("medium", "shrub", "Oleander (Nerium oleander) — to confirm", "Nerium oleander", 0, 120, "tall upright woody canes, whorls of narrow lance leaves, screen hedge"),
+            ("tall", "shrub", "Leggy cane shrub w/ lobed leaves (Aralia/Chaya?) — to confirm", "", 0, 33, "tall leggy bare canes, clusters of lobed wavy-edged leaves at tips"),
+            ("tall", "tree", "Umbrella Tree (Schefflera actinophylla)", "Schefflera actinophylla", 0, 18, "large glossy oblong leaflets radiating umbrella-fashion"),
+            ("tall", "foliage", "Song of India (Dracaena reflexa 'Variegata')", "Dracaena reflexa 'Variegata'", 0, 10, "upright cane, narrow lance leaves striped green and cream-yellow"),
+            ("rear", "shrub", "Cordyline (Red Sister / Hawaiian Ti)", "Cordyline fruticosa 'Red Sister'", 0, 25, "upright canes, broad lance leaves in vivid pink/magenta and burgundy"),
+            ("tall", "shrub", "Heart-leaf shrub, staked (Bougainvillea/Mussaenda?) — to confirm", "", 0, 15, "tall staked canes, dense glossy heart-shaped leaves, no flowers showing"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
