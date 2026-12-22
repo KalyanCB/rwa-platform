@@ -153,6 +153,18 @@ BEDS = [
         ],
     },
     {
+        "loc": "C-S",
+        "plants": [
+            ("low", "grass",     "Variegated Lily Turf", "Ophiopogon jaburan 'Variegatus'", 0, 117, "broad cream-variegated strap leaves"),
+            ("low",    "flowering", "Crinum Lily",          "Crinum asiaticum",                0, 6, "broad green strap-leaf clump"),
+            ("medium", "shrub",     "Clipped green hedge (Ficus/Carmona?) — to confirm", "", 0, 140, "small glossy oval leaves, formal clipped border hedge"),
+            ("tall",   "shrub",     "Dwarf Umbrella Plant (Schefflera arboricola)", "Schefflera arboricola", 0, 10, "whorled palmate leaflets, dense shrub"),
+            ("tall",   "shrub",     "Syzygium (Red-tip)",   "Syzygium campanulatum",           0, 50, "red new-growth flush hedge"),
+            ("rear",   "tree",      "Fiddle-leaf Fig",      "Ficus lyrata",                   20, None, "large violin-shaped leaves"),
+            ("rear",   "shrub",     "Dwarf Umbrella Plant (Schefflera arboricola) #2", "Schefflera arboricola", 0, 10, "second cluster"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
