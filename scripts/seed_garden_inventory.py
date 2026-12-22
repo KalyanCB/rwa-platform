@@ -44,6 +44,7 @@ BEDS = [
     },
     {
         "loc": "E-W",
+        "drip": {"status": "full"},
         "plants": [
             ("low",    "shrub",     "Joseph's Coat (Alternanthera)", "Alternanthera sp.",            0, 60, None),
             ("medium", "shrub",     "Golden Duranta",                "Duranta erecta 'Gold Mound'",  0, 60, None),
@@ -53,6 +54,7 @@ BEDS = [
     },
     {
         "loc": "E-S",
+        "drip": {"status": "full"},
         "plants": [
             ("low", "shrub", "Yellow Bells (Tecoma)", "Tecoma stans",                 0, 150, None),
             ("low", "shrub", "Cordyline (Red Star)",  "Cordyline australis 'Red Star'", 0, 22, None),
