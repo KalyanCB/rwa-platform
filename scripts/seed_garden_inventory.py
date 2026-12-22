@@ -89,6 +89,18 @@ BEDS = [
             ("low",    "grass",        "Lawn (150×15 ft)",              "Cynodon dactylon",   2250, 150, "150 × 15 ft · 2,250 sq ft"),
         ],
     },
+    {
+        "loc": "D-E",
+        "plants": [
+            ("low",    "shrub",     "Variegated Hibiscus", "Hibiscus rosa-sinensis 'Variegata'", 0, 66, None),
+            ("low",    "flowering", "Bougainvillea (red)", "Bougainvillea glabra",               0, 16, None),
+            ("medium", "flowering", "Mussaenda — to confirm", "Mussaenda sp.",                   9, 25, None),
+            ("tall",   "tree",      "Tree (pinnate-leaved) — to confirm", "",                     1, None, None),
+            ("medium", "shrub",     "Cassia/Senna shrub — to confirm", "Senna sp.",               0, 36, None),
+            ("medium", "shrub",     "Speckled-leaf shrub (red flower) — to confirm", "",         0, 25, None),
+            ("tall",   "tree",      "Areca Palm (Golden Cane)", "Dypsis lutescens",              7, 20, None),
+        ],
+    },
     # ── append more beds below ──
 ]
 
