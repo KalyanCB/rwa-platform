@@ -302,6 +302,20 @@ BEDS = [
         ],
     },
     {
+        "loc": "G-E",
+        "plants": [
+            ("low", "shrub", "Whorled narrow-leaf shrub (yellow-flowered?) — to confirm", "", 0, 98, "bushy upright, whorls of narrow lance leaves, yellow star flower"),
+            ("low", "foliage", "Purple-tinged strap-leaf clump (Cordyline/Dracaena?) — to confirm", "", 0, 38, "clump of arching strap leaves, burgundy/purple-green"),
+            ("medium", "flowering", "Variegated Canna 'Bengal Tiger' (Canna 'Pretoria')", "Canna x generalis 'Pretoria'", 0, 35, "green/yellow pin-striped leaves, orange flowers"),
+            ("medium", "shrub", "Chinese Fringe Flower / Loropetalum (purple)", "Loropetalum chinense 'Rubrum'", 0, 20, "hedged shrub, small rounded burgundy/purple leaves"),
+            ("medium", "flowering", "Hibiscus (pink)", "Hibiscus rosa-sinensis", 0, 30, "hedge, ovate serrated leaves, single pink hibiscus flower"),
+            ("tall", "tree", "Bismarck Palm (Bismarckia nobilis)", "Bismarckia nobilis", 1, None, "stout trunk, silvery-blue costapalmate fan fronds"),
+            ("tall", "flowering", "Bird of Paradise (Strelitzia reginae)", "Strelitzia reginae", 0, 10, "large oblong paddle leaves on tall upright petioles"),
+            ("tall", "shrub", "Glossy ovate-leaf shrub w/ lime new growth — to confirm", "", 0, 30, "bushy shrub, broad glossy ovate leaves, bright lime-yellow new growth"),
+            ("rear", "tree", "Lady Palm (Rhapis excelsa)", "Rhapis excelsa", 0, 20, "row of young fan palms, leaves split into finger-like segments"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
