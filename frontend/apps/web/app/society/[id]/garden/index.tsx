@@ -22,10 +22,16 @@ const LAYERS: { key: string; label: string }[] = [
   { key: 'climber', label: 'Creepers / Climbers' },
   { key: 'planter_box', label: 'Planter box' },
 ];
-const LAYER_LABEL = (k: string | null) => LAYERS.find((l) => l.key === k)?.label ?? '—';
-const CATEGORIES = ['tree', 'shrub', 'ground cover', 'flowering', 'climber', 'grass', 'hedge', 'other'];
+const LAYER_LABEL = (k: string | null) => LAYERS.find((l) => l.key === k)?.label ?? 'Unassigned step';
+const LAYER_SHORT = (k: string | null) => (LAYERS.find((l) => l.key === k)?.label ?? 'Unassigned step').split(' · ')[0];
+const CATEGORIES = ['tree', 'shrub', 'foliage', 'flowering', 'ground cover', 'climber', 'grass', 'hedge', 'other'];
 const MANAGE_ROLES = ['Garden Supervisor', 'AFM', 'FM'];
 const fmtQty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, ''));
+// A plant whose identification is still provisional (name carries a "to confirm" marker).
+const isToConfirm = (p: { common_name: string }) => /to confirm/i.test(p.common_name);
+// Strip our disambiguation suffixes so the display name reads cleanly.
+const cleanName = (name: string) =>
+  name.replace(/\s*—?\s*to confirm/i, '').replace(/\s*\((?:stretch\s*\d+|#\d+)\)/gi, '').replace(/\s+#\d+\b/g, '').trim();
 
 export default function GardenScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -137,6 +143,26 @@ function PlantList({ societyId, location, canManage, onBack }: {
   }, [societyId, location.id]);
   React.useEffect(() => { load(); }, [load]);
 
+  // Group plants by planting step, in step order, with an "Unassigned" bucket last.
+  const stepSections = useMemo(() => {
+    const order = [...LAYERS.map((l) => l.key), null];
+    return order
+      .map((key) => {
+        const items = plants.filter((p) => (p.layer ?? null) === key);
+        const runningFt = items.reduce((s, p) => s + (p.length_m ?? 0), 0);
+        const counted = items.reduce((s, p) => s + (p.design_qty > 0 ? p.design_qty : 0), 0);
+        return { key, label: LAYER_LABEL(key), items, runningFt, counted };
+      })
+      .filter((g) => g.items.length > 0);
+  }, [plants]);
+
+  const summary = useMemo(() => ({
+    varieties: plants.length,
+    runningFt: plants.reduce((s, p) => s + (p.length_m ?? 0), 0),
+    counted: plants.reduce((s, p) => s + (p.design_qty > 0 ? p.design_qty : 0), 0),
+    toConfirm: plants.filter(isToConfirm).length,
+  }), [plants]);
+
   const addObs = async () => {
     const text = newObs.trim();
     if (!text) return;
@@ -190,26 +216,38 @@ function PlantList({ societyId, location, canManage, onBack }: {
       {!loading && plants.length === 0 && (
         <Text style={styles.empty}>No plant varieties yet{canManage ? ' — add the first one above.' : '.'}</Text>
       )}
-      {!loading && plants.map((p) => (
-        <Card key={p.id} style={[styles.plantCard, !p.active && { opacity: 0.5 }]}>
-          <View style={styles.plantHead}>
-            {p.photo_key ? <PhotoThumb societyId={societyId} photoKey={p.photo_key} size={56} /> : <View style={styles.noPhoto}><Text style={styles.noPhotoTx}>🌿</Text></View>}
-            <View style={{ flex: 1, marginLeft: spacing(1.5) }}>
-              <Text style={styles.plantName}>{p.common_name}</Text>
-              {p.botanical_name ? <Text style={styles.plantBot}>{p.botanical_name}</Text> : null}
-              <View style={styles.chipRow}>
-                <View style={styles.stepChip}><Text style={styles.stepChipTx}>{LAYER_LABEL(p.layer)}</Text></View>
-                {p.category ? <View style={styles.catChip}><Text style={styles.catChipTx}>{p.category}</Text></View> : null}
-              </View>
-            </View>
-            {canManage && <Pressable onPress={() => setEditing(p)} hitSlop={8}><Text style={styles.editTx}>Edit</Text></Pressable>}
+
+      {/* BED SUMMARY */}
+      {!loading && plants.length > 0 && (
+        <View style={styles.sumStrip}>
+          <View style={styles.sumCell}><Text style={styles.sumV}>{summary.varieties}</Text><Text style={styles.sumL}>varieties</Text></View>
+          <View style={styles.sumCell}><Text style={styles.sumV}>{fmtQty(summary.runningFt)}</Text><Text style={styles.sumL}>ft planted</Text></View>
+          <View style={styles.sumCell}><Text style={styles.sumV}>{fmtQty(summary.counted)}</Text><Text style={styles.sumL}>counted</Text></View>
+          <View style={styles.sumCell}>
+            <Text style={[styles.sumV, summary.toConfirm > 0 && { color: colors.warning }]}>{summary.toConfirm}</Text>
+            <Text style={styles.sumL}>to confirm</Text>
           </View>
-          <View style={styles.statRow}>
-            <View style={styles.stat}><Text style={styles.statV}>{fmtQty(p.design_qty)}</Text><Text style={styles.statL}>Design qty</Text></View>
-            <View style={styles.stat}><Text style={styles.statV}>{p.length_m != null ? `${fmtQty(p.length_m)} ft` : '—'}</Text><Text style={styles.statL}>Length</Text></View>
-            {p.planter_box ? <View style={[styles.stat, { flex: 2 }]}><Text style={styles.statV} numberOfLines={1}>{p.planter_box}</Text><Text style={styles.statL}>Planter box</Text></View> : null}
+        </View>
+      )}
+
+      {/* STEP DESIGN — tiered planting elevation (front/low → back/tall) */}
+      {!loading && stepSections.length > 0 && <StepDesign societyId={societyId} sections={stepSections} />}
+
+      {/* PLANTS GROUPED BY STEP */}
+      {!loading && stepSections.map((sec) => (
+        <View key={sec.key ?? 'unassigned'} style={{ marginBottom: spacing(1) }}>
+          <View style={styles.stepHead}>
+            <Text style={styles.stepHeadTx}>{sec.label}</Text>
+            <Text style={styles.stepHeadMeta}>
+              {sec.items.length} {sec.items.length === 1 ? 'variety' : 'varieties'}
+              {sec.runningFt > 0 ? ` · ${fmtQty(sec.runningFt)} ft` : ''}
+              {sec.counted > 0 ? ` · ${fmtQty(sec.counted)} nos` : ''}
+            </Text>
           </View>
-        </Card>
+          {sec.items.map((p) => (
+            <PlantCard key={p.id} societyId={societyId} plant={p} canManage={canManage} onEdit={() => setEditing(p)} />
+          ))}
+        </View>
       ))}
 
       {(adding || editing) && (
@@ -219,6 +257,81 @@ function PlantList({ societyId, location, canManage, onBack }: {
           onSaved={() => { setAdding(false); setEditing(null); load(); }} />
       )}
     </>
+  );
+}
+
+type StepSection = { key: string | null; label: string; items: GardenPlantOut[]; runningFt: number; counted: number };
+
+// Relative bar height per step, giving the front→back tiered "elevation" look.
+const STEP_HEIGHT: Record<string, number> = {
+  low: 44, medium: 74, tall: 112, rear: 134, step5: 158, climber: 94, planter_box: 54,
+};
+
+function StepDesign({ societyId, sections }: { societyId: string; sections: StepSection[] }) {
+  return (
+    <Card style={styles.designCard}>
+      <View style={styles.designHeadRow}>
+        <Text style={styles.designHead}>🪴 Step design</Text>
+        <Text style={styles.designSub}>front / low → back / tall</Text>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.designScroll}>
+        {sections.map((sec) => {
+          const h = STEP_HEIGHT[sec.key ?? ''] ?? 64;
+          return (
+            <View key={sec.key ?? 'unassigned'} style={styles.tierCol}>
+              <Text style={styles.tierCount}>{sec.items.length}</Text>
+              <View style={[styles.tierBar, { height: h }]}>
+                <View style={styles.tierThumbs}>
+                  {sec.items.slice(0, 3).map((p) =>
+                    p.photo_key
+                      ? <PhotoThumb key={p.id} societyId={societyId} photoKey={p.photo_key} size={24} />
+                      : <View key={p.id} style={styles.tierDot}><Text style={styles.tierDotTx}>🌿</Text></View>,
+                  )}
+                  {sec.items.length > 3 ? <Text style={styles.tierMore}>+{sec.items.length - 3}</Text> : null}
+                </View>
+              </View>
+              <View style={styles.tierGround} />
+              <Text style={styles.tierLabel}>{LAYER_SHORT(sec.key)}</Text>
+              {(sec.runningFt > 0 || sec.counted > 0) && (
+                <Text style={styles.tierMeta}>
+                  {sec.runningFt > 0 ? `${fmtQty(sec.runningFt)} ft` : ''}
+                  {sec.runningFt > 0 && sec.counted > 0 ? ' · ' : ''}
+                  {sec.counted > 0 ? `${fmtQty(sec.counted)} nos` : ''}
+                </Text>
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+    </Card>
+  );
+}
+
+function PlantCard({ societyId, plant: p, canManage, onEdit }: {
+  societyId: string; plant: GardenPlantOut; canManage: boolean; onEdit: () => void;
+}) {
+  const tc = isToConfirm(p);
+  return (
+    <Card style={[styles.plantCard, !p.active && { opacity: 0.5 }]}>
+      <View style={styles.plantHead}>
+        {p.photo_key ? <PhotoThumb societyId={societyId} photoKey={p.photo_key} size={56} /> : <View style={styles.noPhoto}><Text style={styles.noPhotoTx}>🌿</Text></View>}
+        <View style={{ flex: 1, marginLeft: spacing(1.5) }}>
+          <View style={styles.nameRow}>
+            <Text style={styles.plantName}>{cleanName(p.common_name)}</Text>
+            {tc ? <View style={styles.tcBadge}><Text style={styles.tcBadgeTx}>to confirm</Text></View> : null}
+          </View>
+          {p.botanical_name ? <Text style={styles.plantBot}>{p.botanical_name}</Text> : null}
+          <View style={styles.chipRow}>
+            {p.category ? <View style={styles.catChip}><Text style={styles.catChipTx}>{p.category}</Text></View> : null}
+            {p.length_m != null
+              ? <View style={styles.mChip}><Text style={styles.mChipTx}>{fmtQty(p.length_m)} ft run</Text></View>
+              : p.design_qty > 0 ? <View style={styles.mChip}><Text style={styles.mChipTx}>×{fmtQty(p.design_qty)}</Text></View> : null}
+            {p.planter_box ? <View style={[styles.catChip, { maxWidth: 160 }]}><Text style={styles.catChipTx} numberOfLines={1}>{p.planter_box}</Text></View> : null}
+          </View>
+        </View>
+        {canManage && <Pressable onPress={onEdit} hitSlop={8}><Text style={styles.editTx}>Edit</Text></Pressable>}
+      </View>
+    </Card>
   );
 }
 
@@ -388,6 +501,37 @@ const styles = StyleSheet.create({
   stat: { flex: 1 },
   statV: { color: colors.textPrimary, fontSize: 15, fontWeight: '700' },
   statL: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
+  // name row + to-confirm badge + metric chip
+  nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing(0.75) },
+  tcBadge: { backgroundColor: colors.warning + '22', borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 1 },
+  tcBadgeTx: { color: colors.warning, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.3 },
+  mChip: { backgroundColor: colors.accent + '14', borderRadius: 999, paddingHorizontal: spacing(1), paddingVertical: 2 },
+  mChipTx: { color: colors.accent, fontSize: 11, fontWeight: '700' },
+  // bed summary strip
+  sumStrip: { flexDirection: 'row', backgroundColor: colors.panelElevated, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingVertical: spacing(1.25), marginBottom: spacing(1.5) },
+  sumCell: { flex: 1, alignItems: 'center' },
+  sumV: { color: colors.textPrimary, fontSize: 18, fontWeight: '800' },
+  sumL: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
+  // step section header
+  stepHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: spacing(1), marginBottom: spacing(0.75) },
+  stepHeadTx: { color: colors.accent, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
+  stepHeadMeta: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
+  // step-design elevation
+  designCard: { marginBottom: spacing(1.5) },
+  designHeadRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing(1) },
+  designHead: { color: colors.textPrimary, fontSize: 15, fontWeight: '800' },
+  designSub: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
+  designScroll: { alignItems: 'flex-end', gap: spacing(1.5), paddingHorizontal: spacing(0.5), paddingTop: spacing(1) },
+  tierCol: { alignItems: 'center', width: 76 },
+  tierCount: { color: colors.textSecondary, fontSize: 11, fontWeight: '800', marginBottom: 2 },
+  tierBar: { width: 56, backgroundColor: colors.accent + '1f', borderTopLeftRadius: radius.sm, borderTopRightRadius: radius.sm, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.accent + '40', justifyContent: 'flex-start', alignItems: 'center', paddingTop: spacing(0.75), overflow: 'hidden' },
+  tierThumbs: { alignItems: 'center', gap: 3 },
+  tierDot: { width: 24, height: 24, borderRadius: radius.sm, backgroundColor: colors.panelElevated, alignItems: 'center', justifyContent: 'center' },
+  tierDotTx: { fontSize: 13 },
+  tierMore: { color: colors.textMuted, fontSize: 10, fontWeight: '700' },
+  tierGround: { width: 68, height: 3, backgroundColor: colors.border, borderRadius: 2 },
+  tierLabel: { color: colors.textPrimary, fontSize: 11, fontWeight: '700', marginTop: spacing(0.75), textAlign: 'center' },
+  tierMeta: { color: colors.textMuted, fontSize: 10, marginTop: 1, textAlign: 'center' },
   // modal
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.panel, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing(2), maxHeight: '90%' },
