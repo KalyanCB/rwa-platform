@@ -48,6 +48,7 @@ BEDS = [
             ("low",    "shrub",     "Joseph's Coat (Alternanthera)", "Alternanthera sp.",            0, 60, None),
             ("medium", "shrub",     "Golden Duranta",                "Duranta erecta 'Gold Mound'",  0, 60, None),
             ("tall",   "flowering", "Heliconia (large-leaf)",        "Heliconia sp.",                0, 60, None),
+            ("low",    "grass",     "Lawn",                          "Cynodon dactylon",          3196, 47, "W 68 ft · 3,196 sq ft"),
         ],
     },
     # ── append more beds below ──
