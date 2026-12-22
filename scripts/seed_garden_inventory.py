@@ -179,6 +179,26 @@ BEDS = [
         ],
     },
     {
+        "loc": "B-W",
+        "plants": [
+            ("low", "flowering",    "Crinum Lily",                   "Crinum asiaticum",     0, 68, "broad green strap-leaf clump"),
+            ("low", "ground cover", "Purple Heart (Tradescantia pallida)", "Tradescantia pallida", 0, 55, "solid-purple lance leaves, trailing"),
+            ("medium", "flowering", "Ixora (pink)",                  "Ixora coccinea",       0, 30, "flat-topped pink-red flower clusters, glossy leaves"),
+            ("medium", "foliage",   "Giant Taro (Elephant Ear)",     "Alocasia macrorrhizos", 0, 15, "large upright arrowhead leaves"),
+            ("rear",   "tree",      "Pongamia (Indian Beech) — to confirm", "Pongamia pinnata", 1, None, "tall tree, drooping pinnate compound leaves, dense canopy"),
+            ("medium", "flowering", "Spiral Ginger (Costus) — to confirm", "Costus speciosus", 0, 50, "tall cane stems, red-brown pinecone bracts, red flowers"),
+            ("medium", "foliage",   "Tree Philodendron (Selloum)",   "Philodendron bipinnatifidum", 0, 15, "large deeply-lobed leaves"),
+            ("medium", "grass",     "Umbrella Papyrus (Cyperus)",    "Cyperus alternifolius", 0, 10, "umbrella-spoke whorls of narrow bracts"),
+            ("tall",   "tree",      "Macarthur Palm",                "Ptychosperma macarthurii", 10, None, "clustering ringed-stem palm, pinnate fronds"),
+            ("tall",   "shrub",     "Syzygium (Red-tip)",            "Syzygium campanulatum", 0, 20, "red new-growth flush hedge"),
+            ("rear",   "tree",      "Small tree w/ long slender pods (Bignoniaceae?) — to confirm", "", 1, None, "ovate leaves, smooth pale trunk, long pencil-like hanging pods"),
+            ("low",    "shrub",     "Cordyline (Red Star)",          "Cordyline australis 'Red Star'", 0, 5, "narrow bronze-red sword leaves"),
+            ("rear",   "flowering", "Variegated Canna Lily (Bengal Tiger)", "Canna 'Pretoria'", 0, 25, "yellow-striped leaves, red flower buds"),
+            ("rear",   "tree",      "Lady Palm",                     "Rhapis excelsa",       0, 10, "fan-shaped segmented fronds"),
+            (None,     "grass",     "Lawn",                          "",                     0, 145, "145 ft × 15 ft (~2,175 sq ft)"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
