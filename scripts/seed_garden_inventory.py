@@ -165,6 +165,20 @@ BEDS = [
         ],
     },
     {
+        "loc": "B-N",
+        "plants": [
+            ("low",    "grass",     "Variegated Lily Turf", "Ophiopogon jaburan 'Variegatus'", 0, 120, "broad cream-variegated strap leaves"),
+            ("medium", "flowering", "Canna Lily (orange)",  "Canna indica",                    0, 120, "orange flowers, blue-green paddle leaves"),
+            ("tall",   "shrub",     "Leggy shrub w/ yellow bracts (Bougainvillea/Mussaenda?) — to confirm", "", 0, 40, "leggy woody stems, broad ovate leaves, pale-yellow flowers/bracts"),
+            ("tall",   "flowering", "Red Ginger",           "Alpinia purpurata",               0, 75, "red cone bracts, upright ginger stalks"),
+            ("rear",   "tree",      "Pongamia (Indian Beech) — to confirm", "Pongamia pinnata", 1, None, "mature canopy shade tree, glossy pinnate leaves, smooth pale bark"),
+            ("rear",   "tree",      "Indian Almond (Terminalia catappa) — to confirm", "Terminalia catappa", 1, None, "large rounded obovate leaves, tiered branching, leaves turn yellow/orange"),
+            ("low",    "tree",      "Macarthur Palm",       "Ptychosperma macarthurii",       10, None, "Step 1 cluster, pinnate-frond clustering palm"),
+            ("rear",   "shrub",     "Dark purple-foliage shrub (Pseuderanthemum/Excoecaria?) — to confirm", "", 0, 35, "tall leggy stems, dark purple-green elongate leaves"),
+            ("rear",   "foliage",   "Cigar Calathea",       "Calathea lutea",                  0, 15, "upright banana-like paddle leaves, brown cigar spike"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
