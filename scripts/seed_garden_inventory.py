@@ -329,6 +329,16 @@ BEDS = [
         ],
     },
     {
+        "loc": "G-W",
+        "plants": [
+            ("low", "foliage", "Crinum Lily (Crinum asiaticum) — to confirm", "Crinum asiaticum", 0, 70, "dense clump of broad arching strap leaves, light speckling"),
+            ("medium", "flowering", "White Plumbago (Plumbago auriculata 'Alba')", "Plumbago auriculata 'Alba'", 0, 65, "sprawling shrub, clusters of small white 5-petaled flowers"),
+            ("tall", "foliage", "Giant Taro (Alocasia macrorrhizos)", "Alocasia macrorrhizos", 0, 20, "huge arrowhead/heart-shaped leaves on tall stalks"),
+            ("tall", "flowering", "Firespike (Odontonema strictum) — to confirm", "Odontonema strictum", 0, 60, "glossy ovate leaves, erect spikes of small red tubular flowers"),
+            ("rear", "tree", "Areca Palm (Dypsis lutescens)", "Dypsis lutescens", 15, None, "clustering feather palm, arching pinnate fronds, green crownshafts"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
