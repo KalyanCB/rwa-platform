@@ -61,6 +61,7 @@ BEDS = [
             ("medium", "tree",      "Screen tree (pinnate) — to confirm", "",                    0, 200, None),
             ("tall",   "tree",      "Lady Palm",                "Rhapis excelsa",                0, 20, None),
             ("tall",   "flowering", "Red Ginger",               "Alpinia purpurata",             0, 30, None),
+            ("low",    "grass",     "Lawn",                     "Cynodon dactylon",           2000, 200, "W 10 ft · 2,000 sq ft"),
         ],
     },
     # ── append more beds below ──
