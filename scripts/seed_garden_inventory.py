@@ -199,6 +199,19 @@ BEDS = [
         ],
     },
     {
+        "loc": "B-S",
+        "plants": [
+            ("low", "ground cover", "Wandering Jew (Tradescantia zebrina)", "Tradescantia zebrina", 0, 15, "silvery-green leaves, purple stripes + undersides, trailing"),
+            ("low", "flowering", "Shrimp Plant / Red Justicia (Justicia sp.) — to confirm", "Justicia", 0, 80, "orange-red tubular flowers from reddish bract-spikes"),
+            ("medium", "foliage", "Variegated Dwarf Umbrella Plant", "Schefflera arboricola 'Variegata'", 0, 80, "green-yellow variegated palmate leaflets"),
+            ("tall", "foliage", "Tree Philodendron (Selloum)", "Philodendron bipinnatifidum", 0, 75, "large deeply-lobed leaves"),
+            ("tall", "shrub", "Dwarf Umbrella Plant (Schefflera arboricola)", "Schefflera arboricola", 0, 25, "plain-green umbrella hedge"),
+            ("tall", "tree", "Coconut Palm (Cocos nucifera) — to confirm", "Cocos nucifera", 2, None, "single grey ringed trunk, brown fibrous crown, arching feather fronds"),
+            ("rear", "foliage", "Tree Philodendron (Selloum) #2", "Philodendron bipinnatifidum", 0, 20, "rear stand, large deeply-lobed leaves"),
+            ("rear", "shrub", "China Doll (Radermachera sinica) — to confirm", "Radermachera sinica", 0, 40, "tall screen, glossy bipinnate dark-green leaves"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
