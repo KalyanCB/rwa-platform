@@ -14,9 +14,9 @@ import { colors, radius, spacing } from '../../../../src/theme';
 
 // 3/4-step plantation design — the layer each variety sits in.
 const LAYERS: { key: string; label: string }[] = [
-  { key: 'tall', label: 'Step 1 · Tall' },
-  { key: 'medium', label: 'Step 2 · Medium' },
-  { key: 'low', label: 'Step 3 · Low' },
+  { key: 'low', label: 'Step 1 · Front (low)' },
+  { key: 'medium', label: 'Step 2 · Mid height' },
+  { key: 'tall', label: 'Step 3 · Back (tall)' },
   { key: 'planter_box', label: 'Planter box' },
 ];
 const LAYER_LABEL = (k: string | null) => LAYERS.find((l) => l.key === k)?.label ?? '—';
@@ -160,7 +160,7 @@ function PlantList({ societyId, location, canManage, onBack }: {
           </View>
           <View style={styles.statRow}>
             <View style={styles.stat}><Text style={styles.statV}>{fmtQty(p.design_qty)}</Text><Text style={styles.statL}>Design qty</Text></View>
-            <View style={styles.stat}><Text style={styles.statV}>{p.length_m != null ? `${fmtQty(p.length_m)} m` : '—'}</Text><Text style={styles.statL}>Length</Text></View>
+            <View style={styles.stat}><Text style={styles.statV}>{p.length_m != null ? `${fmtQty(p.length_m)} ft` : '—'}</Text><Text style={styles.statL}>Length</Text></View>
             {p.planter_box ? <View style={[styles.stat, { flex: 2 }]}><Text style={styles.statV} numberOfLines={1}>{p.planter_box}</Text><Text style={styles.statL}>Planter box</Text></View> : null}
           </View>
         </Card>
@@ -250,7 +250,7 @@ function PlantModal({ societyId, locationId, plant, canManage, onClose, onSaved 
                 <TextInput value={designQty} onChangeText={setDesignQty} keyboardType="numeric" placeholder="0" placeholderTextColor={colors.textMuted} style={styles.input} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.lbl}>Length (m)</Text>
+                <Text style={styles.lbl}>Length (ft)</Text>
                 <TextInput value={lengthM} onChangeText={setLengthM} keyboardType="numeric" placeholder="optional" placeholderTextColor={colors.textMuted} style={styles.input} />
               </View>
             </View>
