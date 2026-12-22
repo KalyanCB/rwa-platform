@@ -140,6 +140,25 @@ BEDS = [
             (None,     "grass",        "Lawn",                     "",                       0, 120, "120 ft × 8 ft (~960 sq ft)"),
         ],
     },
+    {
+        "loc": "D-W",
+        "remove": ["Speckled narrow-leaf shrub — to confirm"],
+        "plants": [
+            ("low",    "flowering",    "Red Button Ginger (Costus)", "Costus woodsonii",      0, 40, None),
+            ("low",    "shrub",        "Green shrub (Jasmine/Mogra?) — to confirm", "",       0, 45, None),
+            ("low",    "flowering",    "Red Button Ginger (Costus) #2", "Costus woodsonii",  0, 40, "second stretch"),
+            ("medium", "flowering",    "Jatropha (Peregrina)",     "Jatropha integerrima",   0, 18, None),
+            ("medium", "shrub",        "Large-leaf ball shrub (Mussaenda?) — to confirm", "", 0, 5, None),
+            ("planter_box", "tree",    "Tree (planter box) — to confirm", "",                 1, None, "planter box 1"),
+            ("medium", "shrub",        "Mussaenda — to confirm",   "",                       0, 18, "ID clue: old leaves turn yellow (flower-like) with age"),
+            ("medium", "flowering",    "Red Powderpuff (Calliandra?) — to confirm", "",       0, 30, "red powderpuff bloom seen amid yellowing oval-leaf foliage"),
+            ("planter_box", "tree",    "Tree (planter box 2) — to confirm", "",               1, None, "planter box 2"),
+            ("tall",   "shrub",        "Large-leaf shrub (Mussaenda?) #2 — to confirm", "",   0, 15, None),
+            ("tall",   "flowering",    "Heliconia",                "Heliconia psittacorum",  0, 20, None),
+            ("rear",   "tree",         "Macarthur Palm",           "Ptychosperma macarthurii", 8, None, None),
+            ("rear",   "tree",         "King Palm (Archontophoenix?) — to confirm", "",       5, None, None),
+        ],
+    },
     # ── append more beds below ──
 ]
 
