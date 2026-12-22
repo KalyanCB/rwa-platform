@@ -141,6 +141,18 @@ BEDS = [
         ],
     },
     {
+        "loc": "C-W",
+        "plants": [
+            ("low", "grass",     "Variegated Lily Turf",          "Ophiopogon jaburan 'Variegatus'", 0, 93, None),
+            ("low",    "flowering", "Pink Ruellia (Mexican Petunia)", "Ruellia simplex",                0, 5, "pink tubular flowers, narrow leaves"),
+            ("medium", "shrub",     "Golden Pseuderanthemum (Yellow-vein Eranthemum)", "Pseuderanthemum reticulatum", 0, 75, "gold-variegated foliage, white-pink throated flowers"),
+            ("tall",   "foliage",   "Cigar Calathea",                "Calathea lutea",                  0, 55, "tall upright banana-like paddle leaves"),
+            ("rear",   "tree",      "Umbrella Tree (Schefflera)",    "Schefflera actinophylla",        10, None, "glossy umbrella-whorl compound leaves"),
+            ("rear",   "shrub",     "Syzygium (Red-tip)",            "Syzygium campanulatum",           0, 15, "red new-growth flush hedge"),
+            (None,     "grass",     "Lawn",                          "",                                0, 95, "95 ft × 8 ft (~760 sq ft)"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
