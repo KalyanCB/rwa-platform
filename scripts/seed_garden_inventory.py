@@ -227,6 +227,28 @@ BEDS = [
         ],
     },
     {
+        "loc": "A-W",
+        "plants": [
+            ("low", "foliage", "Philodendron Burle Marx", "Philodendron burle-marxii", 0, 20, "glossy arrow-shaped leaves, spreading low mass"),
+            ("medium", "flowering", "Bird of Paradise (Strelitzia reginae)", "Strelitzia reginae", 0, 26, "tall clump, large upright paddle-leaves on long stalks"),
+            ("low", "flowering", "Agapanthus (African Lily) — to confirm", "Agapanthus africanus", 0, 74, "broad arching strap leaves in a border clump"),
+            ("low", "foliage", "ZZ Plant (Zamioculcas zamiifolia)", "Zamioculcas zamiifolia", 0, 10, "glossy oval leaflets on thick stalks, swollen rhizome bases"),
+            ("medium", "flowering", "Spiral Ginger (Costus) — to confirm", "Costus speciosus", 0, 75, "cane stems, red cone-bract inflorescences, red flowers"),
+            ("medium", "foliage", "Heliconia (large-leaf foliage) — to confirm", "Heliconia", 0, 21, "broad banana-like paddle leaves on upright canes"),
+            ("rear", "tree", "Multi-stem small tree, heart-shaped leaves (Dombeya?) — to confirm", "", 1, None, "multi-trunk, broad heart-shaped leaves, dried pinkish-brown ball flower clusters"),
+            ("medium", "flowering", "Canna Lily (red)", "Canna indica", 0, 10, "broad leaves, tall stalks of red flowers + round seed pods"),
+            ("tall", "foliage", "Giant Taro (Elephant Ear)", "Alocasia macrorrhizos", 0, 35, "large upright arrowhead leaves"),
+            ("tall", "flowering", "Hibiscus (pink)", "Hibiscus rosa-sinensis", 0, 6, "tall woody shrub, ovate leaves, pink pendulous flower"),
+            ("tall", "tree", "Bamboo Palm (Chamaedorea seifrizii) — to confirm", "Chamaedorea seifrizii", 0, 23, "dense clump, fine feathery fronds"),
+            ("rear", "shrub", "Dracaena marginata (Colorama)", "Dracaena marginata 'Colorama'", 0, 14, "slender canes, sprays of narrow pink/red-striped leaves"),
+            ("rear", "foliage", "Taro (Colocasia esculenta)", "Colocasia esculenta", 0, 15, "heart-shaped peltate leaves on long petioles"),
+            ("low", "foliage", "Philodendron Burle Marx #2", "Philodendron burle-marxii", 0, 14, "glossy arrow-shaped leaves, second stretch"),
+            ("medium", "shrub", "Song of India (Dracaena reflexa)", "Dracaena reflexa 'Variegata'", 0, 20, "rosettes of narrow lance leaves, green + cream-yellow stripes"),
+            ("rear", "tree", "Ficus (Indian Laurel, Ficus microcarpa?) — to confirm", "Ficus microcarpa", 1, None, "staked young tree, glossy rounded obovate leaves"),
+            ("low", "tree", "Lady Palm", "Rhapis excelsa", 0, 15, "fan-shaped segmented fronds, spaced low planting"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
