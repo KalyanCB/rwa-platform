@@ -101,6 +101,21 @@ BEDS = [
             ("tall",   "tree",      "Areca Palm (Golden Cane)", "Dypsis lutescens",              7, 20, None),
         ],
     },
+    {
+        "loc": "D-S",
+        "plants": [
+            ("planter_box", "tree",         "Clusia (Autograph Tree)",                 "Clusia rosea", 1, None, "planter box 1"),
+            ("low",         "ground cover", "Strappy border plant (purple) — to confirm", "",         0, 69,   None),
+            ("planter_box", "tree",         "Red-flush tree (Ashoka/Mesua?) — to confirm", "",        1, None, "planter box 2"),
+            ("planter_box", "ground cover", "Spider Lily (planter box 1 cover) — to confirm", "Hymenocallis littoralis", 0, None, "cover for planter box 1"),
+            ("medium",      "flowering",    "Crinum Lily",              "Crinum asiaticum",       0, 67, None),
+            ("medium",      "flowering",    "Chenille Plant (Acalypha)", "Acalypha hispida",      0, 5,  None),
+            ("tall",        "shrub",        "Variegated serrated-leaf shrub (Mulberry?) — to confirm", "", 0, 70, None),
+            ("rear",        "flowering",    "Jatropha (Peregrina)",     "Jatropha integerrima",   0, 65, None),
+            ("rear",        "tree",         "Lady Palm",                "Rhapis excelsa",         0, 20, None),
+            ("rear",        "flowering",    "Crinum Lily (rear)",       "Crinum asiaticum",       0, 70, None),
+        ],
+    },
     # ── append more beds below ──
 ]
 
