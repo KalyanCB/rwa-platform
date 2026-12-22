@@ -69,7 +69,7 @@ BEDS = [
     },
     {
         "loc": "E-E",
-        "remove": ["Lawn"],  # split into two named lawns below
+        "remove": ["Lawn", "Narrow-leaf shrub (red flush) — to confirm"],  # lawn split + shrub rename
         "plants": [
             ("low",    "ground cover", "Wandering Jew (Tradescantia)", "Tradescantia zebrina", 0, 74, None),
             ("medium", "shrub",        "Fukien Tea (umbrella topiary)", "Carmona retusa",       4, None, "umbrella topiary ×4"),
@@ -79,7 +79,7 @@ BEDS = [
             ("tall",   "flowering",    "Heliconia (orange, broad-leaf)", "Heliconia sp.",       0, 15, None),
             ("rear",   "flowering",    "Red Ginger",                    "Alpinia purpurata",    0, 17, None),
             ("rear",   "tree",         "Weeping Bottlebrush",           "Callistemon viminalis", 2, None, "red flowers; same as E-N"),
-            ("rear",   "shrub",        "Narrow-leaf shrub (red flush) — to confirm", "",       15, None, None),
+            ("rear",   "shrub",        "Narrow-leaf red-flush shrub",   "",                     15, None, None),
             ("rear",   "tree",         "Foxtail Palm",                  "Wodyetia bifurcata",    6, None, None),
             ("step5",  "other",        "Giant Taro (Elephant Ear)",     "Alocasia macrorrhizos", 17, None, None),
             ("low",    "ground cover", "Arrowhead Plant (Syngonium)",   "Syngonium podophyllum", 0, 70, None),
