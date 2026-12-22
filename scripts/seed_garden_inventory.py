@@ -249,6 +249,27 @@ BEDS = [
         ],
     },
     {
+        "loc": "A-S",
+        "plants": [
+            ("low", "foliage", "Heliconia (large-leaf foliage) — to confirm", "Heliconia", 0, 20, "broad banana-like paddle leaves on upright canes"),
+            ("low", "flowering", "Yellow-flowered shrub (Justicia/Barleria?) — to confirm", "", 0, 132, "low spreading, serrated leaves, small yellow tubular flowers"),
+            ("medium", "flowering", "Golden Pseuderanthemum (Yellow-vein Eranthemum)", "Pseuderanthemum reticulatum", 0, 110, "green/golden foliage, white flowers with pink centers"),
+            ("medium", "shrub", "Cordyline (Red Sister / Hawaiian Ti)", "Cordyline fruticosa 'Red Sister'", 0, 30, "upright canes, broad deep-red/burgundy lance leaves"),
+            ("medium", "flowering", "Mexican Petunia (Ruellia, purple)", "Ruellia simplex", 0, 35, "narrow lance leaves, purple trumpet flowers"),
+            ("rear", "tree", "Leggy small tree, ovate leaves (Jatropha/Mussaenda?) — to confirm", "", 2, None, "tall leggy multi-branched, ovate wavy-edged leaves"),
+            ("rear", "tree", "Tree w/ bipinnate fern-like toothed leaves — to confirm", "", 2, None, "tall, dense coarsely-toothed bipinnate fern-like foliage"),
+            ("low", "flowering", "Agapanthus (African Lily) — to confirm", "Agapanthus africanus", 0, 10, "broad arching strap leaves in a dense clump"),
+            ("tall", "tree", "Umbrella Tree (Schefflera actinophylla)", "Schefflera actinophylla", 3, None, "large glossy oblong leaflets radiating umbrella-fashion"),
+            ("tall", "flowering", "Spicy Jatropha (Jatropha integerrima)", "Jatropha integerrima", 0, 10, "tall stems, clusters of small red five-petaled flowers"),
+            ("tall", "foliage", "Variegated Shell Ginger (Alpinia zerumbet 'Variegata')", "Alpinia zerumbet 'Variegata'", 0, 10, "arching canes, lance leaves striped green and gold"),
+            ("rear", "tree", "Narrow-leaf shrub-tree (Bottlebrush/Oleander?) — to confirm", "", 1, None, "upright woody multi-stem, narrow willow-like lance leaves"),
+            ("rear", "tree", "Bamboo Palm (Chamaedorea seifrizii) — to confirm", "Chamaedorea seifrizii", 0, 10, "dense clump, fine feathery fronds"),
+            ("rear", "tree", "Heart-leaf tree w/ round fruits (Thespesia/Dombeya?) — to confirm", "", 1, None, "tall, large heart-shaped leaves, small round brown fruits"),
+            ("rear", "flowering", "Yellow Bauhinia (Bauhinia tomentosa)", "Bauhinia tomentosa", 0, 15, "bilobed camel-foot leaves, yellow bell flowers"),
+            ("tall", "tree", "Song of India (Dracaena reflexa) — tall standards", "Dracaena reflexa 'Variegata'", 15, None, "tall canes, rosettes of green-cream variegated lance leaves"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
