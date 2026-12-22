@@ -596,3 +596,96 @@ endpoint/store (resource readings:submit — all MEP openers have it); keys stor
 `JobCardClose.close_photos`, `JobCardOut.open_photos/close_photos`. Frontend uses the shared
 pickFiles→uploadReadingPhoto flow and PhotoThumb to render both sets on open & closed cards.
 Commit d009b04.
+
+## 2026-12-19 — Electricity accuracy pass + Staff Deployment in exec views
+- **Exec dashboard — Staff Deployment:** added a Staff Deployment section to both executive
+  views (f442cef); shift-aware shortfall counts only filled shifts (e736e52); cross-dept
+  attribution derives STP/Gas/Accounts headcount from parent sheets (af6bf08); per-shift
+  expected role breakdown (SO/ASO/Guard) shown in the deployment shift chips (71e7e21).
+- **Electricity meter maths made correct:** HT CT/PT multiplier applied to the Apparent (kVAh)
+  line (127ffd6); honor each meter's own multiplier for Total EB + sub-meters (9b619f4);
+  Total EB consumption = HT kVAh differential × CT ratio (3d71a83); PF-convert sub-meters to
+  kVAh + add week/month periods (8b47664); max demand = the peak reading recorded in the day
+  ×mf, not the latest (d3c311f); show Common/Flats/%Common as "—" (not 0) when any sub-meter
+  reading is unknown (549cc44, nullable `common_kwh` in schema+types d1c5000).
+- **Readings/water:** `_last_value` now ignores blank (value IS NULL) rows (eefa7c3);
+  carry-forward netting for the hourly trend + HT max-demand multiplier (72582a5).
+
+## 2026-12-20 — Utilities Book · At-a-Glance beautify · QR/NFC tags · Staff tile
+- **Monthly Utilities Book (flagship, migration `0045`).** Deterministic, code-only engine
+  that reproduces the FM's 12-sheet "Revised Utilities Computation" book to the penny from
+  4 monthly exports (EB/DG/Balance/Recharge-PDF) + a small manual-input surface — parsers
+  (`parse_exports`/`parse_recharge`), per-sheet compute `engine.py`, `openpyxl` exact-template
+  `book_writer.py`, golden-master test (8/8 to ±0.01). 12-step web wizard
+  `/society/{id}/utilities` (upload→recharges→EB/DG→balances→recon→solar→common→vendor→
+  overall→water→charges→finalize), in-progress download + resume, MC finalize→locked, XLSX
+  with live formulas + carry-forward opening. 6 tables, router + 4 RBAC gates. Engine +
+  golden (136acfa), persistence/API/RBAC + wizard (a8ac7ff), local-env gitignore (83ae23d).
+- **At-a-Glance report beautified:** branded A4 + WhatsApp HTML (`src/glanceReportHtml.ts`,
+  9c917ca), Share-as-image to WhatsApp (a9385e7), fire-alarm location note (e432a69), Gas Bank
+  metrics (ce3063e), Housekeeping coverage per-tower + supervision (21f6f6d), needs-attention
+  strip + HK section (dda36b4), single-row header (36fa051).
+- **QR/NFC floor tags (migration `0044`).** Scan-to-role deep-link `/s/<block>-<floor>`:
+  branded login (?next=) → role landing (HK Super→floor checklist, Housekeeping→Start/Complete
+  clean via `FloorCleanSession`, <120s discarded; FM/MC→floor status; resident→info). Printable
+  A4 tag generator for E Block (8fc4ede).
+- **Staff Deployment → own top-level tile + menu** (route `staff/`, 6f09b46); layout-building
+  stays under Soft Services → Build Forms.
+- **Diesel-receipt gate fix:** was `require_console` (403'd FM/CRM/MEP), now FM/CRM/MC only
+  (c7b705a).
+- **Electricity:** all periods use day-boundary diff + capture input-remount/must-advance
+  guards (3496844); DG running-cost tile (₹/unit + L/kWh + suspect flag, fb72291); diesel
+  refill guard flags only when TOTAL stock rises (5c2bdd6). Consolidated into EB/DG/Diesel tabs.
+
+## 2026-12-21 — Brand theme · Store & Inventory · Issue Tracker · HK round consolidation
+- **Brand theme flip:** app went dark-console → warm **clay + cream** Lansum brand (global
+  `theme.ts` palette, 4091619); checklist print report rebranded to match (2dcdf6f). Theme is
+  global, not per-tenant.
+- **Store & Inventory (migration `0047`, 8 tables, 7 gates).** Dept-generic store: withdrawals
+  (approve→debit), procurement indents that tag along the finance `material` flow, arrivals/GRN
+  (MC approve→credit). HK first with 57-item seed (5cf75f6). **MEP store** added same day
+  (migration `0048` subcategory): 83 MEP items from the master xlsx (category + derived
+  subcategory, category-prefixed codes), HK/MEP department toggle (cf08296, f475cf3); burn-rate
+  insights + stock filters + MEP withdraw button (125db7f).
+- **Issue Tracker (migration `0046`).** Standalone top-level module cloned from Action Tracker
+  (`issue_items` Kanban, gates `require_issue_*`), raised from a round tagged Rounds/Checklist
+  (2ae0e9a, 49fa655). **Rework (migration `0049`, 90aadc9 + fix aff569d):** statuses →
+  New/InProgress/JobDone/Verified, raise form takes photos + department (Fire/MEP/Security/
+  Admin), assignee list scoped to operational staff + FM/AFM. (`status_from/to` live on
+  `issue_item_events`.)
+- **HK rounds consolidation (checklist engine):** consolidated tower review + simpler floor
+  fill (8ba387a), floor-level verify on the tower review (4764674), common-area round chips +
+  photo lightbox + tower print/share + consistent Camera/Gallery + remove-photo (b295520,
+  c20cbc1); template-pick fixes (c047583, 5266006). A new round on an already-verified floor
+  no longer wipes the old round from the board — all rounds kept per floor, earlier verified
+  round preserved + flagged "re-cleaned" (part of 90aadc9).
+- **Fire Incidents rework (90aadc9):** per-activation capture of alarm type (false alarm /
+  sensor detected / drill) + resident impact (none / evacuation / disruption + note), stored
+  in reading attrs, surfaced as badges on the Fire dashboard.
+- **Reading submitter stamping (migration `0050`, ee3e02f).** Every reading round now stamps
+  the authenticated account (submitted_by name + login mobile) and defaults a blank "Checked
+  by" to the account name; shown as "📝 submitted by X" on the logs list + round detail.
+- **Utilities:** cash-recharge confirm + tiered EB/DG exceptions + flat-table scroll fix
+  (79a3ce6); xG meters (AG/BG/…/GG) are resident flats, not tower commons (e51e9ea).
+
+## 2026-12-22 — Garden & Landscaping module (Phase 1, migration `0051`)
+New flagship module. **Location structure = the 44 MMR garden form sections** (7 towers A–G,
+each Podium sub-cluster + N/E/W/S = 28, + 16 common/amenity areas attached to the POD cluster);
+seeded 7 podiums + 44 `garden_locations`. **Models** `GardenLocation` + `GardenPlant`
+(`app/models/garden.py`) — a plant carries step/layer + category + common/botanical names +
+design_qty + length (feet, in `length_m`) + `photo_key`. **API** `/garden-locations` + `/plants`
+gated `require_garden_view`/`require_garden_manage`; **nav** tile (leaf icon) + route
+`society/{id}/garden` with plant-inventory add/edit UI. Shipped with the issue photo-gate +
+inventory consumption report (b419f13).
+
+- **E-Block inventory fed bed-by-bed** via a single committed idempotent loader
+  `scripts/seed_garden_inventory.py` (upserts plants + drip + fixtures→Assets by name; per-bed
+  `remove` list for renames; `done.` totals line). All **4 faces N/W/S/E** loaded on prod —
+  Steps 1–5 + creepers, 4 lawns, drip on 3 faces, 7 E-N bollard lights (→ Assets module).
+- **Step layers extended 3→5 + climber** (frontend-only: `layer` is a free-text column, no
+  backend enforcement) — Step 1 Front/low · 2 Mid · 3 Back/tall · 4 Rear · 5 Backdrop · Creeper
+  · Planter box (52de3cb order fix, layers in 3cc40ef).
+- **E-E plant photos seeded** (`scripts/seed_ee_photos.py`): reads a dir + manifest.json, stores
+  each via the app image store (`storage.save_image`), sets `GardenPlant.photo_key` (idempotent).
+  N/W/S photos the FM attached via the app UI (4ca44e0). Phase 2+ (schedule, daily checklist,
+  MMR report) still to come.

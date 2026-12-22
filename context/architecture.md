@@ -14,7 +14,7 @@ services/   registration · spatial (generator) · provisioning (common spaces +
             · clubhouse · podium · lewa_seed (orchestrator)
 api/v1/     health · auth · admin · assets   (mounted under /api/v1, admin under /admin)
 ```
-Migrations in `migrations/versions/` (`0001`–`0007`). Alembic + provisioning run as the
+Migrations in `migrations/versions/` (`0001`–`0051`). Alembic + provisioning run as the
 superuser role (`migration_database_url`); the app runs as `rwa_app` (`database_url`).
 
 ## Data model (current tables)
@@ -77,6 +77,26 @@ inlet readings carry `attrs.source_type/start/volume/photos`) · `water_consumpt
 + `water_consumption_rollup` (06:30→06:30 IST window) · `checklist_templates`/`sections`/
 `tasks`/`submissions`/`entries` (soft services) · `action_items` + `action_item_events`
 (tracker + immutable timeline).
+
+**Operations modules (`0040`–`0051`)** — each tenant-scoped under RLS (template
+`0043_ppm_service_log` / base mixins):
+- **PPM** (`0042` `asset.ppm_class`, `0043` `ppm_service_log`) — 52-week planned preventive
+  maintenance riding the asset register + one `ppm_class` field + `app/ppm/taxonomy.py`.
+- **Job Cards** (`0041` `job_cards`) — MEP staff work log (start/close, photos in `attrs`).
+- **Floor clean sessions** (`0044` `floor_clean_sessions`) — QR/NFC HK clean start/complete.
+- **Utilities Book** (`0045`): `utilities_period` · `utilities_meter` (561 registry) ·
+  `utilities_source_file` · `utilities_flat_result` · `utilities_manual_reading` ·
+  `utilities_computed` (frozen JSONB snapshot at finalize).
+- **Issue Tracker** (`0046` `issue_items` + `issue_item_events`; `0049` photos + department +
+  New/InProgress/JobDone/Verified lanes).
+- **Store & Inventory** (`0047`, 8 tables: items/stock/withdrawals/indents/arrivals/GRN;
+  `0048` `subcategory` for the MEP store).
+- **Reading submitter** (`0050`) — `reading_logs.submitted_by_*` stamped per round.
+- **Garden & Landscaping** (`0051`): `garden_locations` (44 MMR sections under 7 podium
+  sub-clusters) + `garden_plants` (step/layer · category · common/botanical · design_qty ·
+  length ft in `length_m` · `photo_key`). Drip on `garden_locations.attrs.drip`.
+- **Service contracts / config** (`0032`–`0033`) — `service_contracts` (agreed capacity per
+  dept, MC-only) under the tenant Configuration area.
 
 ## LEWA generation model
 Towers A–G: units generated from shared **floor templates** (A=B `[E4085,W4085]`;
@@ -169,6 +189,21 @@ GET/POST …/checklist-templates[…] , …/submissions[…] , …/submissions/{
 GET/POST …/action-items[/{id}]  , …/action-items/{id}/events     Kanban + immutable timeline
 # uploads (photos/evidence)
 POST /admin/societies/{sid}/uploads
+# issue tracker (standalone; require_issue_view/raise/edit/manage)  app/api/v1/issue_tracker.py
+GET/POST …/issue-items[/{id}] , …/issue-items/{id}/events
+# store & inventory (HK + MEP; 7 gates)                        app/api/v1/inventory.py
+GET/POST …/inventory/{items,stock,withdrawals,indents,arrivals} (+approve→debit/credit)
+# monthly utilities book (4 RBAC gates; finalize=MC)           app/api/v1/utilities.py
+POST …/utilities/periods , …/{id}/{files,readings,inputs,remarks} , GET …/{id}/preview ,
+POST …/{id}/finalize , GET …/{id}/export.xlsx
+# garden & landscaping (require_garden_view/manage)            app/api/v1/garden.py
+GET …/garden-locations[/{id}] , GET/POST/PATCH …/plants
+# MEP day-plan + per-discipline (electricity/stp/fire/gas/lifts) + job cards
+…/mep/* , …/electricity/* , …/stp/* , …/fire/* , …/gas/* , …/lifts/* , …/mep/job-cards
+# at-a-glance exec report                                      app/api/v1/glance.py
+GET …/glance
+# service contracts (agreed capacity; MC-only)                 under /config
+GET/POST …/service-contracts
 ```
 
 ## Frontend map (`frontend/apps/web`)
@@ -208,6 +243,18 @@ app/society/[id]/contracts/[coid].tsx            Contract detail — terms edit 
                                                  · coverage picker (search + Add / Add all N)  ← bulk-group lifts
 app/society/[id]/water/index.tsx                 Water · Tanks list (service badge · capacity · fill · calib), + Add
 app/society/[id]/water/[lid].tsx                 Tank detail — service · capacity · fill-sources · calibration · notes
+app/society/[id]/exec-dashboard.tsx              Executive dashboard (MC/mgmt default home) + staff deployment
+app/society/[id]/mep/{water,stp,electricity,fire,lift}.tsx   MEP discipline tabs (day-plan engine) + mep/job-cards
+app/society/[id]/{electricity,stp,fire,gas}/     discipline dashboards · logs · capture · Equipment checklists
+app/society/[id]/softservices/                   HK checklist engine (build · start · consolidated tower review)
+app/society/[id]/staff/                          Staff Deployment tile (today headcount + history)
+app/society/[id]/action-tracker/ , issue-tracker/  Kanban trackers (action + standalone issue)
+app/society/[id]/inventory/                      Store & Inventory (HK/MEP toggle · withdraw · indent · GRN)
+app/society/[id]/utilities/{index,new/[month]}.tsx  Monthly Utilities Book list + 12-step wizard
+app/society/[id]/garden/                         Garden & Landscaping — locations + per-bed plant registry
+app/society/[id]/config/ , contracts/            Configuration hub + service contracts (agreed capacity)
+app/society/[id]/{members,access,approvals,payments}/  directory · role access · maker-checker · finance
+app/s/[code].tsx                                 QR/NFC floor-tag role landing (login ?next=)
 src/  api.ts · store.ts (zustand + AsyncStorage auth) · components.tsx (Button/Field/SelectField/Card/
       IconButton) · AssetList.tsx (inline batch editor, on location detail) · AssetTable.tsx (Manage-Assets
       rollup — every asset in a cluster/sub-cluster incl. child locations; **Tree** view (sub-cluster →

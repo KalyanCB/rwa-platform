@@ -1,6 +1,6 @@
 # Role Access Matrix — who can do what, and where
 
-_Snapshot: 2026-12-18 · Society: Lansum Etania (`c450fe56-…f55c57`)._
+_Snapshot: 2026-12-22 · Society: Lansum Etania (`c450fe56-…f55c57`)._
 
 **Source of truth**
 - Permission catalog + default grants: `app/core/permissions.py`
@@ -37,6 +37,14 @@ A section appears for a role when the role is `privileged`, or satisfies the gat
 | Gas Bank | `/gas` | `readings:view` |
 | Soft Services | `/softservices` | role ∈ **HK_ROLES** = {Housekeeping, HK Supervisor, AFM, ASO, Security Officer, FM, CRM, MC, MEP, MEP Supervisor, Plumber, Electrician} — one-department staff are pinned to their own dept's forms via `DEPT_FOR_ROLE` |
 | Action Board | `/action-tracker` | role ∈ **ACTION_ROLES** = {AFM, Security Officer, FM, CRM, MC} |
+| Issue Tracker | `/issue-tracker` | `require_issue_view` (operational staff + FM/AFM + committee); `_raise`/`_edit`/`_manage` |
+| MEP (disciplines + Job Cards) | `/mep` | role ∈ **MEP_ROLES** (MEP/Sup/Plumber/Electrician/STP·Gas·Fire Operator + FM/AFM/MC); Job Cards fill=`require_softservice_fill` |
+| Staff Deployment | `/staff` | role ∈ {FM, AFM, SO, CRM, MC} |
+| Store & Inventory | `/inventory` | `require_inventory_view`; withdraw/indent/receipt/approve = 7 `require_inventory_*` gates (MC approves GRN credit) |
+| Monthly Utilities Book | `/utilities` | `require_utilities_view`/`_fill` (FM+mgmt+committee) · `_charges` (Accountant+MC) · `_signoff` (MC) |
+| Garden & Landscaping | `/garden` | `require_garden_view` / `require_garden_manage` (FM/AFM/SO/CRM/MC) |
+| At-a-Glance report | `/glance` | tier `management` (or privileged) |
+| Configuration · Service Contracts | `/config` | privileged / MC-only (agreed capacity) |
 | Payments & Procurement | `/payments` | tier `management` **or** role ∈ {FM, AFM, CRM, MC, Accountant, Security Officer} |
 | Assets | `/assets` | `assets:view` |
 | Readings (all templates) | `/readings` | `readings:view` |
@@ -115,3 +123,20 @@ All three were resolved; `HK_ROLES` (nav) now mirrors `SOFTSERVICE_FILL_ROLES` (
 | STP Motors — Daily Shift Log | Soft Services (MEP) | MEP Supervisor / Electrician | daily |
 | Lift Operational Status | Soft Services (MEP) | MEP | daily |
 | HK rounds / consolidated checklist | Soft Services (HK) | HK + AFM/FM verify | daily |
+
+---
+
+## 8. RBAC changes since 2026-12-18
+
+- **New operational staff roles:** **STP Operator · Gas Operator · Fire Operator** (MEP dept),
+  admitted to `MepTabs.MEP_ROLES`. STP operator logins created (PIN = last 4 of phone).
+- **Maker-checker policy (949a407):** field + supervisor staff **enter** checklists & deployments;
+  FM/AFM+ **verify**.
+- **Diesel-receipt gate fixed (c7b705a):** was `require_console` (403'd FM/CRM/MEP, only admin
+  worked); now **`require_diesel_receipt` = FM/CRM/MC** (MEP excluded by owner). Lesson: custom
+  `/electricity` paths can't use `require_console` for non-committee writers.
+- **New gates (migrations 0045–0051):** `require_utilities_*` ×4, `require_inventory_*` ×7,
+  `require_issue_*` ×4, `require_garden_view`/`_manage`. All follow the standing rule — nav gate
+  (`nav.ts` role list) + backend `require_*` shipped together.
+- **Standing rule (reaffirmed):** every new reading-template / form / checklist / module ships
+  with BOTH its navigation path AND its RBAC wired (backend `require_*` + frontend nav gate).

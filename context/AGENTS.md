@@ -71,17 +71,39 @@ pnpm dev:web                                        # Expo web dev → :8081
 - **Water engine:** inlet/tank readings (append-only; corrections **supersede**),
   consumption = opening+inflow−current over a **06:30→06:30 IST** window, live + persisted
   daily rows/rollups, close-day (AFM+), Records view + inlet corrections.
-- **Soft Services:** housekeeping checklist templates → submissions (live until FM/AFM
-  verifies). **Action Tracker:** Kanban + timeline, aging bands, facet-dropdown filters.
+- **Soft Services (checklist engine):** living-round HK checklists → consolidated tower review
+  (floor-level verify, photos/lightbox, print/share; all rounds kept per floor). **Action
+  Tracker** + standalone **Issue Tracker** (New/InProgress/JobDone/Verified, photos + dept,
+  raise-from-round). Both Kanban + timeline, aging bands, facet filters.
+- **MEP** (own tile): Water · STP · Electricity · Fire · Lifts discipline tabs on the dept=MEP
+  day-plan engine (assign/plan/freeze/fill) + per-area Equipment checklists + **Job Cards**
+  (staff start/close work log, FM live workload board).
+- **Readings/utilities ops:** **Electricity** (HT + sub-meter day-boundary EB/DG/Diesel, DG
+  running-cost); **STP / Fire / Gas Bank / Lifts** daily reports (fire incidents = alarm type +
+  resident impact); every round stamps the authenticated **submitter**.
+- **Monthly Utilities Book:** deterministic 12-sheet book (DISCOM/diesel/water split across 561
+  flats + vendors + commons) from 4 exports via a 12-step wizard; golden-master to the penny;
+  MC finalize→locked; XLSX export. **At-a-Glance** daily exec report (branded A4 + WhatsApp).
+- **Store & Inventory** (dept-generic, HK + MEP): withdrawals→debit, indents tagged onto the
+  finance material flow, arrivals/GRN→credit.
+- **Garden & Landscaping** (Phase 1): 44 MMR locations + per-bed plant registry (steps 1–5 +
+  creepers, lengths, drip, photos); fixtures flow to Assets.
+- **Staff Deployment** (own tile) + exec deployment rollups (shift-aware, cross-dept).
+- **QR/NFC floor tags:** scan `/s/<block>-<floor>` → role-aware landing + HK clean sessions.
+- **Configuration hub** (`/config`): **service contracts** (agreed capacity per dept) → exec
+  agreed-vs-deployed + attendance alerts.
 - **Executive Dashboard:** MC/management **default home** — water + action rollups with an
   auto health chip; desktop 2-col, mobile expand-in-place cards.
 - **Console:** register societies · drill society → cluster → floor → units/amenities ·
   edit units/assets/lessees · add clusters/floors/amenities · members directory · role access.
+- **Branding:** global warm **clay + cream** Lansum theme (`theme.ts`), print reports rebranded.
 
 ## Not built yet (roadmap)
 MinIO evidence store (photos currently via `uploads.py`) · APScheduler worker ·
-reconciliation (elec/diesel/cash — water done) · compliance calendar ·
-MyGate/Elmeasure/Planet-Smart connectors · LLM edge · native mobile field-capture app.
+elec/diesel/cash reconciliation (water + the monthly utilities book done) · compliance
+calendar · Garden Phase 2 (schedule · daily checklist · MMR report) · MyGate/Elmeasure/
+Planet-Smart connectors (water LoRaWAN blocked on AppSKey) · LLM edge (meter-photo OCR #1) ·
+native mobile field-capture app.
 
 ## Production (live)
 - **Co-tenant** with pi-pm on the Hostinger VPS (ssh `pipm-vps`), **isolated `/opt/rwa/`
