@@ -342,6 +342,21 @@ BEDS = [
         ],
     },
     {
+        "loc": "C-E",
+        "plants": [
+            ("low", "shrub", "Variegated low hedge, white-margined ovate leaves (Euonymus/Ficus?) — to confirm", "", 0, 80, "low border hedge, small ovate leaves with creamy-white variegated margins"),
+            ("medium", "shrub", "Variegated Dwarf Umbrella Plant (Schefflera arboricola 'Variegata')", "Schefflera arboricola 'Variegata'", 0, 40, "compact shrub, small palmate leaflets radiating umbrella-fashion, cream-variegated"),
+            ("rear", "tree", "Mango (Mangifera indica) — to confirm", "Mangifera indica", 2, None, "young tree, long drooping lanceolate leaves"),
+            ("low", "foliage", "Foxtail / Asparagus Fern (Asparagus densiflorus)", "Asparagus densiflorus", 0, 6, "soft feathery needle-like plume foliage"),
+            ("medium", "foliage", "Variegated Shell Ginger (Alpinia zerumbet 'Variegata')", "Alpinia zerumbet 'Variegata'", 0, 30, "arching canes, lance leaves striped green and gold"),
+            ("medium", "flowering", "King's Mantle / Bush Clock Vine (Thunbergia erecta)", "Thunbergia erecta", 0, 25, "bushy shrub, purple trumpet flowers with yellow throats"),
+            ("medium", "flowering", "King's Mantle (Thunbergia erecta) (stretch 2)", "Thunbergia erecta", 0, 48, "hedge stretch, purple trumpet flowers, leggy woody base"),
+            ("tall", "shrub", "Cordyline (Red Sister / Hawaiian Ti)", "Cordyline fruticosa 'Red Sister'", 0, 32, "upright canes, broad lance leaves in vivid pink/magenta and burgundy"),
+            ("tall", "flowering", "Heliconia (red-orange) — to confirm", "Heliconia", 0, 30, "tall clump, banana-like paddle leaves on reed stems, red-orange inflorescence"),
+            ("rear", "tree", "Mango (Mangifera indica) — single #2 — to confirm", "Mangifera indica", 1, None, "single sapling, long lanceolate leaves"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
