@@ -316,6 +316,19 @@ BEDS = [
         ],
     },
     {
+        "loc": "G-N",
+        "plants": [
+            ("low", "foliage", "Purple-tinged strap-leaf clump (Cordyline/Dracaena?) — to confirm", "", 0, 45, "dense clump of arching strap leaves, green with purple/burgundy tints"),
+            ("medium", "flowering", "Variegated Canna 'Bengal Tiger' (Canna 'Pretoria')", "Canna x generalis 'Pretoria'", 0, 43, "green/yellow pin-striped leaves, orange flowers"),
+            ("tall", "foliage", "Giant Taro (Alocasia macrorrhizos)", "Alocasia macrorrhizos", 0, 10, "large arrowhead/heart-shaped leaves on thick upright stalks"),
+            ("tall", "tree", "Ruffled Fan Palm (Licuala grandis)", "Licuala grandis", 10, None, "glossy pleated circular undivided fan leaves"),
+            ("low", "foliage", "Dracaena fragrans (Corn Plant / Mass Cane) — to confirm", "Dracaena fragrans", 0, 71, "broad glossy lance leaves in rosettes on short canes"),
+            ("tall", "foliage", "Giant Taro (Alocasia macrorrhizos) #2", "Alocasia macrorrhizos", 0, 30, "huge arrowhead/heart-shaped leaves on tall stalks"),
+            ("tall", "flowering", "Red Ginger (Alpinia purpurata)", "Alpinia purpurata", 0, 35, "red waxy cone flower spikes above broad glossy lance leaves"),
+            ("tall", "tree", "Ruffled Fan Palm (Licuala grandis) #2 — trunked", "Licuala grandis", 4, None, "taller trunked specimens, glossy pleated circular fan leaves"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
