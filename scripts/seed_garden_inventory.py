@@ -336,6 +336,9 @@ BEDS = [
             ("tall", "foliage", "Giant Taro (Alocasia macrorrhizos)", "Alocasia macrorrhizos", 0, 20, "huge arrowhead/heart-shaped leaves on tall stalks"),
             ("tall", "flowering", "Firespike (Odontonema strictum) — to confirm", "Odontonema strictum", 0, 60, "glossy ovate leaves, erect spikes of small red tubular flowers"),
             ("rear", "tree", "Areca Palm (Dypsis lutescens)", "Dypsis lutescens", 15, None, "clustering feather palm, arching pinnate fronds, green crownshafts"),
+            ("low", "grass", "Bamboo grass / dwarf bamboo clump (Pogonatherum?) — to confirm", "", 0, 55, "dense clump of narrow bamboo-like leaves with wispy seed spikes"),
+            ("rear", "tree", "Frangipani / Plumeria (Plumeria rubra)", "Plumeria rubra", 3, None, "candelabra branches, leaf rosettes at tips, pink flowers"),
+            ("medium", "flowering", "Variegated Canna 'Bengal Tiger' (Canna 'Pretoria')", "Canna x generalis 'Pretoria'", 0, 40, "green/yellow pin-striped leaves, orange flowers"),
         ],
     },
     {
