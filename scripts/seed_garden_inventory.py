@@ -55,12 +55,13 @@ BEDS = [
     {
         "loc": "E-S",
         "drip": {"status": "full"},
+        "remove": ["Screen tree (pinnate) — to confirm"],  # renamed -> Fern Tree; safe to drop later
         "plants": [
             ("low", "shrub", "Yellow Bells (Tecoma)", "Tecoma stans",                 0, 150, None),
             ("low", "shrub", "Cordyline (Red Star)",  "Cordyline australis 'Red Star'", 0, 22, None),
             ("low",    "grass",     "Lilyturf (green Mondo)",   "Ophiopogon jaburan",            0, 10, None),
             ("medium", "flowering", "Variegated Shell Ginger",  "Alpinia zerumbet 'Variegata'",  0, 20, None),
-            ("medium", "tree",      "Screen tree (pinnate) — to confirm", "",                    0, 200, None),
+            ("medium", "tree",      "Fern Tree",                "Filicium decipiens",            0, 200, None),
             ("tall",   "tree",      "Lady Palm",                "Rhapis excelsa",                0, 20, None),
             ("tall",   "flowering", "Red Ginger",               "Alpinia purpurata",             0, 30, None),
             ("low",    "grass",     "Lawn",                     "Cynodon dactylon",           2000, 200, "W 10 ft · 2,000 sq ft"),
@@ -111,6 +112,13 @@ def main() -> None:
                     p.layer, p.category, p.botanical_name, p.planter_box = layer, cat, botanical, note
                     p.design_qty, p.length_m = (_dec(qty) or Decimal(0)), _dec(length_ft)
                     plants_u += 1; bu += 1
+
+            # remove stale/renamed plant rows (by common_name)
+            for name in bed.get("remove", []):
+                gone = db.execute(select(GardenPlant).where(
+                    GardenPlant.location_id == gl.id, GardenPlant.common_name == name)).scalar_one_or_none()
+                if gone is not None:
+                    db.delete(gone); print(f"  {bed['loc']}: removed {name!r}")
 
             print(f"  {bed['loc']}: plants +{bc}/~{bu}")
 
