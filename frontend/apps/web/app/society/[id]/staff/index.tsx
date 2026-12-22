@@ -17,7 +17,7 @@ export default function StaffHome() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useAuthStore((s) => s.me);
   const privileged = me?.kind === 'platform_admin' || me?.is_superuser || me?.tier === 'committee';
-  const canStaff = privileged || ['FM', 'AFM', 'Security Officer', 'CRM', 'MC'].includes(me?.role ?? '');
+  const canStaff = privileged || ['FM', 'AFM', 'Security Officer', 'CRM', 'MC', 'Garden Supervisor'].includes(me?.role ?? '');
   // Staff layouts are built under Soft Services → Build Forms (MC / management only).
   const canManageForms = privileged;
 

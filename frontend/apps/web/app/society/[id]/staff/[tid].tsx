@@ -30,7 +30,7 @@ export default function StaffFill() {
   // Maker-checker: FM/AFM fill & submit, CRM / Security Officer verify.
   // Policy: deployments are entered by ops leads only (AFM/FM/SO/CRM); FM/AFM and above VERIFY.
   // (Checklists, by contrast, are entered by field + supervisor staff.)
-  const canSubmit = privileged || ['AFM', 'FM', 'Security Officer', 'CRM'].includes(me?.role ?? '');
+  const canSubmit = privileged || ['AFM', 'FM', 'Security Officer', 'CRM', 'Garden Supervisor'].includes(me?.role ?? '');
   const canVerify = privileged || ['FM', 'AFM'].includes(me?.role ?? '');
   const canEdit = canSubmit;  // editing the sheet = (re)submitting it
 

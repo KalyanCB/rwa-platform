@@ -318,7 +318,8 @@ def require_finance_use(request: Request, principal: Principal = Depends(get_pri
 
 # Staff Assignment (Daily Staff Deployment sheet) — ops leads only: AFM / FM / Security Officer /
 # CRM (+ committee/app admin). Field staff do NOT touch deployments (unlike checklists).
-STAFF_ASSIGN_ROLES = {"AFM", "FM", "Security Officer", "CRM"}
+# Garden Supervisor is included so they can run the Garden deployment sheet (gate is global).
+STAFF_ASSIGN_ROLES = {"AFM", "FM", "Security Officer", "CRM", "Garden Supervisor"}
 
 
 def require_staff_assign(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
@@ -333,7 +334,8 @@ def require_staff_assign(request: Request, principal: Principal = Depends(get_pr
 
 # Deployment-sheet maker-checker: ops leads AFM / FM / Security Officer / CRM ENTER (fill & save the
 # roster); FM/AFM and above VERIFY (committee/app admin via tier/kind). A submitter can't verify own.
-STAFF_SUBMIT_ROLES = {"AFM", "FM", "Security Officer", "CRM"}
+# Garden Supervisor can ENTER (for the Garden deployment sheet) but not verify.
+STAFF_SUBMIT_ROLES = {"AFM", "FM", "Security Officer", "CRM", "Garden Supervisor"}
 STAFF_VERIFY_ROLES = {"AFM", "FM"}
 
 
