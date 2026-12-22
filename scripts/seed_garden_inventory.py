@@ -367,6 +367,27 @@ BEDS = [
         ],
     },
     {
+        "loc": "F-S",
+        "plants": [
+            ("low", "foliage", "Purple strap-leaf clump (Cordyline/Dracaena?) — to confirm", "", 0, 67, "dark purple/burgundy strap-leaf clumps radiating from central rosettes"),
+            ("rear", "tree", "Blackboard Tree / Saptaparni (Alstonia scholaris) — to confirm", "Alstonia scholaris", 2, None, "whorled leathery leaves at branch tips, clustered flower buds, forked trunk"),
+            ("low", "foliage", "Variegated Flax Lily (Dianella tasmanica 'Variegata') — to confirm", "Dianella tasmanica 'Variegata'", 0, 5, "clump of arching cream-margined sword/strap leaves, sprays of small yellowish flowers"),
+            ("medium", "shrub", "Variegated Dwarf Umbrella Plant (Schefflera arboricola 'Gold Capella')", "Schefflera arboricola 'Gold Capella'", 0, 53, "dwarf umbrella plant, bright gold-and-green variegated palmate leaflets"),
+            ("medium", "foliage", "Variegated Spiral Flag / Crepe Ginger (Costus speciosus 'Variegatus') — to confirm", "Costus speciosus 'Variegatus'", 0, 15, "spiraling bamboo-like canes with lance leaves variegated green and cream"),
+            ("tall", "flowering", "Crepe Jasmine / Pinwheel Flower (Chandni) (Tabernaemontana divaricata)", "Tabernaemontana divaricata", 0, 55, "shrub, glossy lance leaves, small white pinwheel flowers"),
+            ("rear", "shrub", "Cordyline (Red Sister / Hawaiian Ti)", "Cordyline fruticosa 'Red Sister'", 0, 50, "upright canes, broad lance leaves in pink/magenta and burgundy"),
+            ("rear", "tree", "Ruffled Fan Palm (Licuala grandis)", "Licuala grandis", 0, 20, "palm with large pleated circular fan leaves, toothed edges"),
+            ("low", "foliage", "Purple strap-leaf clump (Cordyline/Dracaena?) (stretch 2) — to confirm", "", 0, 75, "dark purple/burgundy strap-leaf clumps, second stretch; weeds + dead foliage"),
+            ("low", "grass", "Aztec Grass / Variegated Lily Turf (Ophiopogon jaburan 'Variegatus') — to confirm", "Ophiopogon jaburan 'Variegatus'", 0, 10, "grassy clump of narrow strap leaves with cream-white variegated stripes"),
+            ("rear", "tree", "Blackboard Tree / Saptaparni (Alstonia scholaris) #2 — to confirm", "Alstonia scholaris", 3, None, "mature tree, whorled leaves at branch tips, forked trunk, long slender hanging seed pods"),
+            ("medium", "shrub", "Variegated Dwarf Umbrella Plant (Schefflera arboricola 'Gold Capella') (stretch 2)", "Schefflera arboricola 'Gold Capella'", 0, 56, "dwarf umbrella plant, gold-and-green variegated palmate leaflets, second stretch"),
+            ("medium", "foliage", "Variegated Spiral Flag / Crepe Ginger (Costus speciosus 'Variegatus') (stretch 2) — to confirm", "Costus speciosus 'Variegatus'", 0, 10, "spiraling canes with lance leaves variegated green and cream, second stretch; many dead canes"),
+            ("tall", "flowering", "Crepe Jasmine / Pinwheel Flower (Chandni) (Tabernaemontana divaricata) (stretch 2) — to confirm", "Tabernaemontana divaricata", 0, 56, "tall shrub, glossy lance leaves, white flowers at top, second stretch"),
+            ("rear", "foliage", "Dracaena marginata 'Colorama' / Madagascar Dragon Tree", "Dracaena marginata 'Colorama'", 0, 56, "tall slender canes topped with spiky starburst rosettes of narrow pink/red-margined strap leaves"),
+            ("rear", "tree", "Lady Palm (Rhapis excelsa)", "Rhapis excelsa", 0, 18, "fan clusters of broad deeply-split finger-like leaflets on bamboo-like canes"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
