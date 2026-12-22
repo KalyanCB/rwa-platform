@@ -2267,6 +2267,12 @@ export interface InventoryConsumptionOut {
 }
 
 // ── Garden & Landscaping — locations + plant inventory registry ─────────────────
+export interface GardenObservation {
+  id: string;
+  text: string;
+  by: string | null;
+  at: string | null;
+}
 export interface GardenLocationOut {
   id: string;
   cluster_id: string;
@@ -2283,6 +2289,7 @@ export interface GardenLocationOut {
   active: boolean;
   plant_count: number;
   design_total: number;
+  observations: GardenObservation[];
 }
 export interface GardenPlantOut {
   id: string;

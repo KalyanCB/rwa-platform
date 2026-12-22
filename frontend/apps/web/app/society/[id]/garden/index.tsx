@@ -123,6 +123,10 @@ function PlantList({ societyId, location, canManage, onBack }: {
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<GardenPlantOut | null>(null);
   const [adding, setAdding] = useState(false);
+  const [obs, setObs] = useState(location.observations ?? []);
+  const [newObs, setNewObs] = useState('');
+  const [obsBusy, setObsBusy] = useState(false);
+  const [obsErr, setObsErr] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -133,6 +137,21 @@ function PlantList({ societyId, location, canManage, onBack }: {
   }, [societyId, location.id]);
   React.useEffect(() => { load(); }, [load]);
 
+  const addObs = async () => {
+    const text = newObs.trim();
+    if (!text) return;
+    setObsBusy(true); setObsErr(null);
+    try { setObs(await api.admin.garden.addObservation(societyId, location.id, { text })); setNewObs(''); }
+    catch (e) { setObsErr(e instanceof Error ? e.message : 'Failed to add'); }
+    finally { setObsBusy(false); }
+  };
+  const removeObs = async (obsId: string) => {
+    if (typeof window !== 'undefined' && !window.confirm('Remove this observation?')) return;
+    setObsErr(null);
+    try { setObs(await api.admin.garden.deleteObservation(societyId, location.id, obsId)); }
+    catch (e) { setObsErr(e instanceof Error ? e.message : 'Failed to remove'); }
+  };
+
   return (
     <>
       <Pressable onPress={onBack} style={styles.backLink}><Text style={styles.backLinkTx}>‹ All locations</Text></Pressable>
@@ -140,6 +159,30 @@ function PlantList({ societyId, location, canManage, onBack }: {
         <Text style={styles.locHeadName}>{location.name}</Text>
         <Text style={styles.locMeta}>{location.area_type ?? '—'}{location.cluster_code === 'POD' ? ' · Podium common' : ` · ${location.cluster_name ?? ''}`}</Text>
       </View>
+
+      {/* OBSERVATIONS — bed condition notes */}
+      <Card style={styles.obsCard}>
+        <Text style={styles.obsHead}>🔎 Observations</Text>
+        {obs.length === 0 && <Text style={styles.obsEmpty}>No observations yet{canManage ? ' — add the first below.' : '.'}</Text>}
+        {obs.map((o) => (
+          <View key={o.id} style={styles.obsRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.obsText}>{o.text}</Text>
+              <Text style={styles.obsMeta}>{o.by ?? '—'}{o.at ? ` · ${o.at.slice(0, 10)}` : ''}</Text>
+            </View>
+            {canManage && <Pressable onPress={() => removeObs(o.id)} hitSlop={8}><Text style={styles.obsDel}>✕</Text></Pressable>}
+          </View>
+        ))}
+        {canManage && (
+          <View style={styles.obsAddRow}>
+            <TextInput value={newObs} onChangeText={setNewObs} placeholder="Add an observation…" placeholderTextColor={colors.textMuted}
+              style={[styles.input, { flex: 1 }]} multiline onSubmitEditing={addObs} />
+            <Button title={obsBusy ? '…' : 'Add'} onPress={addObs} loading={obsBusy} disabled={obsBusy || !newObs.trim()} />
+          </View>
+        )}
+        <ErrorText>{obsErr}</ErrorText>
+      </Card>
+
       {canManage && <View style={styles.actionRow}><Button title="+ Add plant variety" onPress={() => setAdding(true)} /></View>}
       <ErrorText>{err}</ErrorText>
 
@@ -320,6 +363,14 @@ const styles = StyleSheet.create({
   locHeadCard: { marginBottom: spacing(1.5) },
   locHeadName: { color: colors.textPrimary, fontSize: 18, fontWeight: '800' },
   actionRow: { marginBottom: spacing(1.5) },
+  obsCard: { marginBottom: spacing(1.5) },
+  obsHead: { color: colors.accent, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: spacing(1) },
+  obsEmpty: { color: colors.textMuted, fontSize: 13, paddingVertical: spacing(0.5) },
+  obsRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: spacing(1), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, gap: spacing(1) },
+  obsText: { color: colors.textPrimary, fontSize: 14, lineHeight: 20 },
+  obsMeta: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+  obsDel: { color: colors.textMuted, fontSize: 15, fontWeight: '700', paddingHorizontal: spacing(0.5) },
+  obsAddRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing(1), marginTop: spacing(1) },
   empty: { color: colors.textMuted, fontSize: 14, paddingVertical: spacing(2), textAlign: 'center' },
   plantCard: { marginBottom: spacing(1.5) },
   plantHead: { flexDirection: 'row', alignItems: 'flex-start' },

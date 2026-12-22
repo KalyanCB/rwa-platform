@@ -8,6 +8,17 @@ LAYERS = ("tall", "rear", "step5", "climber", "medium", "low", "planter_box")
 PLANT_CATEGORIES = ("tree", "shrub", "ground cover", "flowering", "climber", "grass", "hedge", "other")
 
 
+class GardenObservation(BaseModel):
+    id: str
+    text: str
+    by: str | None = None       # role/tier of whoever recorded it (or "Initial survey")
+    at: str | None = None       # ISO date/time recorded
+
+
+class GardenObservationCreate(BaseModel):
+    text: str
+
+
 class GardenLocationOut(BaseModel):
     id: UUID
     cluster_id: UUID
@@ -24,6 +35,7 @@ class GardenLocationOut(BaseModel):
     active: bool
     plant_count: int = 0        # number of active plant-variety lines
     design_total: float = 0     # Σ design_qty across lines
+    observations: list[GardenObservation] = []   # field notes on bed condition (attrs.observations)
 
 
 class GardenPlantCreate(BaseModel):

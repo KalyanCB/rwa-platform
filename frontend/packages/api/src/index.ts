@@ -34,6 +34,7 @@ export type {
   InventoryConsumptionDeptOut,
   InventoryConsumptionOut,
   GardenLocationOut,
+  GardenObservation,
   GardenPlantOut,
   GardenPlantCreate,
   GardenPlantUpdate,

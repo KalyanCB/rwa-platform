@@ -5,10 +5,12 @@ This router lets the Garden Supervisor / FM / MC feed the plant-inventory regist
 expected plan) per location, gradually. Monthly counts, the daily garden checklist and the MMR
 aggregation build on top and arrive later.
 """
-from uuid import UUID
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.auth.deps import Principal, require_garden_manage, require_garden_view
 from app.db.session import tenant_session
@@ -16,6 +18,8 @@ from app.models.garden import GardenLocation, GardenPlant
 from app.models.spatial import Cluster, SubCluster
 from app.schemas.garden import (
     GardenLocationOut,
+    GardenObservation,
+    GardenObservationCreate,
     GardenPlantCreate,
     GardenPlantOut,
     GardenPlantUpdate,
@@ -81,6 +85,7 @@ def list_locations(society_id: UUID, cluster_id: UUID | None = None,
                 approx_area_sqm=_f(loc.approx_area_sqm) if loc.approx_area_sqm is not None else None,
                 planter_boxes=loc.planter_boxes, display_order=loc.display_order, active=loc.active,
                 plant_count=n, design_total=total,
+                observations=(loc.attrs or {}).get("observations", []),
             ))
         return out
 
@@ -158,3 +163,59 @@ def edit_plant(society_id: UUID, plant_id: UUID, payload: GardenPlantUpdate) -> 
 def delete_plant(society_id: UUID, plant_id: UUID) -> None:
     with tenant_session(society_id) as db:
         db.delete(_get_plant(db, plant_id))
+
+
+def _actor_label(principal: Principal) -> str:
+    if principal.kind == "platform_admin":
+        return "Admin"
+    return principal.role or (principal.tier.title() if principal.tier else "Staff")
+
+
+def _get_location(db, loc_id: UUID) -> GardenLocation:
+    loc = db.get(GardenLocation, loc_id)
+    if loc is None:
+        raise HTTPException(status_code=404, detail="Garden location not found")
+    return loc
+
+
+@router.get("/societies/{society_id}/garden-locations/{loc_id}/observations",
+            response_model=list[GardenObservation], dependencies=[Depends(require_garden_view)])
+def list_observations(society_id: UUID, loc_id: UUID) -> list[GardenObservation]:
+    with tenant_session(society_id) as db:
+        return (_get_location(db, loc_id).attrs or {}).get("observations", [])
+
+
+@router.post("/societies/{society_id}/garden-locations/{loc_id}/observations",
+             response_model=list[GardenObservation], status_code=201)
+def add_observation(society_id: UUID, loc_id: UUID, payload: GardenObservationCreate,
+                    principal: Principal = Depends(require_garden_manage)) -> list[GardenObservation]:
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Observation text is required")
+    with tenant_session(society_id) as db:
+        loc = _get_location(db, loc_id)
+        attrs = dict(loc.attrs or {})
+        obs = list(attrs.get("observations", []))
+        obs.append({
+            "id": uuid4().hex,
+            "text": text,
+            "by": _actor_label(principal),
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        })
+        attrs["observations"] = obs
+        loc.attrs = attrs
+        flag_modified(loc, "attrs")
+        return obs
+
+
+@router.delete("/societies/{society_id}/garden-locations/{loc_id}/observations/{obs_id}",
+               response_model=list[GardenObservation], dependencies=[Depends(require_garden_manage)])
+def delete_observation(society_id: UUID, loc_id: UUID, obs_id: str) -> list[GardenObservation]:
+    with tenant_session(society_id) as db:
+        loc = _get_location(db, loc_id)
+        attrs = dict(loc.attrs or {})
+        obs = [o for o in attrs.get("observations", []) if o.get("id") != obs_id]
+        attrs["observations"] = obs
+        loc.attrs = attrs
+        flag_modified(loc, "attrs")
+        return obs

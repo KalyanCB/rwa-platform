@@ -13,6 +13,7 @@ import type {
   InventoryDecisionIn,
   InventoryConsumptionOut,
   GardenLocationOut,
+  GardenObservation,
   GardenPlantOut,
   GardenPlantCreate,
   GardenPlantUpdate,
@@ -423,6 +424,8 @@ export interface RwaApi {
       createPlant: (societyId: string, locId: string, body: GardenPlantCreate) => Promise<GardenPlantOut>;
       editPlant: (societyId: string, plantId: string, body: GardenPlantUpdate) => Promise<GardenPlantOut>;
       deletePlant: (societyId: string, plantId: string) => Promise<void>;
+      addObservation: (societyId: string, locId: string, body: { text: string }) => Promise<GardenObservation[]>;
+      deleteObservation: (societyId: string, locId: string, obsId: string) => Promise<GardenObservation[]>;
     };
     // Soft Services (housekeeping) checklists
     listChecklistTemplates: (societyId: string, area?: string, kind?: string, department?: string) => Promise<ChecklistTemplateOut[]>;
@@ -886,6 +889,10 @@ export function createRwaApi(config: ApiClientConfig): RwaApi {
           client.patch<GardenPlantOut>(`${s(societyId)}/garden-plants/${plantId}`, body),
         deletePlant: (societyId, plantId) =>
           client.del<void>(`${s(societyId)}/garden-plants/${plantId}`),
+        addObservation: (societyId, locId, body) =>
+          client.post<GardenObservation[]>(`${s(societyId)}/garden-locations/${locId}/observations`, body),
+        deleteObservation: (societyId, locId, obsId) =>
+          client.del<GardenObservation[]>(`${s(societyId)}/garden-locations/${locId}/observations/${obsId}`),
       },
       // Soft Services (housekeeping) checklists
       listChecklistTemplates: (societyId, area, kind, department) => {
