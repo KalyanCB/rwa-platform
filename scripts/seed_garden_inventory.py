@@ -357,6 +357,16 @@ BEDS = [
         ],
     },
     {
+        "loc": "F-W",
+        "plants": [
+            ("low", "grass", "Aztec Grass / Variegated Lily Turf (Ophiopogon jaburan 'Variegatus') — to confirm", "Ophiopogon jaburan 'Variegatus'", 0, 100, "grassy clumps of narrow strap leaves with cream-white variegated stripes"),
+            ("medium", "flowering", "Red Button / Spiral Ginger (Costus sp.) — to confirm", "Costus", 0, 100, "spirally-arranged leafy canes topped with red waxy cone inflorescences"),
+            ("rear", "foliage", "Tree Philodendron (Selloum)", "Philodendron bipinnatifidum", 0, 40, "large deeply-lobed/dissected leaves on thick stalks"),
+            ("tall", "foliage", "Giant Taro / Elephant Ear (Alocasia macrorrhizos)", "Alocasia macrorrhizos", 0, 55, "huge arrowhead/heart-shaped leaves with wavy margins on tall stalks"),
+            ("tall", "foliage", "Dracaena fragrans 'Massangeana' / Corn Plant (gold-striped)", "Dracaena fragrans 'Massangeana'", 0, 50, "tall canes topped with rosettes of long lance leaves striped green and gold"),
+        ],
+    },
+    {
         "loc": "D-W",
         "remove": ["Speckled narrow-leaf shrub — to confirm"],
         "plants": [
